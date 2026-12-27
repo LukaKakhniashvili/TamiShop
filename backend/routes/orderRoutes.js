@@ -8,11 +8,12 @@ const {
   getOrders,
   updateOrderStatus,
 } = require('../controllers/orderController');
-const { protect } = require('../middleware/auth');
+const { limits } = require('../middleware/security');
+const { protect, optionalAuth } = require('../middleware/auth');
 const { authorize } = require('../middleware/role');
 
 router.get('/checkout-options', getCheckoutOptions);
-router.post('/', protect, createOrder);
+router.post('/', limits.order, optionalAuth, createOrder);
 router.get('/mine', protect, getMyOrders);
 router.post('/:id/cancel', protect, cancelMyOrder);
 router.get('/', protect, authorize('admin', 'manager'), getOrders);

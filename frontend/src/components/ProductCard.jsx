@@ -1,109 +1,87 @@
-import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
+import { useLists } from '../context/ListsContext';
+import { t } from '../i18n';
+import { productImages } from '../utils/image';
 import Icon from './Icon';
-import { Price, formatPrice, productDiscount } from './ui';
+import Img from './Img';
+import { Price, Stars, productDiscount } from './ui';
 
-const PLACEHOLDER = 'https://placehold.co/400x400?text=No+Image';
+export const WishlistButton = ({ product, className = 'round-btn', label = false }) => {
+  const { inWishlist, toggleWishlist } = useLists();
+  const on = inWishlist(product._id);
+  const text = on ? t('სურვილებიდან ამოღება') : t('სურვილებში დამატება');
+  return (
+    <button type="button" className={`${className} ${on ? 'on' : ''}`} aria-pressed={on} aria-label={label ? undefined : `${text}: ${product.name}`} title={text} onClick={() => toggleWishlist(product)}>
+      <Icon name="heart" size={18} /> {label && t('სურვილები')}
+    </button>
+  );
+};
+export const CompareButton = ({ product, className = 'round-btn', label = false }) => {
+  const { inCompare, toggleCompare } = useLists();
+  const on = inCompare(product._id);
+  const text = on ? t('შედარებიდან ამოღება') : t('შედარებაში დამატება');
+  return (
+    <button type="button" className={`${className} ${on ? 'on' : ''}`} aria-pressed={on} aria-label={label ? undefined : `${text}: ${product.name}`} title={text} onClick={() => toggleCompare(product)}>
+      <Icon name="compare" size={18} /> {label && t('შედარება')}
+    </button>
+  );
+};
 
-/**
- * @param highlight  გამოკვეთილი ფასდაკლება (დიდი -X% და დაზოგვის თანხა) — ცხელი შეთავაზებებისთვის
- * @param rank       რიგითი ნომერი (#1, #2...) — ბესტსელერებისთვის
- * "ახალი" ბეჯი ავტომატურია: product.isNew-ს API ითვლის (ბოლო 14 დღეში დამატებული)
- */
-const ProductCard = ({ product, index = 0, highlight = false, rank }) => {
+/** პროდუქტის ბარათი — ერთი და იგივე ყველა სიაში. onRemove — სურვილების გვერდზე */
+const ProductCard = ({ product, eager = false, onRemove }) => {
   const { addToCart } = useCart();
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [added, setAdded] = useState(false);
-  const addedTimer = useRef(null);
-
-  useEffect(() => () => clearTimeout(addedTimer.current), []);
-
-  const images = product.images?.length ? product.images : [product.image || PLACEHOLDER];
+  const images = productImages(product);
   const href = `/product/${product.slug || product._id}`;
   const discount = productDiscount(product);
-
-  const step = (e, dir) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setCurrentIndex((prev) => (prev + dir + images.length) % images.length);
-  };
-
-  const handleAdd = () => {
-    addToCart(product, 1);
-    setAdded(true);
-    clearTimeout(addedTimer.current);
-    addedTimer.current = setTimeout(() => setAdded(false), 1400);
-  };
+  const hasVariants = product.variants?.some((v) => v.isActive);
+  const specs = (product.specifications || []).slice(0, 2);
+  const available = product.inStock && !product.unavailable;
 
   return (
-    <article
-      className={`product-card reveal ${product.inStock ? '' : 'out'} ${highlight ? 'deal' : ''}`}
-      style={{ '--i': index }}
-    >
+    <article className={`product-card ${available ? '' : 'out'}`}>
       <div className="pc-media">
+        <Link to={href} tabIndex={-1} aria-hidden="true">
+          <Img src={images[0]} small eager={eager} />
+          {images[1] && <Img src={images[1]} small className="alt" />}
+        </Link>
         <div className="pc-badges">
-          {rank && <span className="pc-badge rank-badge">#{rank}</span>}
-          {discount > 0 && <span className={`pc-badge ${highlight ? 'deal-badge' : ''}`}>-{discount}%</span>}
-          {product.isNew && <span className="pc-badge new-badge">ახალი</span>}
-          {!product.inStock && <span className="pc-badge muted-badge">ამოწურულია</span>}
+          {discount > 0 && <span className="pc-badge">-{discount}%</span>}
+          {product.isNew && <span className="pc-badge new">{t('ახალი')}</span>}
         </div>
-
-        <Link to={href} aria-label={product.name}>
-          {images.map((src, i) => (
-            <img
-              key={i}
-              src={src}
-              alt={i === 0 ? product.name : ''}
-              loading="lazy"
-              className={i === currentIndex ? 'current' : 'hidden'}
-              onError={(e) => {
-                e.currentTarget.src = PLACEHOLDER;
-              }}
-            />
-          ))}
-        </Link>
-
-        {images.length > 1 && (
-          <>
-            <button className="pc-arrow prev" onClick={(e) => step(e, -1)} aria-label="წინა სურათი">
-              <Icon name="chevronLeft" size={16} strokeWidth={2.5} />
+        <div className="pc-tools">
+          {onRemove ? (
+            <button type="button" className="round-btn" onClick={() => onRemove(product)} aria-label={t('{name} — წაშლა', { name: product.name })} title={t('წაშლა')}>
+              <Icon name="x" size={18} />
             </button>
-            <button className="pc-arrow next" onClick={(e) => step(e, 1)} aria-label="შემდეგი სურათი">
-              <Icon name="chevronRight" size={16} strokeWidth={2.5} />
-            </button>
-            <div className="pc-dots">
-              {images.map((_, i) => (
-                <span key={i} className={i === currentIndex ? 'on' : ''} />
-              ))}
-            </div>
-          </>
-        )}
+          ) : (
+            <WishlistButton product={product} />
+          )}
+          <CompareButton product={product} />
+        </div>
       </div>
-
       <div className="pc-body">
-        {product.category?.name && <span className="pc-cat">{product.category.name}</span>}
-        <Link to={href} className="pc-name">
-          {product.name}
-        </Link>
-        {highlight && discount > 0 && (
-          <span className="pc-save">დაზოგე {formatPrice(product.oldPrice - product.price)}</span>
-        )}
+        <span className="pc-brand">{product.brand?.name || product.category?.name}</span>
+        <h3 className="pc-name">
+          <Link to={href}>{product.name}</Link>
+        </h3>
+        {specs.length > 0 && <p className="pc-specs">{specs.map((s) => s.value).join(' · ')}</p>}
+        {product.reviewCount > 0 && <Stars value={product.rating} count={product.reviewCount} />}
         <div className="pc-foot">
           <Price price={product.price} oldPrice={product.oldPrice} onSale={product.onSale} />
-          <button
-            className={`add-btn ${added ? 'added' : ''}`}
-            disabled={!product.inStock}
-            onClick={handleAdd}
-            aria-label={product.inStock ? 'კალათაში დამატება' : 'ამოწურულია'}
-            title={product.inStock ? 'კალათაში დამატება' : 'ამოწურულია'}
-          >
-            <Icon name={added ? 'check' : 'cartPlus'} size={18} strokeWidth={2.2} key={added ? 'c' : 'p'} />
-          </button>
+          <span className={`pc-stock ${available ? 'in' : 'out'}`}>{product.unavailable ? t('აღარ იყიდება') : available ? t('მარაგშია') : t('ამოწურულია')}</span>
         </div>
+        {available && hasVariants ? (
+          <Link to={href} className="btn pc-buy" aria-label={t('ვარიანტის არჩევა: {name}', { name: product.name })}>
+            {t('ვარიანტის არჩევა')}
+          </Link>
+        ) : (
+          <button type="button" className="btn btn-primary pc-buy" disabled={!available} onClick={() => addToCart(product)} aria-label={t('კალათაში დამატება: {name}', { name: product.name })}>
+            <Icon name="cart" size={18} /> <span>{t('კალათაში')}</span>
+          </button>
+        )}
       </div>
     </article>
   );
 };
-
 export default ProductCard;

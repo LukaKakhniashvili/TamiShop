@@ -72,7 +72,8 @@ const GEORGIAN_CITIES = [
 
 const CITY_NAMES = new Set(GEORGIAN_CITIES.map((c) => c.name));
 
-// მიწოდების ვარიანტები. ღირებულება ყოველთვის სერვერიდან აიღება — შეკვეთის ჯამს არ ემატება.
+// მიწოდების ნაგულისხმევი ვარიანტები. ადმინი ცვლის პანელიდან (StoreSettings.deliveryMethods);
+// ღირებულება ყოველთვის სერვერიდან აიღება.
 const DELIVERY_METHODS = {
   standard: {
     id: 'standard',

@@ -22,7 +22,7 @@ const { createSandboxProvider } = require('./sandbox');
 const LIVE = { BOG: bog, TBC: tbc };
 const SANDBOX = { BOG: createSandboxProvider('BOG'), TBC: createSandboxProvider('TBC') };
 
-const sandboxAllowed = () => process.env.NODE_ENV !== 'production' || process.env.ALLOW_SANDBOX_PAYMENTS === 'true';
+const sandboxAllowed = () => process.env.NODE_ENV !== 'production';
 
 /** @returns {'live' | 'sandbox' | null} */
 const getProviderMode = (bankId) => {

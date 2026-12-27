@@ -10,22 +10,18 @@ const Category = require('../models/Category');
 const Product = require('../models/Product');
 const { categories, products, placeholderUpgrades } = require('./catalogData');
 
+const { reindexProducts } = require('../services/productService');
+const { ensureBrand, ensureSubcategory, configureFiltersFromSpecs } = require('./catalogHelpers');
+
 const DRY_RUN = process.argv.includes('--dry-run');
 
 const escapeHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-// Product სქემაში არ არის ცალკე ველები ბრენდის, SKU-ს, ქვეკატეგორიის, ვარიანტების,
-// მარაგის, რეიტინგისა და ტეგებისთვის, ამიტომ ისინი ინახება specifications-სა და description-ში.
-const buildProduct = (p, categoryId) => {
-  const [rating, reviews] = p.rating;
+// stockQuantity იწერება მხოლოდ შექმნისას, რომ ხელახალმა გაშვებამ გაყიდვებით შეცვლილი მარაგი არ გადაწეროს.
+const buildProduct = (p, { categoryId, brandId }) => {
   const specifications = [
-    ['ბრენდი', p.brand],
-    ['ქვეკატეგორია', p.subcategory],
     ...p.specs,
     ...(p.variants || []),
-    ['არტიკული (SKU)', p.sku],
-    ['მარაგი', p.stock > 0 ? `${p.stock} ცალი` : 'ამოწურულია'],
-    ['რეიტინგი', `${rating.toFixed(1)} / 5 (${reviews} შეფასება)`],
   ].map(([key, value]) => ({ key, value: String(value) }));
 
   const description = [
@@ -45,10 +41,9 @@ const buildProduct = (p, categoryId) => {
     image: p.images[0],
     images: p.images,
     category: categoryId,
-    inStock: p.stock > 0,
+    brand: brandId,
+    sku: p.sku,
     isActive: true,
-    rating,
-    reviewCount: reviews,
   };
 };
 
@@ -104,10 +99,15 @@ const upsertCategories = async () => {
       doc = DRY_RUN ? { _id: new mongoose.Types.ObjectId() } : await Category.create({ ...c, order });
       console.log(`  + ${c.name}`);
     }
-    map[c.slug] = doc._id;
+    map[c.slug] = doc;
   }
   return map;
 };
+
+const references = async (p, categories) => ({
+  categoryId: (await ensureSubcategory(p.subcategory, categories[p.category]))._id,
+  brandId: (await ensureBrand(p.brand))?._id,
+});
 
 const run = async () => {
   const errors = validate();
@@ -138,7 +138,10 @@ const run = async () => {
     if (!DRY_RUN) {
       await Product.findOneAndUpdate(
         { slug: p.slug },
-        { $set: buildProduct(p, categoryIds[p.category]), $setOnInsert: { slug: p.slug } },
+        {
+          $set: buildProduct(p, await references(p, categoryIds)),
+          $setOnInsert: { slug: p.slug, stockQuantity: p.stock, inStock: p.stock > 0 },
+        },
         { upsert: true, runValidators: true }
       );
     }
@@ -156,9 +159,14 @@ const run = async () => {
     }
     if (!DRY_RUN) {
       // slug და _id უცვლელია, რომ არსებული ბმულები და შეკვეთები არ დაზიანდეს
-      await Product.updateOne({ _id: doc._id }, { $set: buildProduct(p, categoryIds[p.category]) }, { runValidators: true });
+      await Product.updateOne({ _id: doc._id }, { $set: buildProduct(p, await references(p, categoryIds)) }, { runValidators: true });
     }
     console.log(`  ↻ ${p.match} → ${p.name}`);
+  }
+
+  if (!DRY_RUN) {
+    await configureFiltersFromSpecs();
+    await reindexProducts();
   }
 
   const [catCount, prodCount] = await Promise.all([Category.countDocuments(), Product.countDocuments()]);

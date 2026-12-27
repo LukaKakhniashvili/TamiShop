@@ -1,18 +1,26 @@
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { NavLink, Outlet } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import Icon from '../../components/Icon';
+import useSeo from '../../hooks/useSeo';
 import { getInitials } from '../../components/ui';
 
 const links = [
   { to: '/admin/products', label: 'პროდუქტები', icon: 'box' },
-  { to: '/admin/categories', label: 'კატეგორიები', icon: 'tag' },
+  { to: '/admin/categories', label: 'კატეგორიები', icon: 'grid' },
+  { to: '/admin/brands', label: 'ბრენდები', icon: 'tag' },
   { to: '/admin/orders', label: 'შეკვეთები', icon: 'receipt' },
+  { to: '/admin/banners', label: 'ბანერები', icon: 'monitor' },
+  { to: '/admin/campaigns', label: 'კამპანიები', icon: 'clock' },
+  { to: '/admin/promo-codes', label: 'პრომოკოდები', icon: 'gift' },
+  { to: '/admin/bundles', label: 'კომპლექტები', icon: 'plus' },
+  { to: '/admin/reviews', label: 'შეფასებები', icon: 'star' },
   { to: '/admin/users', label: 'მომხმარებლები', icon: 'users' },
+  { to: '/admin/settings', label: 'პარამეტრები', icon: 'settings' },
 ];
 
 const AdminDashboard = () => {
   const { user } = useAuth();
-  const location = useLocation();
+  useSeo({ title: 'სამართავი პანელი', noindex: true });
 
   return (
     <div className="container page admin">
@@ -33,7 +41,7 @@ const AdminDashboard = () => {
           ))}
         </nav>
       </aside>
-      <div key={location.pathname} className="page-enter" style={{ minWidth: 0 }}>
+      <div style={{ minWidth: 0 }}>
         <Outlet />
       </div>
     </div>

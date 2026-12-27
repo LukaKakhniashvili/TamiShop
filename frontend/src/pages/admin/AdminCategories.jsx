@@ -1,17 +1,29 @@
 import { useEffect, useState } from 'react';
-import api from '../../api/axios';
+import api, { errorText } from '../../api/axios';
 import Icon from '../../components/Icon';
+import { useStore } from '../../context/StoreContext';
+import { CATEGORY_ICONS, categoryIcon } from '../../utils/categoryIcon';
+import { ImageField, RowsEditor, Toggle } from './fields';
 import { useConfirm, useToast } from '../../context/UIContext';
 import { Alert, Field, Loader, Tabs } from '../../components/ui';
 
+const emptyForm = { name: '', description: '', parentId: '', icon: '', image: '', isActive: true, isFeatured: false, filterConfiguration: [] };
+
+/** ხე → ბრტყელი სია სიღრმით (მშობელს მოსდევს შვილები) */
+const flatten = (all, parent = null, depth = 0) => {
+  const ids = new Set(all.map((c) => c._id));
+  return all.filter((c) => (ids.has(c.parentId) ? c.parentId : null) === parent).flatMap((c) => [{ ...c, depth }, ...flatten(all, c._id, depth + 1)]);
+};
+
 const AdminCategories = () => {
+  const { reload: reloadStore } = useStore();
   const toast = useToast();
   const confirm = useConfirm();
   const [categories, setCategories] = useState([]);
   const [activeTab, setActiveTab] = useState('list'); // 'list' or 'form'
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [form, setForm] = useState({ name: '', description: '' });
+  const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
   const [error, setError] = useState('');
 
@@ -21,8 +33,8 @@ const AdminCategories = () => {
   const loadData = async () => {
     setLoading(true);
     try {
-      const { data } = await api.get('/category-list');
-      setCategories(data);
+      const { data } = await api.get('/category-list', { params: { all: true, withStats: true } });
+      setCategories(flatten(data));
     } catch (err) {
       toast({ type: 'error', title: 'კატეგორიების ჩატვირთვა ვერ მოხერხდა' });
     } finally {
@@ -37,7 +49,7 @@ const AdminCategories = () => {
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
   const resetForm = () => {
-    setForm({ name: '', description: '' });
+    setForm(emptyForm);
     setEditingId(null);
     setError('');
   };
@@ -56,9 +68,10 @@ const AdminCategories = () => {
       }
       resetForm();
       loadData();
+      reloadStore();
       setActiveTab('list');
     } catch (err) {
-      setError(err.response?.data?.message || 'შეცდომა შენახვისას');
+      setError(errorText(err));
     } finally {
       setSaving(false);
     }
@@ -67,7 +80,7 @@ const AdminCategories = () => {
   const handleEdit = (category) => {
     setEditingId(category._id);
     setError('');
-    setForm({ name: category.name, description: category.description || '' });
+    setForm({ ...emptyForm, ...Object.fromEntries(Object.keys(emptyForm).map((k) => [k, category[k] ?? emptyForm[k]])) });
     setActiveTab('form');
   };
 
@@ -102,17 +115,24 @@ const AdminCategories = () => {
     e.preventDefault();
     setOverIndex(null);
     if (draggedIndex === null || draggedIndex === index) return;
+    const parentOf = (c) => c.parentId || null;
+    if (parentOf(categories[draggedIndex]) !== parentOf(categories[index])) {
+      setDraggedIndex(null);
+      toast({ type: 'info', title: 'გადალაგება შეიძლება მხოლოდ ერთ დონეზე', description: 'მშობელი იცვლება რედაქტირებისას' });
+      return;
+    }
 
     const previous = categories;
     const reordered = [...categories];
     const [removed] = reordered.splice(draggedIndex, 1);
     reordered.splice(index, 0, removed);
 
-    setCategories(reordered);
+    setCategories(flatten(reordered));
     setDraggedIndex(null);
 
     try {
-      await api.put('/category-reorder', { ids: reordered.map((c) => c._id) });
+      await api.put('/category-reorder', { ids: reordered.filter((c) => (c.parentId || null) === (removed.parentId || null)).map((c) => c._id) });
+      reloadStore();
       toast({ title: 'თანმიმდევრობა შენახულია' });
     } catch (err) {
       setCategories(previous);
@@ -164,10 +184,11 @@ const AdminCategories = () => {
               <table className="table">
                 <thead>
                   <tr>
-                    <th style={{ width: 44 }}></th>
+                    <th style={{ width: 44 }}><span className="sr-only">სურათი</span></th>
                     <th>სახელი</th>
                     <th>სლაგი</th>
-                    <th>აღწერა</th>
+                    <th>პროდუქტები</th>
+                    <th>სტატუსი</th>
                     <th className="right">მოქმედება</th>
                   </tr>
                 </thead>
@@ -187,12 +208,15 @@ const AdminCategories = () => {
                           <Icon name="drag" size={18} />
                         </span>
                       </td>
-                      <td className="strong">{c.name}</td>
+                      <td className="strong" style={{ paddingLeft: 16 + c.depth * 24 }}>
+                        <Icon name={categoryIcon(c)} size={16} /> {c.name}
+                      </td>
                       <td>
                         <code className="muted" style={{ fontSize: 13 }}>{c.slug}</code>
                       </td>
-                      <td className="muted" style={{ fontSize: 13 }}>
-                        {c.description || '—'}
+                      <td>{c.productCount ?? '—'}</td>
+                      <td>
+                        <span className={`pill ${c.isActive ? 'pill-success' : 'pill-neutral'}`}>{c.isActive ? 'აქტიური' : 'გამორთული'}</span>
                       </td>
                       <td>
                         <div className="row-actions">
@@ -208,7 +232,7 @@ const AdminCategories = () => {
                   ))}
                   {categories.length === 0 && (
                     <tr>
-                      <td colSpan="5" className="empty">
+                      <td colSpan="6" className="empty">
                         კატეგორიები ვერ მოიძებნა
                       </td>
                     </tr>
@@ -227,9 +251,42 @@ const AdminCategories = () => {
           <Field label="სახელი" required>
             <input className="input" name="name" value={form.name} onChange={handleChange} required autoFocus />
           </Field>
+          <Field label="მშობელი კატეგორია">
+            <select className="select" name="parentId" value={form.parentId || ''} onChange={handleChange}>
+              <option value="">— მთავარი კატეგორია —</option>
+              {categories.filter((c) => c._id !== editingId).map((c) => (
+                <option key={c._id} value={c._id}>
+                  {'— '.repeat(c.depth)}
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </Field>
           <Field label="აღწერა">
             <textarea className="textarea" name="description" value={form.description} onChange={handleChange} rows={3} />
           </Field>
+
+          <fieldset className="icon-picker">
+            <legend className="field-label">ხატულა</legend>
+            {CATEGORY_ICONS.map((name) => (
+              <button key={name} type="button" className={`icon-btn ${form.icon === name ? 'on' : ''}`} aria-pressed={form.icon === name} aria-label={name} onClick={() => setForm({ ...form, icon: form.icon === name ? '' : name })}>
+                <Icon name={name} size={20} />
+              </button>
+            ))}
+          </fieldset>
+          <ImageField label="სურათი" value={form.image} onChange={(image) => setForm((f) => ({ ...f, image }))} />
+          <div className="field">
+            <span className="field-label">ფილტრები კატალოგში</span>
+            <span className="field-hint">გასაღები იგივე უნდა იყოს, რაც პროდუქტის ფილტრის მნიშვნელობაში (მაგ. ram)</span>
+            <RowsEditor
+              rows={form.filterConfiguration}
+              onChange={(filterConfiguration) => setForm((f) => ({ ...f, filterConfiguration }))}
+              addLabel="ფილტრის დამატება"
+              columns={[{ key: 'key', placeholder: 'გასაღები' }, { key: 'label', placeholder: 'დასახელება' }, { key: 'unit', placeholder: 'ერთეული' }]}
+            />
+          </div>
+          <Toggle checked={form.isActive} onChange={(isActive) => setForm((f) => ({ ...f, isActive }))}>აქტიური</Toggle>
+          <Toggle checked={form.isFeatured} onChange={(isFeatured) => setForm((f) => ({ ...f, isFeatured }))}>პოპულარული (მთავარ გვერდზე)</Toggle>
 
           <div className="form-actions">
             <button className="btn btn-primary" type="submit" disabled={saving}>

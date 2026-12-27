@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import api from '../../api/axios';
+import api, { errorText } from '../../api/axios';
+import { t } from '../../i18n';
 import Icon from '../Icon';
+import { useModal } from '../Overlay';
 import { formatPrice } from '../ui';
 
 // დაბრუნების გვერდის შეტყობინება (pages/PaymentReturn.jsx)
-export const PAYMENT_RETURN_MESSAGE = 'tamo:payment-return';
+export const PAYMENT_RETURN_MESSAGE = 'arigato:payment-return';
 
 const BACKGROUND_POLL_MS = 5000;
 const VERIFY_ATTEMPTS = 8;
@@ -22,7 +24,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
  *
  * შედეგს ყოველთვის სერვერი ადგენს (GET /payments/:orderId/status) — არა iframe-ის URL.
  */
-const PaymentModal = ({ order, bank, onClose, onPaid }) => {
+const PaymentModal = ({ order, bank, onClose, onPaid, onExpired }) => {
   const [phase, setPhase] = useState('init');
   const [session, setSession] = useState(null);
   const [frameLoaded, setFrameLoaded] = useState(false);
@@ -56,10 +58,11 @@ const PaymentModal = ({ order, bank, onClose, onPaid }) => {
         finishPaid(err.response.data.order);
         return;
       }
-      setMessage(err.response?.data?.message || 'გადახდის გვერდი ვერ ჩაიტვირთა. შეამოწმეთ ინტერნეტ კავშირი და სცადეთ თავიდან.');
+      if (err.response?.status === 409) return onExpired(); // რეზერვის ვადა გავიდა — შეკვეთა გაუქმებულია
+      setMessage(errorText(err));
       setPhase('error');
     }
-  }, [order._id, bank.id, finishPaid]);
+  }, [order._id, bank.id, finishPaid, onExpired]);
 
   useEffect(() => {
     start();
@@ -74,7 +77,7 @@ const PaymentModal = ({ order, bank, onClose, onPaid }) => {
     }
     if (data.status === 'failed' || data.status === 'cancelled') {
       setMessage(
-        data.message || (data.status === 'cancelled' ? 'გადახდა გაუქმდა.' : 'ბანკმა გადახდა უარყო.')
+        t(data.message || (data.status === 'cancelled' ? 'გადახდა გაუქმდა.' : 'ბანკმა გადახდა უარყო.'))
       );
       setPhase('failed');
       return true;
@@ -114,24 +117,13 @@ const PaymentModal = ({ order, bank, onClose, onPaid }) => {
   // ფონური შემოწმება, სანამ ბანკის გვერდი ღიაა (მაგ. თუ გადახდა ახალ ფანჯარაში დასრულდა)
   useEffect(() => {
     if (phase !== 'frame') return;
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       checkStatus().catch(() => {});
     }, BACKGROUND_POLL_MS);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [phase, checkStatus]);
 
-  // Escape, სქროლის ბლოკი, ფოკუსი
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    dialogRef.current?.focus();
-    return () => {
-      window.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
-    };
-  }, [onClose]);
+  useModal(dialogRef, onClose);
 
   const sandbox = session?.mode === 'sandbox' || bank.mode === 'sandbox';
 
@@ -149,13 +141,13 @@ const PaymentModal = ({ order, bank, onClose, onPaid }) => {
         <header className="pay-modal-head">
           <span className={`bank-mark bank-${bank.id.toLowerCase()}`}>{bank.short}</span>
           <div className="pay-modal-title">
-            <strong id="pay-modal-title">{bank.name}</strong>
+            <strong id="pay-modal-title">{t(bank.name)}</strong>
             <span>
-              <Icon name="lock" size={13} /> დაცული გადახდა · შეკვეთა {order.orderNumber}
+              <Icon name="lock" size={13} /> {t('დაცული გადახდა · შეკვეთა {n}', { n: order.orderNumber })}
             </span>
           </div>
           <span className="pay-modal-amount">{formatPrice(order.totalPrice)}</span>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="დახურვა">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={t('დახურვა')}>
             <Icon name="x" size={20} />
           </button>
         </header>
@@ -166,7 +158,7 @@ const PaymentModal = ({ order, bank, onClose, onPaid }) => {
               <iframe
                 key={session.sessionId}
                 src={session.paymentUrl}
-                title={`${bank.latin} — გადახდის გვერდი`}
+                title={`${bank.latin} — ${t('გადახდის გვერდი')}`}
                 className={`pay-frame ${frameLoaded ? 'loaded' : ''}`}
                 onLoad={() => setFrameLoaded(true)}
                 allow="payment"
@@ -175,7 +167,7 @@ const PaymentModal = ({ order, bank, onClose, onPaid }) => {
               {!frameLoaded && (
                 <div className="pay-state overlay">
                   <span className="spinner" />
-                  <strong>იტვირთება ბანკის გვერდი...</strong>
+                  <strong>{t('იტვირთება ბანკის გვერდი...')}</strong>
                 </div>
               )}
             </>
@@ -184,24 +176,24 @@ const PaymentModal = ({ order, bank, onClose, onPaid }) => {
           {phase === 'init' && (
             <div className="pay-state">
               <span className="spinner" />
-              <strong>ბანკთან დაკავშირება...</strong>
-              <span>მზადდება დაცული გადახდის გვერდი</span>
+              <strong>{t('ბანკთან დაკავშირება...')}</strong>
+              <span>{t('მზადდება დაცული გადახდის გვერდი')}</span>
             </div>
           )}
 
           {phase === 'verifying' && (
             <div className="pay-state">
               <span className="spinner" />
-              <strong>{stillPending ? 'ბანკი ჯერ ამუშავებს გადახდას' : 'მოწმდება გადახდის სტატუსი...'}</strong>
+              <strong>{stillPending ? t('ბანკი ჯერ ამუშავებს გადახდას') : t('მოწმდება გადახდის სტატუსი...')}</strong>
               {stillPending ? (
                 <>
-                  <span>ეს შეიძლება რამდენიმე წამს გაგრძელდეს. გთხოვთ, ხელახლა არ გადაიხადოთ.</span>
+                  <span>{t('ეს შეიძლება რამდენიმე წამს გაგრძელდეს. გთხოვთ, ხელახლა არ გადაიხადოთ.')}</span>
                   <button type="button" className="btn" onClick={verify}>
-                    <Icon name="refresh" size={16} /> ხელახლა შემოწმება
+                    <Icon name="refresh" size={16} /> {t('ხელახლა შემოწმება')}
                   </button>
                 </>
               ) : (
-                <span>გთხოვთ, არ დახუროთ ფანჯარა</span>
+                <span>{t('გთხოვთ, არ დახუროთ ფანჯარა')}</span>
               )}
             </div>
           )}
@@ -211,15 +203,15 @@ const PaymentModal = ({ order, bank, onClose, onPaid }) => {
               <span className="pay-state-icon">
                 <Icon name="alert" size={28} />
               </span>
-              <strong>{phase === 'failed' ? 'გადახდა ვერ შესრულდა' : 'გადახდის გვერდი ვერ ჩაიტვირთა'}</strong>
+              <strong>{phase === 'failed' ? t('გადახდა ვერ შესრულდა') : t('გადახდის გვერდი ვერ ჩაიტვირთა')}</strong>
               <span>{message}</span>
-              <span className="muted">თანხა არ ჩამოგეჭრათ. შეკვეთა შენახულია — შეგიძლიათ სცადოთ თავიდან.</span>
+              <span className="muted">{t('შეკვეთა შენახულია — შეგიძლიათ გადახდა თავიდან სცადოთ.')}</span>
               <div className="pay-state-actions">
                 <button type="button" className="btn" onClick={onClose}>
-                  სხვა მეთოდის არჩევა
+                  {t('სხვა მეთოდის არჩევა')}
                 </button>
                 <button type="button" className="btn btn-primary" onClick={start}>
-                  <Icon name="refresh" size={16} /> თავიდან ცდა
+                  <Icon name="refresh" size={16} /> {t('თავიდან ცდა')}
                 </button>
               </div>
             </div>
@@ -229,11 +221,11 @@ const PaymentModal = ({ order, bank, onClose, onPaid }) => {
         {phase === 'frame' && session?.paymentUrl && (
           <footer className="pay-modal-foot">
             <span>
-              <Icon name="shield" size={14} /> ბარათის მონაცემებს მხოლოდ ბანკი ამუშავებს
-              {sandbox && <span className="pill pill-warning no-dot">სატესტო რეჟიმი</span>}
+              <Icon name="shield" size={14} /> {t('ბარათის მონაცემებს მხოლოდ ბანკი ამუშავებს')}
+              {sandbox && <span className="pill pill-warning no-dot">{t('სატესტო რეჟიმი')}</span>}
             </span>
             <a href={session.paymentUrl} target="_blank" rel="noopener">
-              გვერდი არ ჩანს? გახსენით ახალ ფანჯარაში <Icon name="arrowRight" size={14} />
+              {t('გვერდი არ ჩანს? გახსენით ახალ ფანჯარაში')} <Icon name="arrowRight" size={14} />
             </a>
           </footer>
         )}

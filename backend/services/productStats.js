@@ -44,7 +44,8 @@ const withComputedFields = (p, now = Date.now()) => ({ ...p, discountPercent: di
  */
 const getSalesCounts = async (match = {}) => {
   const rows = await Order.aggregate([
-    { $match: { status: { $ne: 'cancelled' }, ...match } },
+    // ბარათით გადაუხდელი მცდელობა გაყიდვა არ არის
+    { $match: { status: { $ne: 'cancelled' }, $or: [{ 'payment.method': { $ne: 'card' } }, { 'payment.status': 'paid' }], ...match } },
     { $unwind: '$items' },
     { $group: { _id: '$items.product', units: { $sum: '$items.quantity' } } },
     { $sort: { units: -1 } },

@@ -1,238 +1,264 @@
-import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
-import { useCart } from '../context/CartContext';
-import { trackProductView } from '../utils/activity';
+import Breadcrumbs from '../components/Breadcrumbs';
 import Icon from '../components/Icon';
-import { EmptyState, Price, QuantityStepper, formatPrice, productDiscount } from '../components/ui';
+import { CompareButton, WishlistButton } from '../components/ProductCard';
+import { RecentlyViewed } from '../components/home/HomeSections';
+import ProductRail from '../components/home/ProductRail';
+import Bundles from '../components/product/Bundles';
+import Gallery from '../components/product/Gallery';
+import Reviews from '../components/product/Reviews';
+import { Price, QuantityStepper, Stars, formatPrice, productDiscount } from '../components/ui';
+import { conditionLabels } from '../constants';
+import { cartLine, useCart } from '../context/CartContext';
+import { useStore } from '../context/StoreContext';
+import { useRequest } from '../hooks/useRequest';
+import useSeo, { breadcrumbLd } from '../hooks/useSeo';
+import { t } from '../i18n';
+import { trackProductView } from '../utils/activity';
+import { imageUrl, productImages } from '../utils/image';
+import { activeVariants, defaultVariant, variantGroups } from '../utils/variants';
+import { saveBuyNow } from '../utils/buyNow';
+import LoadError from './LoadError';
 
-const PLACEHOLDER = 'https://placehold.co/600x600?text=No+Image';
+const LOW_STOCK = 5;
 
-const DetailSkeleton = () => (
-  <div className="pd">
-    <div className="skeleton" style={{ aspectRatio: '1 / 1', borderRadius: 26 }} />
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div className="skeleton" style={{ height: 14, width: '30%' }} />
-      <div className="skeleton" style={{ height: 36, width: '85%' }} />
-      <div className="skeleton" style={{ height: 36, width: '40%' }} />
-      <div className="skeleton" style={{ height: 52, width: '100%', marginTop: 12 }} />
+const Skeleton = () => (
+  <div className="container page" role="status" aria-label={t('იტვირთება...')}>
+    <div className="pd">
+      <div className="skeleton" style={{ aspectRatio: '1 / 1' }} />
+      <div className="form-stack">
+        <div className="skeleton" style={{ height: 34, width: '85%' }} />
+        <div className="skeleton" style={{ height: 34, width: '40%' }} />
+        <div className="skeleton" style={{ height: 160 }} />
+      </div>
     </div>
   </div>
 );
 
+const productLd = (p, images) => ({
+  '@context': 'https://schema.org',
+  '@type': 'Product',
+  name: p.name,
+  ...(images.length ? { image: images.map((s) => new URL(imageUrl(s), window.location.origin).href) } : {}),
+  ...(p.sku ? { sku: p.sku } : {}),
+  ...(p.brand ? { brand: { '@type': 'Brand', name: p.brand.name } } : {}),
+  offers: { '@type': 'Offer', priceCurrency: 'GEL', price: p.price, availability: `https://schema.org/${p.inStock ? 'InStock' : 'OutOfStock'}`, url: `${window.location.origin}/product/${p.slug}` },
+  ...(p.reviewCount > 0 ? { aggregateRating: { '@type': 'AggregateRating', ratingValue: p.rating, reviewCount: p.reviewCount } } : {}),
+});
+const plainText = (html) => new DOMParser().parseFromString(html || '', 'text/html').body.textContent.replace(/\s+/g, ' ').trim();
+
 const ProductDetail = () => {
   const { id } = useParams();
+  const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const [product, setProduct] = useState(null);
-  const [notFound, setNotFound] = useState(false);
+  const { settings } = useStore();
+  const { addToCart, items } = useCart();
   const [quantity, setQuantity] = useState(1);
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [zoom, setZoom] = useState(false);
-  const [zoomOrigin, setZoomOrigin] = useState('50% 50%');
-  const { addToCart } = useCart();
+  const [barVisible, setBarVisible] = useState(false);
+  const buyRef = useRef(null);
 
+  const { data: product, error, reload } = useRequest((signal) => api.get(`/product-details/${encodeURIComponent(id)}`, { signal }).then((r) => r.data), id);
+  const related = useRequest((signal) => api.get(`/product-related/${product._id}`, { signal }).then((r) => r.data), product?._id || null).data;
+  useEffect(() => trackProductView(product?._id), [product?._id]);
+
+  const variants = activeVariants(product);
+  const variant = variants.find((v) => v._id === params.get('variant')) || defaultVariant(product);
+  useEffect(() => setQuantity(1), [variant?._id, product?._id]);
+
+  // მობილური ყიდვის ზოლი ჩანს, როცა ძირითადი ღილაკები ეკრანს ზემოთაა
   useEffect(() => {
-    setProduct(null);
-    setNotFound(false);
-    setCurrentIndex(0);
-    setQuantity(1);
-    api
-      .get(`/product-details/${id}`)
-      .then(({ data }) => {
-        setProduct(data);
-        trackProductView(data._id);
-        // Auto-redirect if MongoDB ObjectId was used instead of slug
-        if (id === data._id && data.slug) {
-          navigate(`/product/${data.slug}`, { replace: true });
-        }
-      })
-      .catch(() => setNotFound(true));
-  }, [id]);
+    if (!buyRef.current) return undefined;
+    // ქვედა საზღვარი გაფართოებულია: „გადაკვეთა" წყდება მხოლოდ მაშინ, როცა ღილაკები ზემოთ გავიდა — სწრაფი გადახვევისასაც
+    const io = new IntersectionObserver(([e]) => setBarVisible(!e.isIntersecting), { rootMargin: '0px 0px 100000px 0px' });
+    io.observe(buyRef.current);
+    return () => io.disconnect();
+  }, [product?._id]);
 
-  const images = product?.images?.length ? product.images : [product?.image || PLACEHOLDER];
+  const crumbs = product ? [...product.breadcrumbs.map((c) => ({ name: c.name, to: `/category/${c.slug}` })), { name: product.name, to: `/product/${product.slug}` }] : [];
+  const allImages = productImages(product);
+  useSeo({
+    title: product?.name,
+    description: product && plainText(product.description).slice(0, 300),
+    path: product && `/product/${product.slug}`,
+    noindex: Boolean(error),
+    image: allImages[0] && !allImages[0].startsWith('data:') ? new URL(imageUrl(allImages[0]), window.location.origin).href : undefined,
+    jsonLd: product && [breadcrumbLd(crumbs), productLd(product, allImages.filter((s) => !s.startsWith('data:')))],
+  });
 
-  useEffect(() => {
-    if (!product || images.length < 2) return;
-    const onKey = (e) => {
-      if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
-      if (e.key === 'ArrowLeft') setCurrentIndex((p) => (p - 1 + images.length) % images.length);
-      if (e.key === 'ArrowRight') setCurrentIndex((p) => (p + 1) % images.length);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [product, images.length]);
+  if (error) return <LoadError error={error} reload={reload} title={t('პროდუქტი ვერ მოიძებნა')} />;
+  if (!product) return <Skeleton />;
+  if (id === product._id && product.slug !== id) return <Navigate to={{ pathname: `/product/${product.slug}`, search: params.toString() }} replace />;
 
-  if (notFound) {
-    return (
-      <div className="container page">
-        <EmptyState icon="box" title="პროდუქტი ვერ მოიძებნა" text="შესაძლოა პროდუქტი წაიშალა ან ბმული არასწორია.">
-          <Link to="/" className="btn btn-primary">
-            მაღაზიაში დაბრუნება
-          </Link>
-        </EmptyState>
-      </div>
-    );
-  }
+  const source = variant || product;
+  const onSale = variant ? variant.oldPrice > variant.price : product.onSale;
+  const discount = productDiscount({ price: source.price, oldPrice: source.oldPrice, onSale });
+  const stock = variant ? variant.stockQuantity : product.stockQuantity;
+  const inStock = variant ? variant.stockQuantity > 0 : product.inStock;
+  const max = Math.min(99, stock ?? 99);
+  const inCart = items.some((i) => i.productId === product._id && (i.variantId || null) === (variant?._id || null));
+  const images = variant?.images?.length ? [...variant.images, ...allImages.filter((s) => !variant.images.includes(s))] : allImages;
+  const sku = variant?.sku || product.sku;
+  const delivery = settings.deliveryMethods;
 
-  if (!product) {
-    return (
-      <div className="container page">
-        <div className="skeleton" style={{ height: 14, width: 200, marginBottom: 20 }} />
-        <DetailSkeleton />
-      </div>
-    );
-  }
-
-  const discount = productDiscount(product);
-  const step = (dir) => {
-    setZoom(false);
-    setCurrentIndex((prev) => (prev + dir + images.length) % images.length);
+  const choose = (v) => {
+    const next = new URLSearchParams(params);
+    next.set('variant', v._id);
+    setParams(next, { replace: true });
   };
-
-  const handleZoomMove = (e) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = ((e.clientX - rect.left) / rect.width) * 100;
-    const y = ((e.clientY - rect.top) / rect.height) * 100;
-    setZoomOrigin(`${x}% ${y}%`);
+  const buyNow = () => {
+    saveBuyNow(cartLine(product, { quantity, variant })); // კალათა უცვლელი რჩება
+    navigate('/checkout?mode=buy');
   };
+  const buttons = (
+    <>
+      <button type="button" className="btn btn-primary btn-lg" disabled={!inStock} onClick={() => addToCart(product, { quantity, variant })}>
+        <Icon name={inCart ? 'check' : 'cart'} size={20} /> {inStock ? t('კალათაში') : t('ამოწურულია')}
+      </button>
+      <button type="button" className="btn btn-dark btn-lg" disabled={!inStock} onClick={buyNow}>
+        {t('ახლავე ყიდვა')}
+      </button>
+    </>
+  );
 
   return (
     <div className="container page">
-      <nav className="breadcrumb" aria-label="breadcrumb">
-        <Link to="/">მთავარი</Link>
-        {product.category?.name && (
-          <>
-            <Icon name="chevronRight" size={14} />
-            <Link to={`/category/${product.category.slug || product.category._id}`}>{product.category.name}</Link>
-          </>
-        )}
-        <Icon name="chevronRight" size={14} />
-        <span className="current">{product.name}</span>
-      </nav>
-
+      <Breadcrumbs items={crumbs} />
       <div className="pd">
-        {/* Gallery */}
-        <div className="gallery page-enter">
-          <div
-            className={`gallery-main ${zoom ? 'zoom' : ''}`}
-            onClick={() => setZoom((z) => !z)}
-            onMouseMove={zoom ? handleZoomMove : undefined}
-            onMouseLeave={() => setZoom(false)}
-          >
+        <Gallery
+          images={images}
+          name={product.name}
+          badges={
             <div className="pc-badges">
               {discount > 0 && <span className="pc-badge">-{discount}%</span>}
+              {product.isNew && <span className="pc-badge new">{t('ახალი')}</span>}
             </div>
-            <img
-              key={currentIndex}
-              src={images[currentIndex]}
-              alt={product.name}
-              style={{ transformOrigin: zoomOrigin }}
-              onError={(e) => {
-                e.currentTarget.src = PLACEHOLDER;
-              }}
-            />
-            {images.length > 1 && (
-              <>
-                <button
-                  className="pc-arrow prev"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    step(-1);
-                  }}
-                  aria-label="წინა სურათი"
-                >
-                  <Icon name="chevronLeft" size={20} strokeWidth={2.5} />
-                </button>
-                <button
-                  className="pc-arrow next"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    step(1);
-                  }}
-                  aria-label="შემდეგი სურათი"
-                >
-                  <Icon name="chevronRight" size={20} strokeWidth={2.5} />
-                </button>
-                <span className="gallery-counter">
-                  {currentIndex + 1} / {images.length}
-                </span>
-              </>
-            )}
-          </div>
+          }
+        />
 
-          {images.length > 1 && (
-            <div className="thumbs">
-              {images.map((src, idx) => (
-                <button
-                  key={idx}
-                  className={`thumb ${idx === currentIndex ? 'active' : ''}`}
-                  onClick={() => setCurrentIndex(idx)}
-                  aria-label={`სურათი ${idx + 1}`}
-                >
-                  <img src={src} alt="" />
-                </button>
-              ))}
-            </div>
+        <div className="pd-info">
+          {product.brand && (
+            <Link to={`/brand/${product.brand.slug}`} className="link">
+              {product.brand.name}
+            </Link>
           )}
-        </div>
-
-        {/* Info */}
-        <div className="pd-info page-enter" style={{ animationDelay: '80ms' }}>
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {product.category?.name && <span className="pill pill-neutral no-dot">{product.category.name}</span>}
-            <span className={`pill ${product.inStock ? 'pill-success' : 'pill-danger'}`}>
-              {product.inStock ? 'მარაგშია' : 'არ არის მარაგში'}
-            </span>
-          </div>
-
           <h1>{product.name}</h1>
-
-          <div className="pd-price">
-            <Price price={product.price} oldPrice={product.oldPrice} onSale={product.onSale} />
-            {discount > 0 && <span className="pd-save">დაზოგე {formatPrice(product.oldPrice - product.price)}</span>}
+          <div className="pd-meta">
+            {product.reviewCount > 0 ? (
+              <a href="#reviews">
+                <Stars value={product.rating} count={product.reviewCount} />
+              </a>
+            ) : (
+              <a href="#reviews" className="muted">
+                {t('შეფასება ჯერ არ არის')}
+              </a>
+            )}
+            {sku && <span className="muted">{t('კოდი: {sku}', { sku })}</span>}
+            {product.condition !== 'new' && <span className="pill pill-neutral no-dot">{conditionLabels[product.condition]}</span>}
           </div>
 
-          <div className="pd-buy">
-            {product.inStock && <QuantityStepper value={quantity} onChange={setQuantity} />}
-            <button className="btn btn-primary btn-lg" disabled={!product.inStock} onClick={() => addToCart(product, quantity)}>
-              <Icon name="cartPlus" size={20} />
-              {product.inStock ? 'კალათაში დამატება' : 'ამოწურულია'}
-            </button>
+          <div className="pd-price" aria-live="polite">
+            <Price price={source.price} oldPrice={source.oldPrice} onSale={onSale} />
+            {discount > 0 && <span className="save">{t('ზოგავთ {sum}', { sum: formatPrice(source.oldPrice - source.price) })}</span>}
           </div>
+          <p className={`pd-stock ${inStock ? 'in' : 'out'}`} aria-live="polite">
+            {!inStock ? t('არ არის მარაგში') : stock != null && stock <= LOW_STOCK ? t('დარჩა {n} ცალი', { n: stock }) : t('მარაგშია')}
+          </p>
 
-          <div className="pd-assure">
-            <div>
-              <Icon name="truck" size={20} /> უფასო მიწოდება მთელ საქართველოში
-            </div>
-            <div>
-              <Icon name="receipt" size={20} /> გადახდა კურიერთან, მიღებისას
-            </div>
-          </div>
-
-          {product.specifications?.length > 0 && (
-            <div>
-              <h2 style={{ fontSize: 17, fontWeight: 800, marginBottom: 12 }}>მახასიათებლები</h2>
-              <dl className="specs" style={{ margin: 0 }}>
-                {product.specifications.map((spec, index) => (
-                  <div className="spec-row" key={index}>
-                    <dt>{spec.key}</dt>
-                    <dd>{spec.value}</dd>
-                  </div>
+          {variants.length > 0 &&
+            variantGroups(product, variant).map((g) => (
+              <fieldset className="variant-group" key={g.key}>
+                <legend>
+                  {g.key}: <strong>{g.values.find((v) => v.selected)?.value}</strong>
+                </legend>
+                {g.values.map((v) => (
+                  <label key={v.value} className={`${v.selected ? 'on' : ''} ${v.variant ? '' : 'off'}`} title={v.variant ? undefined : t('ეს კომბინაცია მიუწვდომელია')}>
+                    <input type="radio" name={`variant-${g.key}`} className="sr-only" checked={v.selected} disabled={!v.variant} onChange={() => choose(v.variant)} />
+                    {v.value}
+                  </label>
                 ))}
-              </dl>
-            </div>
-          )}
+              </fieldset>
+            ))}
+
+          <div className="pd-buy" ref={buyRef}>
+            {inStock && <QuantityStepper value={quantity} max={max} onChange={setQuantity} />}
+            {buttons}
+          </div>
+          <div className="pd-tools">
+            <WishlistButton product={product} className="tool-btn" label />
+            <CompareButton product={product} className="tool-btn" label />
+          </div>
+
+          <dl className="pd-facts">
+            {delivery.length > 0 && (
+              <div>
+                <dt>
+                  <Icon name="truck" size={19} /> {t('მიწოდება')}
+                </dt>
+                <dd>
+                  {delivery.map((m) => (
+                    <span key={m.id}>
+                      {t(m.label)}: {m.cost > 0 ? formatPrice(m.cost) : t('უფასო')}
+                      {m.estimate && `, ${t(m.estimate)}`}
+                    </span>
+                  ))}
+                  <Link to="/delivery" className="link">{t('დეტალურად')}</Link>
+                </dd>
+              </div>
+            )}
+            {(product.warranty || settings.availablePages.includes('warranty')) && (
+              <div>
+                <dt>
+                  <Icon name="shield" size={19} /> {t('გარანტია')}
+                </dt>
+                <dd>
+                  {product.warranty && <span>{product.warranty}</span>}
+                  {settings.availablePages.includes('warranty') && <Link to="/warranty" className="link">{t('პირობები')}</Link>}
+                </dd>
+              </div>
+            )}
+          </dl>
         </div>
       </div>
 
+      <Bundles bundles={related?.bundles} productId={product._id} variant={variant} />
+
+      {product.specifications?.length > 0 && (
+        <section className="pd-section">
+          <h2>{t('მახასიათებლები')}</h2>
+          <dl className="specs">
+            {product.specifications.map((s, i) => (
+              <div className="spec-row" key={i}>
+                <dt>{s.key}</dt>
+                <dd>{s.value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       {product.description && (
-        <section className="pd-section card card-pad">
-          <h2>პროდუქტის შესახებ</h2>
+        <section className="pd-section">
+          <h2>{t('აღწერა')}</h2>
+          {/* HTML-ს ასუფთავებს სერვერი (utils/sanitize.js) */}
           <div className="rich-text" dangerouslySetInnerHTML={{ __html: product.description }} />
         </section>
+      )}
+      <Reviews productId={product._id} />
+
+      <div className="rails">
+        <ProductRail title={t('თავსებადი აქსესუარები')} products={related?.compatible || []} />
+        <ProductRail title={t('მსგავსი პროდუქტები')} products={related?.related || []} />
+        <RecentlyViewed key={product._id} exclude={product._id} />
+      </div>
+
+      {barVisible && (
+        <div className="buy-bar">
+          <strong>{formatPrice(source.price)}</strong>
+          {buttons}
+        </div>
       )}
     </div>
   );
 };
-
 export default ProductDetail;

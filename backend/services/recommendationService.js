@@ -1,8 +1,11 @@
 const mongoose = require('mongoose');
 const Product = require('../models/Product');
+const { loadCategoryTree } = require('./categoryTree');
+const { publicFilter, CARD_POPULATE } = require('./productService');
 const { discountPercent, getSalesCounts, withComputedFields } = require('./productStats');
 
-const CATEGORY_FIELDS = 'name slug';
+// მხოლოდ საჯარო პროდუქტები; მძიმე ველები სიებში არ იგზავნება
+const CARD_SELECT = '-description -relatedProducts -compatibleProducts -__v';
 
 /*
  * სიგნალების წონები. ალგორითმის გასაუმჯობესებლად საკმარისია აქ წონების შეცვლა
@@ -39,20 +42,23 @@ const popularityParts = (p, sales, maxSales, maxReviewsLog) => ({
  * ივსება პოპულარობით — შეფასებების რაოდენობა და რეიტინგი.
  */
 const getBestSellers = async (limit = 10) => {
+  const visible = publicFilter(await loadCategoryTree());
   const sales = await getSalesCounts();
   const soldIds = [...sales.keys()];
 
-  const sold = await Product.find({ _id: { $in: soldIds }, isActive: true })
-    .populate('category', CATEGORY_FIELDS)
+  const sold = await Product.find({ ...visible, _id: { $in: soldIds } })
+    .select(CARD_SELECT)
+    .populate(CARD_POPULATE)
     .lean();
   sold.sort((a, b) => sales.get(String(b._id)) - sales.get(String(a._id)) || (b.reviewCount || 0) - (a.reviewCount || 0));
 
   let result = sold.slice(0, limit);
   if (result.length < limit) {
-    const fill = await Product.find({ isActive: true, inStock: true, _id: { $nin: soldIds } })
+    const fill = await Product.find({ ...visible, inStock: true, _id: { $nin: soldIds } })
+      .select(CARD_SELECT)
       .sort({ reviewCount: -1, rating: -1, createdAt: -1 })
       .limit(limit - result.length)
-      .populate('category', CATEGORY_FIELDS)
+      .populate(CARD_POPULATE)
       .lean();
     result = result.concat(fill);
   }
@@ -101,11 +107,16 @@ const getRecommendations = async ({ userId, viewedIds = [], cartIds = [], limit 
   // კანდიდატები: პოპულარული პროდუქტები + ინტერესის კატეგორიების პროდუქტები.
   // უკვე ნაყიდი და კალათაში არსებული პროდუქტები გამოირიცხება.
   const exclude = [...purchased, ...cart];
-  const base = { isActive: true, inStock: true, _id: { $nin: exclude } };
+  const visible = publicFilter(await loadCategoryTree());
+  const base = { ...visible, inStock: true, _id: { $nin: exclude } };
   const [popular, related] = await Promise.all([
-    Product.find(base).sort({ reviewCount: -1, rating: -1 }).limit(150).populate('category', CATEGORY_FIELDS).lean(),
+    Product.find(base).sort({ reviewCount: -1, rating: -1 }).limit(150).select(CARD_SELECT).populate(CARD_POPULATE).lean(),
     personalized
-      ? Product.find({ ...base, category: { $in: [...affinity.keys()] } }).limit(150).populate('category', CATEGORY_FIELDS).lean()
+      ? Product.find({ $and: [base, { category: { $in: [...affinity.keys()] } }] })
+          .limit(150)
+          .select(CARD_SELECT)
+          .populate(CARD_POPULATE)
+          .lean()
       : [],
   ]);
   const candidates = [...new Map([...popular, ...related].map((p) => [String(p._id), p])).values()];

@@ -10,6 +10,27 @@ const addressSchema = new mongoose.Schema(
   { _id: false },
 );
 
+const savedAddressSchema = new mongoose.Schema({
+  label: { type: String, default: "", trim: true, maxlength: 40 },
+  firstName: { type: String, default: "", trim: true },
+  lastName: { type: String, default: "", trim: true },
+  phone: { type: String, default: "", trim: true },
+  city: { type: String, required: true, trim: true },
+  street: { type: String, required: true, trim: true },
+  details: { type: String, default: "", trim: true },
+  postalCode: { type: String, default: "", trim: true },
+  isDefault: { type: Boolean, default: false },
+});
+
+const cartLineSchema = new mongoose.Schema(
+  {
+    productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", required: true },
+    variantId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    quantity: { type: Number, required: true, min: 1, max: 99 },
+  },
+  { _id: false },
+);
+
 const userSchema = new mongoose.Schema(
   {
     firstName: { type: String, required: true, trim: true, default: "" },
@@ -36,19 +57,45 @@ const userSchema = new mongoose.Schema(
     },
 
     isActive: { type: Boolean, default: true },
+
+    addresses: { type: [savedAddressSchema], default: [] },
+    cart: { type: [cartLineSchema], default: [] },
+    recentlyViewed: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }], default: [] },
+    notificationPreferences: {
+      orderUpdates: { type: Boolean, default: true },
+      promotions: { type: Boolean, default: false },
+    },
+
+    // Tokens issued before this moment are rejected (middleware/auth.js)
+    passwordChangedAt: { type: Date },
+    resetTokenHash: { type: String, select: false },
+    resetTokenExpiresAt: { type: Date, select: false },
   },
   { timestamps: true },
 );
 
 userSchema.pre("save", async function (next) {
-  if (!this.isModified("password")) return next();
+  if (!this.isModified("password") || !this.password) return next();
+  if (!this.isNew) this.passwordChangedAt = new Date();
   const salt = await bcrypt.genSalt(10);
   this.password = await bcrypt.hash(this.password, salt);
   next();
 });
 
 userSchema.methods.matchPassword = async function (enteredPassword) {
+  // Google-only accounts have no password
+  if (!this.password || typeof enteredPassword !== "string") return false;
   return await bcrypt.compare(enteredPassword, this.password);
 };
+
+// Secrets never leave the server, whichever controller serialises the document
+userSchema.set("toJSON", {
+  transform: (doc, ret) => {
+    delete ret.password;
+    delete ret.resetTokenHash;
+    delete ret.resetTokenExpiresAt;
+    return ret;
+  },
+});
 
 module.exports = mongoose.model("User", userSchema);

@@ -1,4 +1,5 @@
 // გამოყენება: npm run seed
+// ⚠ შლის ყველა კატეგორიასა და პროდუქტს. არაცარიელ ბაზაზე მუშაობს მხოლოდ: npm run seed -- --force
 require('dotenv').config();
 const mongoose = require('mongoose');
 const connectDB = require('../config/db');
@@ -10,6 +11,11 @@ const slugify = (str) =>
 
 const run = async () => {
   await connectDB();
+
+  if (!process.argv.includes('--force') && (await Product.exists({}))) {
+    console.error('ბაზაში უკვე არის პროდუქტები. სრული წაშლისთვის: npm run seed -- --force (ან გამოიყენეთ seed:catalog)');
+    process.exit(1);
+  }
 
   await Category.deleteMany();
   await Product.deleteMany();

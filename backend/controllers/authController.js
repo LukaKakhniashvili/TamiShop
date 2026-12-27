@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
 const Otp = require('../models/Otp');
-const { sendVerificationEmail } = require('../services/email/emailService');
+const { sendVerificationEmail, sendPasswordResetEmail } = require('../services/email/emailService');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
@@ -13,6 +13,15 @@ const generateToken = (id) => {
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   });
 };
+
+// იგივე ფორმა, რასაც აბრუნებს auth-profile (id რჩება ძველი კლიენტებისთვის)
+const sessionUser = (user) => {
+  const { cart, recentlyViewed, __v, ...rest } = user.toJSON();
+  return { ...rest, id: user._id };
+};
+
+const PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
+const PASSWORD_MESSAGE = 'პაროლი უნდა შეიცავდეს მინიმუმ 8 სიმბოლოს, ერთ დიდ ასოს და ერთ ციფრს';
 
 // @desc    Google-ით ავტორიზაცია (frontend გვაწვდის Google ID token-ს)
 // @route   POST /api/auth/google
@@ -25,15 +34,24 @@ const googleLogin = asyncHandler(async (req, res) => {
     throw new Error('Google credential არ არის მოწოდებული');
   }
 
-  const ticket = await googleClient.verifyIdToken({
-    idToken: credential,
-    audience: process.env.GOOGLE_CLIENT_ID,
-  });
+  let ticket;
+  try {
+    ticket = await googleClient.verifyIdToken({ idToken: String(credential), audience: process.env.GOOGLE_CLIENT_ID });
+  } catch {
+    res.status(401);
+    throw new Error('Google ავტორიზაცია ვერ მოხერხდა');
+  }
 
   const payload = ticket.getPayload();
   const { sub: googleId, email, given_name, family_name, picture } = payload;
 
-  let user = await User.findOne({ $or: [{ googleId }, { email }] });
+  // ანგარიშები ელ. ფოსტით უკავშირდება, ამიტომ მისამართი Google-ის მიერ დადასტურებული უნდა იყოს
+  if (!email || payload.email_verified === false) {
+    res.status(401);
+    throw new Error('Google ანგარიშის ელ. ფოსტა არ არის დადასტურებული');
+  }
+
+  let user = await User.findOne({ $or: [{ googleId }, { email: email.toLowerCase() }] });
 
   if (!user) {
     user = await User.create({
@@ -56,16 +74,7 @@ const googleLogin = asyncHandler(async (req, res) => {
 
   res.json({
     token: generateToken(user._id),
-    user: {
-      id: user._id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      phone: user.phone,
-      address: user.address,
-      role: user.role,
-      avatar: user.avatar,
-    },
+    user: sessionUser(user),
   });
 });
 
@@ -80,10 +89,9 @@ const register = asyncHandler(async (req, res) => {
     throw new Error('ყველა სავალდებულო ველი უნდა იყოს შევსებული');
   }
 
-  const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
-  if (!passwordRegex.test(password)) {
+  if (typeof email !== 'string' || !PASSWORD_RE.test(password)) {
     res.status(400);
-    throw new Error('პაროლი უნდა შეიცავდეს მინიმუმ 8 სიმბოლოს, ერთ დიდ ასოს და ერთ ციფრს');
+    throw new Error(PASSWORD_MESSAGE);
   }
 
   // ელ. ფოსტა დადასტურებული უნდა იყოს (verify-ით) იმავე კოდით და ბოლო 30 წუთში
@@ -123,16 +131,7 @@ const register = asyncHandler(async (req, res) => {
 
   res.status(201).json({
     token: generateToken(user._id),
-    user: {
-      id: user._id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      phone: user.phone,
-      address: user.address,
-      role: user.role,
-      avatar: user.avatar,
-    },
+    user: sessionUser(user),
   });
 });
 
@@ -142,12 +141,12 @@ const register = asyncHandler(async (req, res) => {
 const login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
 
-  if (!email || !password) {
+  if (typeof email !== 'string' || typeof password !== 'string' || !email || !password) {
     res.status(400);
     throw new Error('ელ. ფოსტა და პაროლი სავალდებულოა');
   }
 
-  const user = await User.findOne({ email: email.toLowerCase() }).select('+password');
+  const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
 
   if (!user || !(await user.matchPassword(password))) {
     res.status(401);
@@ -161,16 +160,7 @@ const login = asyncHandler(async (req, res) => {
 
   res.json({
     token: generateToken(user._id),
-    user: {
-      id: user._id,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      phone: user.phone,
-      address: user.address,
-      role: user.role,
-      avatar: user.avatar,
-    },
+    user: sessionUser(user),
   });
 });
 
@@ -317,14 +307,16 @@ const verifyOtp = asyncHandler(async (req, res) => {
 // @route   GET /api/auth/me
 // @access  Private
 const getMe = asyncHandler(async (req, res) => {
-  res.json(req.user);
+  // hasPassword — Google-ით შესული მომხმარებელი პაროლს პირველად აყენებს
+  const hasPassword = Boolean(await User.exists({ _id: req.user._id, password: { $exists: true } }));
+  res.json({ ...sessionUser(req.user), hasPassword });
 });
 
 // @desc    მომხმარებლის პროფილის განახლება
 // @route   PUT /api/auth/me
 // @access  Private
 const updateMe = asyncHandler(async (req, res) => {
-  const { firstName, lastName, phone, address } = req.body;
+  const { firstName, lastName, phone, address, notificationPreferences } = req.body;
 
   const user = await User.findById(req.user._id);
   if (!user) {
@@ -337,8 +329,91 @@ const updateMe = asyncHandler(async (req, res) => {
   if (phone !== undefined) user.phone = phone;
   if (address !== undefined) user.address = { ...user.address.toObject(), ...address };
 
+  if (notificationPreferences) {
+    for (const key of ['orderUpdates', 'promotions']) {
+      if (typeof notificationPreferences[key] === 'boolean') user.notificationPreferences[key] = notificationPreferences[key];
+    }
+  }
+
   const updated = await user.save();
-  res.json(updated);
+  res.json(sessionUser(updated));
 });
 
-module.exports = { googleLogin, register, login, sendOtp, otpStatus, verifyOtp, getMe, updateMe };
+// ---------------------------------------------------------------------------
+// პაროლის აღდგენა და შეცვლა
+// ---------------------------------------------------------------------------
+
+const RESET_TTL_MINUTES = 30;
+const hashToken = (token) => crypto.createHash('sha256').update(String(token)).digest('hex');
+
+// @desc    პაროლის აღდგენის ბმული. პასუხი ყოველთვის ერთნაირია — არ ამჟღავნებს, არსებობს თუ არა ანგარიში
+// @route   POST /api/auth-password-forgot   body: { email }
+// @access  Public
+const forgotPassword = asyncHandler(async (req, res) => {
+  const email = normalizeEmail(req.body.email);
+  if (!EMAIL_RE.test(email)) {
+    res.status(400);
+    throw new Error('შეიყვანეთ სწორი ელ. ფოსტა');
+  }
+  const user = await User.findOne({ email, isActive: true });
+  if (user) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    await User.updateOne(
+      { _id: user._id },
+      { resetTokenHash: hashToken(token), resetTokenExpiresAt: new Date(Date.now() + RESET_TTL_MINUTES * 60 * 1000) }
+    );
+    // ფონურად — პასუხის დრო არ უნდა განსხვავდებოდეს
+    sendPasswordResetEmail({
+      to: email,
+      url: `${process.env.CLIENT_URL || 'http://localhost:5173'}/reset-password?token=${token}`,
+      expiresInMinutes: RESET_TTL_MINUTES,
+    }).catch((err) => console.error('[email] password reset failed:', err.message));
+  }
+  res.json({ message: 'თუ ანგარიში არსებობს, აღდგენის ბმული გამოიგზავნა ელ. ფოსტაზე' });
+});
+
+// @desc    ახალი პაროლის დაყენება წერილის ბმულით (ერთჯერადი)
+// @route   POST /api/auth-password-reset   body: { token, password }
+// @access  Public
+const resetPassword = asyncHandler(async (req, res) => {
+  const { token, password } = req.body;
+  if (!PASSWORD_RE.test(password)) {
+    res.status(400);
+    throw new Error(PASSWORD_MESSAGE);
+  }
+  // ტოკენი ატომურად უქმდება — მეორედ ვეღარ გამოიყენება
+  const user = await User.findOneAndUpdate(
+    { resetTokenHash: hashToken(token || ''), resetTokenExpiresAt: { $gt: new Date() }, isActive: true },
+    { $unset: { resetTokenHash: 1, resetTokenExpiresAt: 1 } },
+    { new: true }
+  );
+  if (!user) {
+    res.status(400);
+    throw new Error('ბმული არასწორია ან ვადა გაუვიდა. მოითხოვეთ ახალი.');
+  }
+  user.password = password;
+  await user.save();
+  res.json({ token: generateToken(user._id), user: sessionUser(user) });
+});
+
+// @desc    პაროლის შეცვლა. Google-ის ანგარიშს, რომელსაც პაროლი არ აქვს, მიმდინარე პაროლი არ სჭირდება
+// @route   PUT /api/auth-password-change   body: { currentPassword?, newPassword }
+// @access  Private
+const changePassword = asyncHandler(async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+  const user = await User.findById(req.user._id).select('+password');
+  if (user.password && !(await user.matchPassword(currentPassword))) {
+    res.status(400);
+    throw new Error('მიმდინარე პაროლი არასწორია');
+  }
+  if (!PASSWORD_RE.test(newPassword)) {
+    res.status(400);
+    throw new Error(PASSWORD_MESSAGE);
+  }
+  user.password = newPassword;
+  await user.save();
+  // სხვა მოწყობილობებზე სესიები უქმდება; ეს მოწყობილობა იღებს ახალ ტოკენს
+  res.json({ token: generateToken(user._id), message: 'პაროლი შეიცვალა' });
+});
+
+module.exports = { forgotPassword, resetPassword, changePassword, googleLogin, register, login, sendOtp, otpStatus, verifyOtp, getMe, updateMe };

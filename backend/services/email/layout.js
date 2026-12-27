@@ -6,20 +6,23 @@
  * ავტომატური მუქი რეჟიმი წერილს ვერ ხდის წაუკითხავს. SVG და ვებ-შრიფტები არ გამოიყენება.
  */
 
-const { BRAND_NAME, BRAND_PARTS } = require('../../constants/brand');
+const { BRAND_NAME, BRAND_SIGNATURE } = require('../../constants/brand');
 
 const BRAND = {
   name: BRAND_NAME,
-  accent: '#c2410c',
-  accentSoft: '#fdf0ea',
-  ink: '#1b1a17',
-  text: '#3d3a34',
-  muted: '#7a756c',
-  border: '#e7e3dc',
-  page: '#f4f2ee',
+  // ნარინჯისფერ ფონზე ტექსტი მუქია (AA კონტრასტი); accentInk — ნარინჯისფერი ტექსტი თეთრზე
+  accent: '#ff6000',
+  onAccent: '#181818',
+  accentInk: '#c24a00',
+  accentSoft: '#fff1e8',
+  ink: '#181818',
+  text: '#374151',
+  muted: '#6b7280',
+  border: '#e5e7eb',
+  page: '#f5f5f5',
   card: '#ffffff',
-  success: '#157046',
-  successSoft: '#e5f4ec',
+  success: '#15803d',
+  successSoft: '#e8f7ee',
   font: "'Noto Sans Georgian','Segoe UI',Roboto,Helvetica,Arial,sans-serif",
 };
 
@@ -64,8 +67,8 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;c
     <!-- brand -->
     <tr><td style="padding:0 4px 18px 4px;">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-        <td width="36" height="36" align="center" valign="middle" bgcolor="${BRAND.accent}" style="width:36px;height:36px;background:${BRAND.accent};border-radius:10px;color:#ffffff;font:800 18px ${BRAND.font};">T</td>
-        <td style="padding-left:10px;font:800 21px ${BRAND.font};color:${BRAND.ink};letter-spacing:-0.5px;">${esc(BRAND_PARTS.main)} <span style="color:${BRAND.accent};">${esc(BRAND_PARTS.accent)}</span></td>
+        <td width="36" height="36" align="center" valign="middle" bgcolor="${BRAND.accent}" style="width:36px;height:36px;background:${BRAND.accent};border-radius:10px;color:${BRAND.onAccent};font:800 20px ${BRAND.font};">A</td>
+        <td style="padding-left:10px;font:800 21px ${BRAND.font};color:${BRAND.ink};letter-spacing:-0.5px;">${esc(BRAND_NAME)} <span style="font:400 12px ${BRAND.font};letter-spacing:0;color:${BRAND.muted};">${BRAND_SIGNATURE}</span></td>
       </tr></table>
     </td></tr>
     <!-- card -->

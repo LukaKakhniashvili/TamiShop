@@ -1,16 +1,18 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import useSeo from '../hooks/useSeo';
 import { useToast } from '../context/UIContext';
-import api from '../api/axios';
+import api, { errorText } from '../api/axios';
 import Icon from '../components/Icon';
+import { t } from '../i18n';
 import { Alert, Field, IconInput, PasswordInput } from '../components/ui';
 
 const passwordRules = [
-  { test: (p) => p.length >= 8, label: 'მინ. 8 სიმბოლო' },
-  { test: (p) => /[A-Z]/.test(p), label: 'დიდი ასო' },
-  { test: (p) => /[a-z]/.test(p), label: 'პატარა ასო' },
-  { test: (p) => /\d/.test(p), label: 'ციფრი' },
+  { test: (p) => p.length >= 8, label: t('მინ. 8 სიმბოლო') },
+  { test: (p) => /[A-Z]/.test(p), label: t('დიდი ასო') },
+  { test: (p) => /[a-z]/.test(p), label: t('პატარა ასო') },
+  { test: (p) => /\d/.test(p), label: t('ციფრი') },
 ];
 
 // სერვერი აბრუნებს ზუსტ მნიშვნელობებს; ეს მხოლოდ სარეზერვოა, თუ პასუხში არ არის
@@ -61,13 +63,12 @@ const Register = () => {
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  useSeo({ title: t('რეგისტრაცია'), noindex: true });
 
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
     phone: '',
-    city: '',
-    street: '',
     email: '',
     password: '',
     code: '',
@@ -135,7 +136,7 @@ const Register = () => {
 
   const handleSendOtp = async () => {
     if (!form.email) {
-      setError('გთხოვთ, ჯერ შეიყვანოთ ელ. ფოსტა');
+      setError(t('გთხოვთ, ჯერ შეიყვანოთ ელ. ფოსტა'));
       return;
     }
     if (sendingOtp || resendIn > 0) return;
@@ -157,8 +158,8 @@ const Register = () => {
       storage.set(form.email.trim().toLowerCase());
       toast({
         type: 'success',
-        title: isResend ? 'ახალი კოდი გაიგზავნა' : 'ვერიფიკაციის კოდი წარმატებით გაიგზავნა',
-        description: isResend ? 'ახალი ვერიფიკაციის კოდი გაიგზავნა თქვენს ელ. ფოსტაზე' : undefined,
+        title: isResend ? t('ახალი კოდი გაიგზავნა') : t('ვერიფიკაციის კოდი წარმატებით გაიგზავნა'),
+        description: isResend ? t('ახალი ვერიფიკაციის კოდი გაიგზავნა თქვენს ელ. ფოსტაზე') : undefined,
       });
     } catch (err) {
       const res = err.response?.data;
@@ -167,7 +168,7 @@ const Register = () => {
         const wait = Number(res?.resendAvailableInSeconds || err.response.headers?.['retry-after']) || DEFAULT_RESEND_SECONDS;
         applyTimers({ resendAvailableInSeconds: wait });
       }
-      setError(res?.message || 'კოდის გაგზავნა ვერ მოხერხდა. სცადეთ თავიდან.');
+      setError(t(res?.message || 'კოდის გაგზავნა ვერ მოხერხდა. სცადეთ თავიდან.'));
     } finally {
       setSendingOtp(null);
     }
@@ -175,7 +176,7 @@ const Register = () => {
 
   const handleVerifyOtp = async () => {
     if (!form.code) {
-      setError('გთხოვთ, შეიყვანოთ 4-ნიშნა კოდი');
+      setError(t('გთხოვთ, შეიყვანოთ 4-ნიშნა კოდი'));
       return;
     }
     setError('');
@@ -184,13 +185,13 @@ const Register = () => {
       await api.post('/auth-verification-code-verify', { email: form.email, code: form.code });
       setEmailVerified(true);
       storage.clear();
-      setSuccess('ელ. ფოსტა წარმატებით დადასტურდა!');
+      setSuccess(t('ელ. ფოსტა წარმატებით დადასტურდა!'));
     } catch (err) {
       const res = err.response?.data;
       if (['CODE_EXPIRED', 'TOO_MANY_ATTEMPTS', 'CODE_NOT_FOUND'].includes(res?.code)) setForm((f) => ({ ...f, code: '' }));
       // ვადაგასვლას პანელის გაფრთხილება აჩვენებს (ახალი კოდის ღილაკთან ერთად) — ზედა შეცდომა აღარ დუბლირდება
       if (res?.code === 'CODE_EXPIRED') setTimers((t) => ({ ...t, expiresAt: 0 }));
-      else setError(res?.message || 'კოდის შემოწმება ვერ მოხერხდა');
+      else setError(t(res?.message || 'კოდის შემოწმება ვერ მოხერხდა'));
     } finally {
       setVerifyingOtp(false);
     }
@@ -202,20 +203,20 @@ const Register = () => {
     setSuccess('');
 
     if (!emailVerified) {
-      setError('რეგისტრაციისთვის აუცილებელია ელ. ფოსტის ვერიფიკაცია');
+      setError(t('რეგისტრაციისთვის აუცილებელია ელ. ფოსტის ვერიფიკაცია'));
       return;
     }
 
     const passwordRegex = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
     if (!passwordRegex.test(form.password)) {
-      setError('პაროლი უნდა შეიცავდეს მინიმუმ 8 სიმბოლოს, ერთ დიდ ასოს და ერთ ციფრს');
+      setError(t('პაროლი უნდა შეიცავდეს მინიმუმ 8 სიმბოლოს, ერთ დიდ ასოს და ერთ ციფრს'));
       return;
     }
 
     setSubmitting(true);
     try {
       await authRegister(form);
-      toast({ title: 'ანგარიში შეიქმნა!', description: 'კეთილი იყოს თქვენი მობრძანება' });
+      toast({ title: t('ანგარიში შეიქმნა!'), description: t('კეთილი იყოს თქვენი მობრძანება') });
       navigate(location.state?.from || '/', { replace: true });
     } catch (err) {
       // ვერიფიკაციის ვადა (30 წთ) ამოიწურა — ელ. ფოსტა თავიდან უნდა დადასტურდეს
@@ -224,7 +225,7 @@ const Register = () => {
         resetVerification();
         setForm((f) => ({ ...f, code: '' }));
       }
-      setError(err.response?.data?.message || 'რეგისტრაცია ვერ მოხერხდა. სცადეთ თავიდან.');
+      setError(errorText(err, 'რეგისტრაცია ვერ მოხერხდა. სცადეთ თავიდან.'));
     } finally {
       setSubmitting(false);
     }
@@ -234,22 +235,19 @@ const Register = () => {
     <div className="auth">
       <form className="card auth-card wide" onSubmit={handleSubmit}>
         <div className="auth-head">
-          <div className="brand-mark">
-            <Icon name="sparkle" size={22} />
-          </div>
-          <h1>ანგარიშის შექმნა</h1>
-          <p>დარეგისტრირდით და მიიღეთ ექსკლუზიური შეთავაზებები</p>
+          <h1>{t('ანგარიშის შექმნა')}</h1>
+          <p>{t('შეკვეთები, მისამართები და სურვილები ერთ ადგილას')}</p>
         </div>
 
         <div className="steps" aria-hidden="true">
           <div className={`step ${emailVerified ? 'done' : 'active'}`}>
             <span className="dot">{emailVerified ? <Icon name="check" size={14} strokeWidth={3} /> : 1}</span>
-            ელ. ფოსტა
+            {t('ელ. ფოსტა')}
           </div>
           <div className={`line ${emailVerified ? 'done' : ''}`} />
           <div className={`step ${emailVerified ? 'active' : ''}`}>
             <span className="dot">2</span>
-            მონაცემები
+            {t('მონაცემები')}
           </div>
         </div>
 
@@ -257,7 +255,7 @@ const Register = () => {
           <Alert>{error}</Alert>
           {!error && <Alert type="success">{success}</Alert>}
 
-          <Field label="ელ. ფოსტა" required>
+          <Field label={t('ელ. ფოსტა')} required>
             <div className="input-row">
               <div>
                 <IconInput
@@ -274,7 +272,7 @@ const Register = () => {
               </div>
               {emailVerified ? (
                 <span className="verified-badge">
-                  <Icon name="check" size={16} strokeWidth={3} /> დადასტურდა
+                  <Icon name="check" size={16} strokeWidth={3} /> {t('დადასტურდა')}
                 </span>
               ) : (
                 !otpSent && (
@@ -287,12 +285,12 @@ const Register = () => {
                   >
                     {sendingOtp === 'initial' ? (
                       <>
-                        <span className="spinner" /> იგზავნება...
+                        <span className="spinner" /> {t('იგზავნება...')}
                       </>
                     ) : resendIn > 0 ? (
                       <span className="otp-timer">{formatClock(resendIn)}</span>
                     ) : (
-                      'კოდის გაგზავნა'
+                      t('კოდის გაგზავნა')
                     )}
                   </button>
                 )
@@ -303,21 +301,20 @@ const Register = () => {
           {otpSent && !emailVerified && (
             <div className="otp-panel">
               {codeExpired ? (
-                <Alert type="warning">ვერიფიკაციის კოდის ვადა ამოიწურა. გთხოვთ, მოითხოვოთ ახალი კოდი.</Alert>
+                <Alert type="warning">{t('ვერიფიკაციის კოდის ვადა ამოიწურა. გთხოვთ, მოითხოვოთ ახალი კოდი.')}</Alert>
               ) : (
                 <Alert type="info">
-                  ვერიფიკაციის კოდი გაიგზავნა თქვენს ელ. ფოსტაზე. კოდის მოქმედების ვადა:{' '}
-                  {Math.round(timers.validitySeconds / 60)} წუთი
+                  {t('ვერიფიკაციის კოდი გაიგზავნა თქვენს ელ. ფოსტაზე. კოდის მოქმედების ვადა: {n} წუთი', { n: Math.round(timers.validitySeconds / 60) })}
                   {expiresIn > 0 && (
                     <>
                       {' '}
-                      · დარჩა <span className="otp-timer">{formatClock(expiresIn)}</span>
+                      · {t('დარჩა')} <span className="otp-timer">{formatClock(expiresIn)}</span>
                     </>
                   )}
                 </Alert>
               )}
 
-              <Field label="ვერიფიკაციის კოდი" required hint="შეამოწმეთ ელ. ფოსტა (მათ შორის Spam საქაღალდე)">
+              <Field label={t('ვერიფიკაციის კოდი')} required hint={t('შეამოწმეთ ელ. ფოსტა (მათ შორის Spam საქაღალდე)')}>
                 <div className="input-row">
                   <input
                     className="input otp-input"
@@ -339,7 +336,7 @@ const Register = () => {
                     onClick={handleVerifyOtp}
                     disabled={verifyingOtp || form.code.length < 4 || submitting || codeExpired}
                   >
-                    {verifyingOtp ? <span className="spinner" /> : 'დადასტურება'}
+                    {verifyingOtp ? <span className="spinner" /> : t('დადასტურება')}
                   </button>
                 </div>
               </Field>
@@ -348,10 +345,10 @@ const Register = () => {
                 <span id="otp-resend-status">
                   {resendIn > 0 ? (
                     <>
-                      კოდის ხელახლა მოთხოვნა შესაძლებელია <span className="otp-timer">{formatClock(resendIn)}</span>-ში
+                      {t('კოდის ხელახლა მოთხოვნამდე დარჩა')} <span className="otp-timer">{formatClock(resendIn)}</span>
                     </>
                   ) : (
-                    'არ მიგიღიათ კოდი?'
+                    t('არ მიგიღიათ კოდი?')
                   )}
                 </span>
                 <button
@@ -360,15 +357,14 @@ const Register = () => {
                   onClick={handleSendOtp}
                   disabled={resendIn > 0 || Boolean(sendingOtp) || submitting}
                   aria-describedby="otp-resend-status"
-                  title={resendIn > 0 ? `ხელმისაწვდომი იქნება ${formatClock(resendIn)}-ში` : undefined}
                 >
                   {sendingOtp === 'resend' ? (
                     <>
-                      <span className="spinner" /> იგზავნება...
+                      <span className="spinner" /> {t('იგზავნება...')}
                     </>
                   ) : (
                     <>
-                      <Icon name="refresh" size={14} /> კოდის ხელახლა მოთხოვნა
+                      <Icon name="refresh" size={14} /> {t('კოდის ხელახლა მოთხოვნა')}
                     </>
                   )}
                 </button>
@@ -377,24 +373,18 @@ const Register = () => {
           )}
 
           <div className="form-grid">
-            <Field label="სახელი" required>
+            <Field label={t('სახელი')} required>
               <input className="input" name="firstName" value={form.firstName} onChange={handleChange} required disabled={submitting} autoComplete="given-name" />
             </Field>
-            <Field label="გვარი">
+            <Field label={t('გვარი')}>
               <input className="input" name="lastName" value={form.lastName} onChange={handleChange} disabled={submitting} autoComplete="family-name" />
             </Field>
-            <Field label="ტელეფონი">
+            <Field label={t('ტელეფონი')} className="span-2">
               <input className="input" name="phone" type="tel" value={form.phone} onChange={handleChange} disabled={submitting} autoComplete="tel" />
-            </Field>
-            <Field label="ქალაქი">
-              <input className="input" name="city" value={form.city} onChange={handleChange} disabled={submitting} autoComplete="address-level2" />
-            </Field>
-            <Field label="მისამართი (ქუჩა, ნომერი)" className="span-2">
-              <input className="input" name="street" value={form.street} onChange={handleChange} disabled={submitting} autoComplete="street-address" />
             </Field>
           </div>
 
-          <Field label="პაროლი" required>
+          <Field label={t('პაროლი')} required>
             <PasswordInput name="password" value={form.password} onChange={handleChange} required disabled={submitting} autoComplete="new-password" />
             <div className="pw-meter" data-score={score}>
               <span />
@@ -419,19 +409,19 @@ const Register = () => {
           <button className="btn btn-primary btn-lg btn-block" type="submit" disabled={!emailVerified || submitting}>
             {submitting ? (
               <>
-                <span className="spinner" /> რეგისტრაცია...
+                <span className="spinner" /> {t('რეგისტრაცია...')}
               </>
             ) : (
-              'რეგისტრაცია'
+              t('რეგისტრაცია')
             )}
           </button>
-          {!emailVerified && <p className="field-hint" style={{ textAlign: 'center', marginTop: -6 }}>რეგისტრაციისთვის ჯერ დაადასტურეთ ელ. ფოსტა</p>}
+          {!emailVerified && <p className="field-hint" style={{ textAlign: 'center', marginTop: -6 }}>{t('რეგისტრაციისთვის ჯერ დაადასტურეთ ელ. ფოსტა')}</p>}
         </div>
 
         <p className="auth-foot">
-          უკვე გაქვთ ანგარიში?{' '}
+          {t('უკვე გაქვთ ანგარიში?')}{' '}
           <Link to="/login" state={location.state} className="link">
-            შესვლა
+            {t('შესვლა')}
           </Link>
         </p>
       </form>

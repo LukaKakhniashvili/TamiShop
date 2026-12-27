@@ -1,78 +1,166 @@
-import { createContext, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import api from '../api/axios';
+import useQuote, { lineKey, toLines, withQuote } from '../hooks/useQuote';
+import { t } from '../i18n';
+import { productImages } from '../utils/image';
+import { readStore, writeStore } from '../utils/storage';
+import { useAuth } from './AuthContext';
 import { useToast } from './UIContext';
 
 const CartContext = createContext(null);
+const MAX_QUANTITY = 99;
+
+/** პროდუქტი (და ვარიანტი) → კალათის ხაზი. ფასი მხოლოდ საჩვენებელია — საბოლოოს სერვერი ითვლის */
+export const cartLine = (product, { quantity = 1, variant } = {}) => {
+  const source = variant || product;
+  return {
+    productId: product._id,
+    variantId: variant?._id || null,
+    slug: product.slug,
+    name: product.name,
+    variantLabel: (variant?.options || []).map((o) => o.value).join(' / '),
+    price: source.price,
+    oldPrice: source.oldPrice > source.price ? source.oldPrice : null,
+    image: variant?.images?.[0] || productImages(product)[0] || '',
+    quantity,
+  };
+};
+const stockLimit = (product, variant) => Math.min(MAX_QUANTITY, (variant || product).stockQuantity ?? MAX_QUANTITY);
 
 export const CartProvider = ({ children }) => {
   const toast = useToast();
-  const [items, setItems] = useState(() => {
-    try {
-      const saved = localStorage.getItem('cart');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
+  const { user, loading: authLoading } = useAuth();
+  const [items, setItems] = useState(() => readStore('cart', []).filter((i) => i?.productId && i.quantity > 0));
+  const [promoCode, setPromoCode] = useState(() => readStore('promoCode', ''));
+  const [open, setOpen] = useState(false);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+
+  const signature = JSON.stringify(toLines(items));
+  useEffect(() => writeStore('cart', items), [items]);
+  useEffect(() => writeStore('promoCode', promoCode || null), [promoCode]);
+
+  // ---- ანგარიშთან სინქრონიზაცია.
+  // პირველი შესვლა: სტუმრის კალათა ერთიანდება ანგარიშისასთან (უფრო დიდი რაოდენობა). შემდეგ ანგარიშის ასლია
+  // მთავარი, გარდა შემთხვევისა, როცა ბოლო ცვლილება ვერ გაიგზავნა (dirty).
+  const saved = useRef(null); // სერვერზე არსებული მდგომარეობა; null — ჯერ არ არის სინქრონიზებული
+  const userId = user?._id;
+  useEffect(() => {
+    if (authLoading) return undefined;
+    const sync = readStore('cartSync', {});
+    if (!userId) {
+      saved.current = null;
+      if (sync.owner) {
+        writeStore('cartSync', null);
+        setItems([]);
+        setPromoCode('');
+      }
+      return undefined;
     }
-  });
+    let cancelled = false;
+    const sent = JSON.stringify(toLines(itemsRef.current));
+    const lines = toLines(itemsRef.current);
+    const request =
+      sync.owner !== userId
+        ? api.post('/cart-merge', { items: lines })
+        : sync.dirty
+          ? api.put('/cart-save', { items: lines })
+          : api.post('/cart-merge', { items: [] });
+    request
+      .then(({ data }) => {
+        if (cancelled) return;
+        writeStore('cartSync', { owner: userId });
+        saved.current = JSON.stringify(toLines(data.items));
+        // მოთხოვნის დროს კალათა შეიცვალა — რჩება ლოკალური და შეინახება შემდეგ ეფექტში
+        if (JSON.stringify(toLines(itemsRef.current)) !== sent) return setItems((prev) => [...prev]);
+        setItems((prev) => {
+          const known = new Map(prev.map((i) => [lineKey(i), i]));
+          return data.items.map((l) => ({ name: '', price: 0, image: '', ...known.get(lineKey(l)), ...l }));
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [userId, authLoading]);
 
   useEffect(() => {
-    localStorage.setItem('cart', JSON.stringify(items));
-  }, [items]);
+    if (!userId || saved.current === null || saved.current === signature) return undefined;
+    writeStore('cartSync', { owner: userId, dirty: true });
+    const timer = setTimeout(() => {
+      api
+        .put('/cart-save', { items: JSON.parse(signature) })
+        .then(() => {
+          saved.current = signature;
+          writeStore('cartSync', { owner: userId });
+        })
+        .catch(() => {});
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [items, signature, userId]);
 
-  const addToCart = (product, quantity = 1, { silent = false } = {}) => {
-    const image = product.image || product.images?.[0] || '';
-    setItems((prev) => {
-      const existing = prev.find((i) => i.productId === product._id);
-      if (existing) {
-        return prev.map((i) =>
-          i.productId === product._id ? { ...i, quantity: i.quantity + quantity } : i
-        );
+  const { quote, loading, error, refresh } = useQuote({ items, promoCode, email: undefined });
+  const lines = useMemo(() => withQuote(items, quote), [items, quote]);
+
+  const removeFromCart = useCallback((key) => setItems((prev) => prev.filter((i) => lineKey(i) !== key)), []);
+  const updateQuantity = useCallback(
+    (key, quantity) =>
+      setItems((prev) => (quantity < 1 ? prev.filter((i) => lineKey(i) !== key) : prev.map((i) => (lineKey(i) === key ? { ...i, quantity: Math.min(MAX_QUANTITY, quantity) } : i)))),
+    []
+  );
+  const clearCart = useCallback(() => {
+    setItems([]);
+    setPromoCode('');
+  }, []);
+
+  const addToCart = useCallback(
+    (product, { quantity = 1, variant, silent = false } = {}) => {
+      const line = cartLine(product, { quantity, variant });
+      const key = lineKey(line);
+      const limit = stockLimit(product, variant);
+      const existing = itemsRef.current.find((i) => lineKey(i) === key)?.quantity || 0;
+      if (existing + quantity > limit) {
+        toast({ type: 'error', title: t('მარაგშია მხოლოდ {n} ცალი', { n: limit }), description: existing ? t('კალათაში უკვე გაქვთ {n}', { n: existing }) : undefined });
+        return false;
       }
-      return [
-        ...prev,
-        {
-          productId: product._id,
-          slug: product.slug,
-          name: product.name,
-          price: product.price,
-          // თავდაპირველი ფასი — შეკვეთის შეჯამებაში ფასდაკლების საჩვენებლად
-          oldPrice: product.onSale && product.oldPrice > product.price ? product.oldPrice : null,
-          image,
-          quantity,
-        },
-      ];
-    });
-
-    if (!silent) {
-      toast({
-        title: 'დაემატა კალათაში',
-        description: quantity > 1 ? `${quantity} × ${product.name}` : product.name,
-        image: image || undefined,
-        action: { label: 'კალათა', to: '/cart' },
+      setItems((prev) => {
+        const found = prev.some((i) => lineKey(i) === key);
+        return found ? prev.map((i) => (lineKey(i) === key ? { ...i, ...line, quantity: i.quantity + quantity } : i)) : [...prev, line];
       });
-    }
-  };
-
-  const removeFromCart = (productId) => {
-    setItems((prev) => prev.filter((i) => i.productId !== productId));
-  };
-
-  const updateQuantity = (productId, quantity) => {
-    if (quantity < 1) return removeFromCart(productId);
-    setItems((prev) => prev.map((i) => (i.productId === productId ? { ...i, quantity } : i)));
-  };
-
-  const clearCart = () => setItems([]);
+      if (!silent) {
+        toast({
+          title: t('დაემატა კალათაში'),
+          description: [quantity > 1 && `${quantity} ×`, line.name, line.variantLabel && `(${line.variantLabel})`].filter(Boolean).join(' '),
+          image: line.image || undefined,
+          action: { label: t('კალათა'), onClick: () => setOpen(true) },
+        });
+      }
+      return true;
+    },
+    [toast]
+  );
 
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
-  const totalPrice = items.reduce((sum, i) => sum + i.quantity * i.price, 0);
-
-  return (
-    <CartContext.Provider
-      value={{ items, addToCart, removeFromCart, updateQuantity, clearCart, totalItems, totalPrice }}
-    >
-      {children}
-    </CartContext.Provider>
-  );
+  const value = {
+    items: lines,
+    totalItems,
+    // სერვერის გათვლამდე — სავარაუდო ჯამი ლოკალური ფასებით
+    subtotal: quote ? quote.itemsTotal : lines.reduce((sum, i) => sum + i.quantity * i.price, 0),
+    quote,
+    quoteLoading: loading,
+    quoteError: error,
+    refreshQuote: refresh,
+    promoCode,
+    setPromoCode,
+    addToCart,
+    removeFromCart,
+    updateQuantity,
+    clearCart,
+    drawerOpen: open,
+    setDrawerOpen: setOpen,
+  };
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
 };
 
 export const useCart = () => useContext(CartContext);
+export { lineKey };

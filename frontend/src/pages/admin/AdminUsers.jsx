@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { longDateTime } from '../../utils/date';
 import api from '../../api/axios';
 import Icon from '../../components/Icon';
 import { useConfirm, useToast } from '../../context/UIContext';
@@ -113,16 +114,7 @@ const AdminUsers = () => {
     }
   };
 
-  const formatDate = (dateStr) => {
-    if (!dateStr) return '—';
-    return new Date(dateStr).toLocaleString('ka-GE', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-  };
+  const formatDate = (d) => (d ? longDateTime(d) : '—');
 
   const q = search.trim().toLowerCase();
   const matches = (u) =>

@@ -1,23 +1,22 @@
-// მომხმარებლის ბრაუზერში ინახება ბოლოს ნანახი პროდუქტები — რეკომენდაციების სიგნალად.
+// ბოლოს ნანახი პროდუქტები: ბრაუზერში, ხოლო ავტორიზებულისთვის — ანგარიშზეც
+import api from '../api/axios';
+import { readStore, writeStore } from './storage';
+
 const KEY = 'recentlyViewed';
 const MAX = 20;
 
-export const getViewedIds = () => {
-  try {
-    const ids = JSON.parse(localStorage.getItem(KEY) || '[]');
-    return Array.isArray(ids) ? ids : [];
-  } catch {
-    return [];
-  }
+export const getViewedIds = () => readStore(KEY, []);
+export const clearViewed = () => writeStore(KEY, null);
+
+export const syncViewed = async () => {
+  const { data } = await api.post('/viewed-sync', { ids: getViewedIds() });
+  writeStore(KEY, data.ids);
+  return data.ids;
 };
 
 // უახლესი პირველია (სერვერი ახლახან ნანახს მეტ წონას აძლევს)
 export const trackProductView = (productId) => {
   if (!productId) return;
-  try {
-    const ids = [productId, ...getViewedIds().filter((id) => id !== productId)].slice(0, MAX);
-    localStorage.setItem(KEY, JSON.stringify(ids));
-  } catch {
-    // localStorage მიუწვდომელია (მაგ. private რეჟიმი) — რეკომენდაციები უბრალოდ იქნება ზოგადი
-  }
+  writeStore(KEY, [productId, ...getViewedIds().filter((id) => id !== productId)].slice(0, MAX));
+  if (localStorage.getItem('token')) syncViewed().catch(() => {});
 };

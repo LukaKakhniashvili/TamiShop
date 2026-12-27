@@ -1,6 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon';
+import Img from '../components/Img';
+import { useModal } from '../components/Overlay';
+import { t } from '../i18n';
 
 const UIContext = createContext(null);
 
@@ -28,7 +31,7 @@ const Toast = ({ toast, onClose }) => {
       style={{ '--toast-dur': `${toast.duration}ms` }}
     >
       {toast.image ? (
-        <img className="toast-img" src={toast.image} alt="" />
+        <Img className="toast-img" src={toast.image} small />
       ) : (
         <span className="toast-icon">
           <Icon name={iconFor[toast.type]} size={16} strokeWidth={2.5} />
@@ -38,12 +41,24 @@ const Toast = ({ toast, onClose }) => {
         <div className="toast-title">{toast.title}</div>
         {toast.description && <div className="toast-desc">{toast.description}</div>}
       </div>
-      {toast.action && (
-        <Link to={toast.action.to} className="toast-action" onClick={close}>
-          {toast.action.label}
-        </Link>
-      )}
-      <button className="toast-close" onClick={close} aria-label="დახურვა">
+      {toast.action &&
+        (toast.action.to ? (
+          <Link to={toast.action.to} className="toast-action" onClick={close}>
+            {toast.action.label}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            className="toast-action"
+            onClick={() => {
+              toast.action.onClick();
+              close();
+            }}
+          >
+            {toast.action.label}
+          </button>
+        ))}
+      <button className="toast-close" onClick={close} aria-label={t('დახურვა')}>
         <Icon name="x" size={16} />
       </button>
       <span className="toast-timer" />
@@ -52,17 +67,12 @@ const Toast = ({ toast, onClose }) => {
 };
 
 const ConfirmDialog = ({ options, onResult }) => {
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === 'Escape') onResult(false);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onResult]);
+  const ref = useRef(null);
+  useModal(ref, () => onResult(false));
 
   return (
     <div className="dialog-backdrop" onMouseDown={() => onResult(false)}>
-      <div className="dialog" role="alertdialog" aria-modal="true" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={options.title} tabIndex={-1} ref={ref} onMouseDown={(e) => e.stopPropagation()}>
         <div className="dialog-icon">
           <Icon name={options.danger === false ? 'info' : 'trash'} size={22} />
         </div>
@@ -70,15 +80,15 @@ const ConfirmDialog = ({ options, onResult }) => {
         {options.message && <p>{options.message}</p>}
         <div className="dialog-actions">
           {/* დესტრუქციულ დიალოგში ფოკუსი უსაფრთხო ღილაკზეა — Enter-ით შემთხვევით არაფერი წაიშლება */}
-          <button className="btn" onClick={() => onResult(false)} autoFocus={options.danger !== false}>
-            {options.cancelText || 'გაუქმება'}
+          <button className="btn" onClick={() => onResult(false)} data-autofocus={options.danger !== false || undefined}>
+            {options.cancelText || t('გაუქმება')}
           </button>
           <button
             className={`btn ${options.danger === false ? 'btn-primary' : 'btn-danger'}`}
             onClick={() => onResult(true)}
-            autoFocus={options.danger === false}
+            data-autofocus={options.danger === false || undefined}
           >
-            {options.confirmText || 'წაშლა'}
+            {options.confirmText || t('წაშლა')}
           </button>
         </div>
       </div>
@@ -96,7 +106,7 @@ export const UIProvider = ({ children }) => {
 
   const toast = useCallback((opts) => {
     const id = Date.now() + Math.random();
-    setToasts((prev) => [...prev.slice(-3), { type: 'success', duration: TOAST_DURATION, ...opts, id }]);
+    setToasts((prev) => [...prev.slice(-2), { type: 'success', duration: TOAST_DURATION, ...opts, id }]);
   }, []);
 
   const confirm = useCallback(

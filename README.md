@@ -1,159 +1,137 @@
-# E-commerce MVP (MERN)
+# Arigato — ონლაინ მაღაზია
 
-მარტივი ონლაინ მაღაზიის ჩონჩხი: **React (Vite)** ფრონტზე, **Node.js + Express** ბექზე, **MongoDB** ბაზად.
+ありがとう · Since 2015. ელექტრონიკა, მობილური აქსესუარები და გაჯეტები.
 
-## რა არის დანერგილი
+**React 18 + Vite** · **Node.js + Express** · **MongoDB (Mongoose)**
 
-- პროდუქციის საჯარო კატალოგი (სია, კატეგორიის მიხედვით ფილტრი, ძებნა, დეტალური გვერდი)
-- სანავიგაციო ბარი დინამიური კატეგორიებით
-- Google-ით ავტორიზაცია (Google Identity Services / One Tap ღილაკი), JWT სესია
-- კალათა (localStorage-ში ინახება, სესიებს შორის არ იკარგება)
-- Checkout ფორმა: სახელი, გვარი, ტელეფონი, მისამართი — ინახება მომხმარებლის პროფილშიც
-- სამართავი პანელი (`/admin`):
-  - პროდუქტების დამატება/რედაქტირება/წაშლა
-  - კატეგორიების დამატება/რედაქტირება/წაშლა
-  - შეკვეთების ნახვა და სტატუსის განახლება
-  - მომხმარებლების როლების მართვა (customer / manager / admin) და აქტივაცია/დეაქტივაცია
-- როლებზე დაფუძნებული წვდომა (`protect` + `authorize` middleware ბექზე, `PrivateRoute` / `AdminRoute` ფრონტზე)
+## შესაძლებლობები
 
-## საჭირო წინაპირობები
+- **კატალოგი**: ქვეკატეგორიები, ძიება მინიშნებებით, ფილტრები და დალაგება მისამართის ზოლში, ბრენდების და შეთავაზებების გვერდები
+- **პროდუქტი**: ვარიანტები (ფერი, მეხსიერება…) საკუთარი ფასით, მარაგით და სურათებით; კომპლექტები ფასდაკლებით; თავსებადი აქსესუარები; მოდერირებული შეფასებები
+- **სია და შედარება**: სურვილები, 4-მდე პროდუქტის შედარება, კალათა — ანგარიშით ყველა მოწყობილობაზე ერთნაირია
+- **შეკვეთა**: 4 ეტაპი, სტუმრად ან ანგარიშით, „ახლავე ყიდვა“ კალათის შეუცვლელად, პრომოკოდი, კურიერთან ან ბარათით (BOG/TBC) გადახდა
+- **ანგარიში**: შეკვეთები და მათი მდგომარეობა, მისამართები, ნანახი პროდუქტები, შეტყობინებები, პაროლი
+- **სამართავი პანელი** (`/admin`): პროდუქტები და ვარიანტები, კატეგორიები, ბრენდები, შეკვეთები, ბანერები, კამპანიები, პრომოკოდები, კომპლექტები, შეფასებები, მომხმარებლები, მაღაზიის პარამეტრები
+- ღია და მუქი თემა; ქართული (ნაგულისხმევი) და ინგლისური ინტერფეისი
 
-- Node.js 18+
-- MongoDB (ლოკალურად დაყენებული, ან უფასო [MongoDB Atlas](https://www.mongodb.com/atlas) კლასტერი)
-- Google Cloud-ში შექმნილი OAuth Client ID (Google-ით ავტორიზაციისთვის)
+## გაშვება
 
-## 1. Google OAuth Client ID-ის მიღება
-
-1. გადადით: https://console.cloud.google.com/apis/credentials
-2. შექმენით ახალი პროექტი (ან აირჩიეთ არსებული)
-3. **Create Credentials → OAuth client ID → Web application**
-4. **Authorized JavaScript origins**-ში დაამატეთ:
-   - `http://localhost:5173`
-5. დააკოპირეთ მიღებული **Client ID** — დაგჭირდებათ ორივე `.env` ფაილში.
-//743317386093-jrp35d03okl5h6kmdq9up7sg2ci59um1.apps.googleusercontent.com
-
-## 2. Backend-ის გაშვება
+საჭიროა Node.js 20.12+ და MongoDB (ლოკალური ან Atlas).
 
 ```bash
+# API — http://localhost:5000
 cd backend
-cp .env.example .env
-```
-
-გახსენით `.env` და შეავსეთ:
-- `MONGO_URI` — თქვენი MongoDB-ს მისამართი
-- `JWT_SECRET` — ნებისმიერი გრძელი შემთხვევითი სტრიქონი
-- `GOOGLE_CLIENT_ID` — 1-ლი ნაბიჯიდან მიღებული Client ID
-
-შემდეგ:
-
-```bash
+cp .env.example .env        # შეავსეთ MONGO_URI, JWT_SECRET, GOOGLE_CLIENT_ID
 npm install
-npm run seed     # (არასავალდებულო) დაამატებს სატესტო კატეგორია/პროდუქტებს
-npm run dev      # სერვერი გაეშვება: http://localhost:5000
-```
+npm run dev
 
-## 3. Frontend-ის გაშვება
-
-ახალ ტერმინალში:
-
-```bash
+# საიტი — http://localhost:5173
 cd frontend
-cp .env.example .env
-```
-
-გახსენით `.env` და შეავსეთ:
-- `VITE_GOOGLE_CLIENT_ID` — იგივე Client ID, რაც ბექზე
-
-შემდეგ:
-
-```bash
+cp .env.example .env        # შეავსეთ VITE_GOOGLE_CLIENT_ID
 npm install
-npm run dev      # საიტი გაეშვება: http://localhost:5173
+npm run dev
 ```
 
-## 4. თქვენი პირველი admin მომხმარებელი
+**ცარიელი ბაზა:** `npm run seed:catalog` ამატებს სადემონსტრაციო კატალოგს (`-- --dry-run` — მხოლოდ შემოწმება).
 
-1. გახსენით `http://localhost:5173`, დააჭირეთ **"შესვლა"** და გაიარეთ Google ავტორიზაცია — ეს შექმნის თქვენს user-ს ბაზაში (როლით `customer`).
-2. ბექენდის საქაღალდიდან გაუშვით:
+**Google-ით შესვლა:** [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → Create Credentials → OAuth client ID → Web application. Authorized JavaScript origins-ში დაამატეთ `http://localhost:5173` და საიტის რეალური მისამართი.
+
+**პირველი ადმინისტრატორი:** დარეგისტრირდით საიტზე, შემდეგ `backend` საქაღალდიდან `node utils/makeAdmin.js you@example.com` და თავიდან შედით.
+
+## არსებული ბაზის განახლება
+
+ძველი ვერსიის ბაზაზე ახალი ვერსიის გაშვებამდე ერთხელ:
 
 ```bash
 cd backend
-node utils/makeAdmin.js your-email@gmail.com
+npm run migrate -- --dry-run   # რა შეიცვლება; არაფერი იწერება
+npm run migrate
 ```
 
-3. საიტზე თავიდან შედით (log out/log in) — ახლა Navbar-ში გამოჩნდება **"პანელი"** ბმული, სადაც შეძლებთ პროდუქტების/კატეგორიების/შეკვეთების/მომხმარებლების მართვას.
+ჯერ გააკეთეთ ბაზის სარეზერვო ასლი. სკრიპტი არაფერს შლის და უსაფრთხოა ხელახლა გასაშვებად; შეცვლილი ველების საწყისი მნიშვნელობები ინახება `migration_backups` კოლექციაში.
 
-## პროექტის სტრუქტურა
+1. ტექსტად შენახული ბრენდი, კოდი, მარაგი და ქვეკატეგორია გადადის ცალკე ველებში. ძველი სახელი („Tam`i“) იცვლება „Arigato“-თი.
+2. რეიტინგი ითვლება მხოლოდ დამტკიცებული შეფასებებიდან. სადემონსტრაციო რეიტინგები ნულდება.
+3. გაყიდვების რაოდენობა ითვლება არსებული შეკვეთებიდან.
+4. ბაზაში base64-ით შენახული სურათები გადადის ოპტიმიზებულ WebP-ზე (`/api/image/:id`).
+5. ივსება ფილტრები და ძიების ველები.
 
+## Production
+
+- `NODE_ENV=production`, ძლიერი `JWT_SECRET`, `CLIENT_URL` და `PUBLIC_API_URL` რეალური HTTPS მისამართებით. პროქსის უკან — `TRUST_PROXY=1`.
+- **რეკომენდებულია `SERVE_FRONTEND=true`**: backend ემსახურება `frontend/dist`-ს და ყოველ გვერდს სერვერზევე უმატებს სათაურს, აღწერას, canonical-ს, Open Graph-სა და სტრუქტურირებულ მონაცემებს. ამ დროს frontend ააწყვეთ `VITE_API_URL=/api`-ით. ცალკე ჰოსტინგზე ეს მონაცემები მხოლოდ ბრაუზერში ემატება და სოციალური ქსელები მათ ვერ ხედავენ.
+- **ბარათით გადახდა**: `CARD_PAYMENTS_ENABLED=true` და ბანკის credentials. Callback მისამართი: `<PUBLIC_API_URL>/api/payments/callback/bog` (ან `tbc`). სატესტო გადახდის გვერდი მუშაობს მხოლოდ development-ში; production-ში ბანკი credentials-ის გარეშე მიუწვდომელია.
+- **ელ. ფოსტა**: SMTP-ის გარეშე წერილები მხოლოდ კონსოლში იბეჭდება — რეგისტრაცია, პაროლის აღდგენა და სტუმრის შეკვეთის ბმული SMTP-ს საჭიროებს.
+
+ყველა პარამეტრი აღწერილია `backend/.env.example` და `frontend/.env.example` ფაილებში.
+
+## რა უნდა შეავსოს მაღაზიამ
+
+პანელი → **პარამეტრები**. ცარიელი ველი ან გვერდი საიტზე არ ჩანს.
+
+- ტელეფონი, ელ. ფოსტა, მისამართი, სამუშაო საათები, სოციალური ქსელები
+- მიწოდების მეთოდები, ფასი, ვადა და უფასო მიწოდების ზღვარი
+- გვერდები: ჩვენ შესახებ, გარანტია, დაბრუნება, კონფიდენციალურობა, წესები და პირობები; ხშირი კითხვები
+- ოფიციალური ლოგო, თუ არსებობს: `frontend/src/components/Logo.jsx` და `frontend/public/` (favicon, og-image)
+
+## როგორ მუშაობს
+
+- **ფასს მხოლოდ სერვერი ითვლის** (`backend/services/pricing.js`): კალათა, პრომოკოდი, კომპლექტი და მიწოდება მოწმდება `cart-quote`-ზე და ხელახლა `order-create`-ზე.
+- **კამპანია ფასს არ ცვლის** — აჯგუფებს პროდუქტებს და მართავს ჩვენების ვადას. ფასდაკლება პროდუქტის ფასში იწერება.
+- **სტუმრის შეკვეთა** იხსნება მხოლოდ საიდუმლო ბმულით (დადასტურების წერილში) ან იმავე ბრაუზერიდან.
+- **გადაუხდელი ბარათის შეკვეთა** მარაგს დროებით იკავებს; გაუქმების ან ვადის ამოწურვისას მარაგი ბრუნდება.
+- **კალათის სინქრონიზაცია**: პირველი შესვლისას სტუმრის და ანგარიშის კალათები ერთიანდება, გასვლისას ბრაუზერის კალათა სუფთავდება.
+- **თარგმანი**: ტექსტი კოდში ქართულად იწერება — `t('კალათა')`; ინგლისური — `frontend/src/i18n/en.js`. პროდუქტების და კატეგორიების სახელები ბაზიდან მოდის და ერთ ენაზეა. პანელი მხოლოდ ქართულია.
+
+## ტესტები
+
+```bash
+cd backend && npm test      # მეხსიერებაში გაშვებული MongoDB; თქვენს ბაზას არ ეხება
+cd frontend && npm run build
 ```
-ecommerce-mvp/
-├── backend/
-│   ├── config/db.js
-│   ├── controllers/        # ბიზნეს-ლოგიკა
-│   ├── middleware/         # auth, roles, error handling
-│   ├── models/             # Mongoose სქემები
-│   ├── routes/             # API endpoint-ები
-│   ├── utils/               # seed.js, makeAdmin.js
-│   └── server.js
-└── frontend/
-    └── src/
-        ├── api/axios.js     # API კლიენტი + JWT interceptor
-        ├── context/         # Auth და Cart context-ები
-        ├── components/      # Navbar, ProductCard, route guards
-        └── pages/
-            └── admin/       # სამართავი პანელის გვერდები
-```
 
-## ძირითადი API endpoint-ები
+## API
 
-სახელები ფორმატით `/api/<რესურსი>-<მოქმედება>` (განსაზღვრულია `backend/routes/apiRoutes.js`-ში).
-ძველი მისამართები (`/api/orders`, `/api/products/:id` ...) დროებით კვლავ მუშაობს, პასუხს აქვს `Deprecation: true` header.
+მისამართების ფორმატი: `/api/<რესურსი>-<მოქმედება>` (`backend/routes/apiRoutes.js`). ძველი მისამართები (`/api/orders`, `/api/products/:id` …) კვლავ მუშაობს და აბრუნებს `Deprecation: true`-ს.
 
-| მეთოდი | Route | აღწერა | წვდომა |
-|---|---|---|---|
-| POST | `/api/auth-google-login` | Google-ით შესვლა | Public |
-| POST | `/api/auth-verification-code-send` | ვერიფიკაციის კოდის გაგზავნა ელ. ფოსტაზე | Public |
-| POST | `/api/auth-verification-code-verify` | კოდის შემოწმება | Public |
-| POST | `/api/auth-register` | რეგისტრაცია | Public |
-| POST | `/api/auth-login` | შესვლა | Public |
-| GET  | `/api/auth-profile` | მიმდინარე მომხმარებელი | Private |
-| PUT  | `/api/auth-profile-update` | პროფილის განახლება | Private |
-| GET  | `/api/product-list` | პროდუქტების სია (ფილტრები, დალაგება, გვერდები) | Public |
-| GET  | `/api/product-best-sellers` | ყველაზე გაყიდვადი | Public |
-| GET  | `/api/product-recommended` | რეკომენდებული | Public |
-| GET  | `/api/product-details/:id` | პროდუქტი (id ან slug) | Public |
-| POST | `/api/product-create` | პროდუქტის შექმნა | Admin/Manager |
-| PUT  | `/api/product-update/:id` | პროდუქტის რედაქტირება | Admin/Manager |
-| DELETE | `/api/product-delete/:id` | პროდუქტის წაშლა | Admin |
-| GET  | `/api/category-list` | კატეგორიების სია | Public |
-| GET  | `/api/category-details/:id` | კატეგორია | Public |
-| POST | `/api/category-create` | კატეგორიის შექმნა | Admin/Manager |
-| PUT  | `/api/category-update/:id` | კატეგორიის რედაქტირება | Admin/Manager |
-| PUT  | `/api/category-reorder` | კატეგორიების თანმიმდევრობა | Admin/Manager |
-| DELETE | `/api/category-delete/:id` | კატეგორიის წაშლა | Admin/Manager |
-| GET  | `/api/order-checkout-options` | ქალაქები, მიწოდება, გადახდის მეთოდები | Public |
-| POST | `/api/order-create` | შეკვეთის შექმნა — კურიერთან გადახდისას დადასტურდება და მომხმარებელს ეგზავნება დადასტურების წერილი | Private |
-| GET  | `/api/order-my-list` | ჩემი შეკვეთები | Private |
-| POST | `/api/order-cancel/:id` | გადაუხდელი შეკვეთის გაუქმება | Private |
-| GET  | `/api/order-list` | ყველა შეკვეთა (ფილტრები, გვერდები, სტატისტიკა) | Admin/Manager |
-| PUT  | `/api/order-status-update/:id` | შეკვეთის სტატუსი | Admin/Manager |
-| POST | `/api/payment-init/:orderId` | ბარათით გადახდის სესია | Private |
-| GET  | `/api/payment-status/:orderId` | გადახდის სტატუსი | Private |
-| GET  | `/api/user-list` | მომხმარებლების სია | Admin |
-| POST | `/api/user-create` | შიდა მომხმარებლის შექმნა | Admin |
-| PUT  | `/api/user-update/:id` | რედაქტირება | Admin |
-| DELETE | `/api/user-delete/:id` | წაშლა | Admin |
-| PUT  | `/api/user-role-update/:id` | როლის ცვლილება | Admin |
-| PUT  | `/api/user-status-update/:id` | აქტივაცია/დეაქტივაცია | Admin |
+### საჯარო
 
-ბანკის შეტყობინებები (`/api/payments/callback/:bank`) და სატესტო გადახდის გვერდი (`/api/payments/sandbox/...`) უცვლელია — ეს მისამართები ბანკებთანაა რეგისტრირებული.
+| მეთოდი | Route | აღწერა |
+|---|---|---|
+| POST | `auth-google-login`, `auth-register`, `auth-login` | შესვლა და რეგისტრაცია |
+| POST | `auth-verification-code-send`, `auth-verification-code-verify` | ელ. ფოსტის დადასტურება |
+| POST | `auth-password-forgot`, `auth-password-reset` | პაროლის აღდგენა |
+| GET | `product-list` | `category`, `brand`, `search`, `minPrice`, `maxPrice`, `inStock`, `discounted`, `minDiscount`, `newOnly`, `featured`, `minRating`, `condition`, `campaign`, `attr.<გასაღები>`, `sort`, `page`, `limit` |
+| GET | `product-facets` | ფილტრების მნიშვნელობები და რაოდენობები |
+| GET | `product-suggestions?q=` | ძიების მინიშნებები |
+| GET | `product-details/:id`, `product-related/:id`, `product-by-ids?ids=` | პროდუქტი (id ან slug) და დაკავშირებული |
+| GET | `product-best-sellers`, `product-recommended` | რეკომენდაციები |
+| GET | `category-list`, `category-details/:id`, `brand-list`, `brand-details/:slug` | კატეგორიები და ბრენდები |
+| GET | `banner-list`, `campaign-list`, `store-settings`, `store-page/:page` | შიგთავსი |
+| GET | `review-list/:productId` | დამტკიცებული შეფასებები |
+| POST | `cart-quote` | კალათის ფასი, მარაგი, პრომოკოდი |
+| GET | `order-checkout-options` | ქალაქები, მიწოდება, გადახდა |
+| POST | `order-create` | შეკვეთა (`idempotencyKey` — ორმაგი შეკვეთის თავიდან ასაცილებლად) |
+| GET / POST | `order-details/:id`, `order-cancel/:id`, `payment-init/:orderId`, `payment-status/:orderId` | მფლობელის ტოკენით ან `X-Order-Token`-ით |
 
-## შემდეგი ბიჯები (production-ისთვის)
+### ავტორიზებული მომხმარებელი
 
-ეს არის **MVP ჩონჩხი** სასწავლო/საწყისი მიზნებისთვის. Production-ზე გასაშვებად დამატებით გირჩევთ:
-- სურათების ატვირთვა (ამჟამად მხოლოდ URL-ია მხარდაჭერილი) — მაგ. Cloudinary/S3
-- გადახდის სისტემის ინტეგრაცია (Stripe, TBC/BOG და სხვ.)
-- Rate limiting და დამატებითი ვალიდაცია (`express-validator`)
-- HTTPS, environment secrets-ის უსაფრთხო შენახვა
-- ტესტები (Jest/Vitest)
-- დეპლოი: ბექი — Render/Railway/VPS, ფრონტი — Vercel/Netlify, ბაზა — MongoDB Atlas
+`auth-profile`, `auth-profile-update`, `auth-password-change`, `wishlist-*`, `cart-save`, `cart-merge`, `viewed-sync`, `address-list`, `address-create`, `address-update/:id`, `address-delete/:id`, `review-create/:productId`, `order-my-list`
+
+### ადმინისტრატორი და მენეჯერი
+
+- `product-create`, `product-update/:id`; `category-create`, `category-update/:id`, `category-delete/:id`, `category-reorder`
+- `brand-*`, `banner-*`, `campaign-*`, `promo-code-*`, `bundle-*`: `admin-list`, `create`, `update/:id`, `delete/:id`
+- `review-admin-list`, `review-moderate/:id`, `review-delete/:id`
+- `order-list`, `order-status-update/:id`, `store-settings-full`, `image-upload`
+
+### მხოლოდ ადმინისტრატორი
+
+`product-delete/:id`, `store-settings-update`, `user-list`, `user-create`, `user-update/:id`, `user-delete/:id`, `user-role-update/:id`, `user-status-update/:id`
+
+ბანკის callback (`/api/payments/callback/:bank`) უცვლელია.
+
+## დარჩენილი საკითხები
+
+- **განვადება** არ არის: საჭიროა პროვაიდერის არჩევა და ხელშეკრულება.
+- **დამოკიდებულებები**: `npm audit` კვლავ აჩვენებს MongoDB დრაივერის (სწორდება mongoose 9-ით) და react-router-ის (სწორდება v7-ით) გაფრთხილებებს — ორივე მთავარი ვერსიის განახლებაა.

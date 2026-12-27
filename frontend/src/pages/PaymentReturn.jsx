@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
+import { t } from '../i18n';
 import { PAYMENT_RETURN_MESSAGE } from '../components/checkout/PaymentModal';
 
 /*
@@ -37,16 +38,16 @@ const PaymentReturn = () => {
             <span className={`pay-state-icon ${ok ? 'ok' : ''}`}>
               <Icon name={ok ? 'check' : 'info'} size={28} />
             </span>
-            <strong>{ok ? 'ბანკმა გადახდა დაამუშავა' : 'გადახდის პროცესი დასრულდა'}</strong>
-            <span>დაბრუნდით მაღაზიის ფანჯარაში — შეკვეთის სტატუსი იქ ავტომატურად განახლდება.</span>
-            <Link to="/profile?tab=orders" className="btn">
-              ჩემი შეკვეთები
+            <strong>{ok ? t('ბანკმა გადახდა დაამუშავა') : t('გადახდის პროცესი დასრულდა')}</strong>
+            <span>{t('საბოლოო შედეგი ჩანს შეკვეთის გვერდზე.')}</span>
+            <Link to={/^[a-f0-9]{24}$/.test(orderId || '') ? `/order/${orderId}` : '/'} className="btn btn-primary">
+              {t('შეკვეთის ნახვა')}
             </Link>
           </>
         ) : (
           <>
             <span className="spinner" />
-            <strong>მოწმდება გადახდის სტატუსი...</strong>
+            <strong>{t('მოწმდება გადახდის სტატუსი...')}</strong>
           </>
         )}
       </div>

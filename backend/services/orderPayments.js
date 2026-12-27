@@ -1,26 +1,33 @@
 const Order = require('../models/Order');
-const Product = require('../models/Product');
 const User = require('../models/User');
 const { getPaymentProvider } = require('./payments');
 const emailService = require('./email/emailService');
+const { RESERVATION_MINUTES, countSales, releaseOrderResources } = require('./orderInventory');
+const { orderAccessToken } = require('./orderAccess');
 
 const CURRENCY = 'GEL';
 
 /**
- * შეკვეთის დადასტურების შემდეგი მოქმედებები: მარაგის განახლება და მომხმარებლის საკონტაქტო
- * მონაცემების შენახვა. კურიერთან გადახდისას — მაშინვე, ბარათით — მხოლოდ გადახდის შემდეგ.
+ * შეკვეთის დადასტურების შემდეგი მოქმედებები: გაყიდვების მთვლელი, მომხმარებლის საკონტაქტო
+ * მონაცემები და წერილი. კურიერთან გადახდისას — მაშინვე, ბარათით — მხოლოდ გადახდის შემდეგ.
+ * მარაგი უკვე ჩამოჭრილია შეკვეთის შექმნისას (services/orderInventory.js).
  */
 const applyConfirmedOrderEffects = async (order) => {
-  await Promise.all(
-    order.items.map((item) => Product.findByIdAndUpdate(item.product, { $inc: { stock: -item.quantity } }))
+  const firstTime = await Order.findOneAndUpdate(
+    { _id: order._id, salesCounted: { $ne: true } },
+    { $set: { salesCounted: true }, $unset: { reservationExpiresAt: 1 } }
   );
-  const info = order.customerInfo;
-  await User.findByIdAndUpdate(order.user, {
-    firstName: info.firstName,
-    lastName: info.lastName,
-    phone: info.phone,
-    address: info.address,
-  });
+  if (!firstTime) return;
+  await countSales(order.items);
+  if (order.user) {
+    const info = order.customerInfo;
+    await User.findByIdAndUpdate(order.user, {
+      firstName: info.firstName,
+      lastName: info.lastName,
+      phone: info.phone,
+      address: { city: info.address.city, street: info.address.street, postalCode: info.address.postalCode },
+    });
+  }
 
   // დადასტურების წერილი — ფონურად; მისი წარუმატებლობა შეკვეთას არ ეხება
   sendOrderConfirmationEmail(order).catch((err) =>
@@ -29,16 +36,17 @@ const applyConfirmedOrderEffects = async (order) => {
 };
 
 /**
- * შეკვეთის დადასტურების წერილი მომხმარებლის რეგისტრირებულ ელ. ფოსტაზე.
+ * შეკვეთის დადასტურების წერილი: შეკვეთაში მითითებულ ან ანგარიშის ელ. ფოსტაზე.
  * შედეგი ინახება order.notifications-ში (ადმინისთვის / ხელახლა გაგზავნისთვის).
  */
 const sendOrderConfirmationEmail = async (order) => {
-  const user = await User.findById(order.user).select('email').lean();
-  if (!user?.email) return;
+  const user = order.user ? await User.findById(order.user).select('email').lean() : null;
+  const to = order.customerInfo?.email || user?.email;
+  if (!to) return;
   const result = await emailService.sendOrderConfirmationEmail({
-    to: user.email,
+    to,
     order: typeof order.toObject === 'function' ? order.toObject() : order,
-    orderUrl: `${process.env.CLIENT_URL || 'http://localhost:5173'}/profile?tab=orders`,
+    orderUrl: orderUrl(order),
   });
   await Order.updateOne(
     { _id: order._id },
@@ -47,6 +55,10 @@ const sendOrderConfirmationEmail = async (order) => {
       : { $set: { 'notifications.confirmationEmailError': result.error || (result.mock ? 'SMTP not configured' : 'unknown') } }
   );
 };
+
+/** შეკვეთის გვერდის ბმული; სტუმრისთვის შეიცავს წვდომის ტოკენს */
+const orderUrl = (order) =>
+  `${process.env.CLIENT_URL || 'http://localhost:5173'}/order/${order._id}${order.user ? '' : `?token=${orderAccessToken(order._id)}`}`;
 
 /** ბანკის გადახდის სესიის შექმნა (ან თავიდან ცდა იმავე შეკვეთისთვის, შესაძლოა სხვა ბანკით) */
 const startCardPayment = async (order, bankId, { baseUrl, clientUrl }) => {
@@ -70,6 +82,8 @@ const startCardPayment = async (order, bankId, { baseUrl, clientUrl }) => {
   order.payment.sessionId = sessionId;
   order.payment.status = 'pending';
   order.payment.failureReason = '';
+  // გადახდის პროცესის განმავლობაში მარაგი დაჯავშნილი რჩება
+  if (order.stockReserved) order.reservationExpiresAt = new Date(Date.now() + RESERVATION_MINUTES * 60 * 1000);
   await order.save();
 
   return { sessionId, paymentUrl, provider: bankId, mode: provider.mode };
@@ -149,7 +163,10 @@ const cancelUnpaidOrder = async (order, reason = 'მომხმარებე
   const sessionId = order.payment?.sessionId;
   const updated = await Order.findOneAndUpdate(
     { _id: order._id, 'payment.status': { $ne: 'paid' }, status: { $nin: ['cancelled', 'completed'] } },
-    { $set: { status: 'cancelled', 'payment.status': 'cancelled', 'payment.failureReason': reason } },
+    {
+      $set: { status: 'cancelled', 'payment.status': 'cancelled', 'payment.failureReason': reason },
+      $push: { statusHistory: { status: 'cancelled' } },
+    },
     { new: true }
   );
 
@@ -157,6 +174,8 @@ const cancelUnpaidOrder = async (order, reason = 'მომხმარებე
     const current = await Order.findById(order._id);
     return { order: current, alreadyPaid: current?.payment?.status === 'paid' && current.status !== 'cancelled' };
   }
+
+  await releaseOrderResources(updated._id);
 
   // ბანკის სესიის გაუქმება, თუ პროვაიდერს ეს შეუძლია (სხვა შემთხვევაში სესიას ვადა გაუვა,
   // ხოლო მისით შესრულებული გადახდა syncCardPayment-ში შეკვეთას აღარ ააქტიურებს)
@@ -171,4 +190,30 @@ const cancelUnpaidOrder = async (order, reason = 'მომხმარებე
   return { order: updated, alreadyPaid: false };
 };
 
-module.exports = { applyConfirmedOrderEffects, startCardPayment, syncCardPayment, cancelUnpaidOrder };
+/**
+ * ვადაგასული რეზერვები: გადაუხდელი ბარათის შეკვეთა უქმდება და მარაგი ბრუნდება.
+ * გაუქმებამდე ბანკთან მოწმდება, ხომ არ არის უკვე გადახდილი. გამოძახება — server.js-იდან პერიოდულად.
+ */
+const expireUnpaidOrders = async () => {
+  const stale = await Order.find({
+    'payment.method': 'card',
+    'payment.status': { $ne: 'paid' },
+    status: 'pending',
+    reservationExpiresAt: { $lte: new Date() },
+  }).limit(50);
+  let cancelled = 0;
+  for (const order of stale) {
+    try {
+      const current = order.payment.sessionId ? await syncCardPayment(order) : order;
+      if (current.payment.status === 'paid') continue;
+      await cancelUnpaidOrder(current, 'გადახდის ვადა ამოიწურა');
+      cancelled += 1;
+    } catch (err) {
+      // ბანკი მიუწვდომელია — შემდეგ ციკლში ვცდით
+      console.error(`[orders] could not expire ${order.orderNumber}:`, err.message);
+    }
+  }
+  return cancelled;
+};
+
+module.exports = { expireUnpaidOrders, orderUrl, applyConfirmedOrderEffects, startCardPayment, syncCardPayment, cancelUnpaidOrder };

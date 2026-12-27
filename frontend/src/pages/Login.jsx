@@ -1,16 +1,22 @@
-import { GoogleLogin } from '@react-oauth/google';
+import { GoogleLogin, GoogleOAuthProvider } from '@react-oauth/google';
 import { useLocation, useNavigate, Link } from 'react-router-dom';
 import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/UIContext';
+import { errorText } from '../api/axios';
 import Icon from '../components/Icon';
+import useSeo from '../hooks/useSeo';
+import { t } from '../i18n';
 import { Alert, Field, IconInput, PasswordInput } from '../components/ui';
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
 const Login = () => {
   const { loginWithGoogle, login: authLogin } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const location = useLocation();
+  useSeo({ title: t('შესვლა'), noindex: true });
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -20,7 +26,7 @@ const Login = () => {
   const redirectTo = location.state?.from || '/';
 
   const onLoggedIn = (user) => {
-    toast({ title: `მოგესალმებით${user?.firstName ? `, ${user.firstName}` : ''}!` });
+    toast({ title: user?.firstName ? t('მოგესალმებით, {name}!', { name: user.firstName }) : t('მოგესალმებით!') });
     navigate(redirectTo, { replace: true });
   };
 
@@ -28,7 +34,7 @@ const Login = () => {
     try {
       onLoggedIn(await loginWithGoogle(credentialResponse.credential));
     } catch (err) {
-      setError(err.response?.data?.message || 'Google ავტორიზაცია ვერ მოხერხდა. სცადეთ თავიდან.');
+      setError(errorText(err, 'Google ავტორიზაცია ვერ მოხერხდა. სცადეთ თავიდან.'));
     }
   };
 
@@ -39,7 +45,7 @@ const Login = () => {
     try {
       onLoggedIn(await authLogin(email, password));
     } catch (err) {
-      setError(err.response?.data?.message || 'ავტორიზაცია ვერ მოხერხდა. ელ. ფოსტა ან პაროლი არასწორია.');
+      setError(errorText(err));
     } finally {
       setSubmitting(false);
     }
@@ -49,17 +55,14 @@ const Login = () => {
     <div className="auth">
       <form className="card auth-card" onSubmit={handleSubmit}>
         <div className="auth-head">
-          <div className="brand-mark">
-            <Icon name="user" size={22} />
-          </div>
-          <h1>კეთილი იყოს თქვენი დაბრუნება</h1>
-          <p>შედით თქვენს პირად პროფილში</p>
+          <h1>{t('შესვლა')}</h1>
+          <p>{t('შეკვეთები, მისამართები და სურვილები ერთ ადგილას')}</p>
         </div>
 
         <div className="form-stack">
           <Alert>{error}</Alert>
 
-          <Field label="ელ. ფოსტა">
+          <Field label={t('ელ. ფოსტა')}>
             <IconInput
               icon="mail"
               type="email"
@@ -73,7 +76,7 @@ const Login = () => {
             />
           </Field>
 
-          <Field label="პაროლი">
+          <Field label={t('პაროლი')}>
             <PasswordInput
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -84,29 +87,38 @@ const Login = () => {
             />
           </Field>
 
+          <Link to="/forgot-password" className="link auth-forgot">
+            {t('დაგავიწყდათ პაროლი?')}
+          </Link>
+
           <button className="btn btn-primary btn-lg btn-block" type="submit" disabled={submitting}>
             {submitting ? (
               <>
-                <span className="spinner" /> შესვლა...
+                <span className="spinner" /> {t('შესვლა...')}
               </>
             ) : (
               <>
-                შესვლა <Icon name="arrowRight" size={18} />
+                {t('შესვლა')} <Icon name="arrowRight" size={18} />
               </>
             )}
           </button>
         </div>
 
-        <div className="or-divider">ან</div>
-
-        <div className="google-wrap">
-          <GoogleLogin onSuccess={handleGoogleSuccess} onError={() => setError('Google ავტორიზაცია ვერ მოხერხდა')} shape="pill" />
-        </div>
+        {GOOGLE_CLIENT_ID && (
+          <>
+            <div className="or-divider">{t('ან')}</div>
+            <div className="google-wrap">
+              <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
+                <GoogleLogin onSuccess={handleGoogleSuccess} onError={() => setError(t('Google ავტორიზაცია ვერ მოხერხდა. სცადეთ თავიდან.'))} shape="rectangular" />
+              </GoogleOAuthProvider>
+            </div>
+          </>
+        )}
 
         <p className="auth-foot">
-          ჯერ არ გაქვთ ანგარიში?{' '}
+          {t('ჯერ არ გაქვთ ანგარიში?')}{' '}
           <Link to="/register" state={location.state} className="link">
-            რეგისტრაცია
+            {t('რეგისტრაცია')}
           </Link>
         </p>
       </form>

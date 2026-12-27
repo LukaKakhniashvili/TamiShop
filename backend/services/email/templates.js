@@ -132,7 +132,7 @@ const orderConfirmationEmail = ({ order, orderUrl }) => {
       (i) => `
       <tr>
         <td style="padding:12px 0;border-bottom:1px solid ${BRAND.border};font:600 14px/1.45 ${F};color:${BRAND.ink};">
-          ${esc(i.name)}
+          ${esc(i.name)}${i.variantLabel ? ` <span style="font-weight:400;color:${BRAND.muted};">(${esc(i.variantLabel)})</span>` : ''}
           <div style="font:400 13px ${F};color:${BRAND.muted};padding-top:3px;">
             ${i.quantity} × ${money(i.price)}${i.oldPrice ? ` <span style="text-decoration:line-through;">${money(i.oldPrice)}</span>` : ''}
           </div>
@@ -167,7 +167,7 @@ const orderConfirmationEmail = ({ order, orderUrl }) => {
             </td>
             <td class="stack" align="right" style="font:400 12px ${F};color:${BRAND.muted};">
               ${isCod ? 'გადასახდელი თანხა' : 'გადახდილი თანხა'}
-              <div style="font:800 26px/1.3 ${F};color:${BRAND.accent};">${money(order.totalPrice)}</div>
+              <div style="font:800 26px/1.3 ${F};color:${BRAND.accentInk};">${money(order.totalPrice)}</div>
             </td>
           </tr></table>
         </td>
@@ -180,20 +180,22 @@ const orderConfirmationEmail = ({ order, orderUrl }) => {
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:8px;">
         ${row(`ნივთები (${order.items.reduce((s, i) => s + i.quantity, 0)})`, money(originalTotal))}
         ${discount > 0 ? row('ფასდაკლება', `−${money(discount)}`, { color: BRAND.success }) : ''}
+        ${order.discounts?.bundle > 0 ? row('კომპლექტის ფასდაკლება', `−${money(order.discounts.bundle)}`, { color: BRAND.success }) : ''}
+        ${order.discounts?.promo > 0 ? row(`პრომოკოდი ${esc(order.discounts.promoCode)}`, `−${money(order.discounts.promo)}`, { color: BRAND.success }) : ''}
         ${row('მიწოდება', delivery.cost > 0 ? money(delivery.cost) : 'უფასო', { color: delivery.cost > 0 ? undefined : BRAND.success })}
         <tr><td colspan="2" style="padding-top:8px;border-top:2px solid ${BRAND.ink};font-size:0;line-height:0;">&nbsp;</td></tr>
-        ${row('<span style="color:#1b1a17;font-weight:800;">სულ</span>', `<span style="font-size:18px;">${money(order.totalPrice)}</span>`, { strong: true, color: BRAND.accent })}
+        ${row('<span style="color:#181818;font-weight:800;">სულ</span>', `<span style="font-size:18px;">${money(order.totalPrice)}</span>`, { strong: true, color: BRAND.accentInk })}
       </table>
     </td></tr>
 
     <tr><td class="px" style="padding:26px 40px 0 40px;">
       ${sectionTitle('მიწოდება')}
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-        ${row('მიმღები', `${esc(info.firstName)} ${esc(info.lastName)}`)}
-        ${row('ტელეფონი', esc(info.phone))}
+        ${row('მიმღები', esc(info.recipient?.name || `${info.firstName} ${info.lastName}`))}
+        ${row('ტელეფონი', esc(info.recipient?.phone || info.phone))}
         ${row('ქალაქი', esc(address.city))}
-        ${row('მისამართი', esc(address.street) + (address.postalCode ? `, ${esc(address.postalCode)}` : ''))}
-        ${row('მიწოდების მეთოდი', `${esc(deliveryMethod?.label || 'სტანდარტული მიწოდება')} — ${esc(delivery.estimate || deliveryMethod?.estimate || '')}`)}
+        ${row('მისამართი', esc(address.street) + (address.details ? `, ${esc(address.details)}` : '') + (address.postalCode ? `, ${esc(address.postalCode)}` : ''))}
+        ${row('მიწოდების მეთოდი', `${esc(delivery.label || deliveryMethod?.label || 'სტანდარტული მიწოდება')} — ${esc(delivery.estimate || deliveryMethod?.estimate || '')}`)}
         ${row('მიწოდების ღირებულება', delivery.cost > 0 ? money(delivery.cost) : 'უფასო')}
       </table>
     </td></tr>
@@ -210,11 +212,11 @@ const orderConfirmationEmail = ({ order, orderUrl }) => {
     <tr><td class="px" align="center" style="padding:30px 40px 36px 40px;">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
         <td bgcolor="${BRAND.accent}" style="background:${BRAND.accent};border-radius:12px;">
-          <a href="${esc(orderUrl)}" style="display:inline-block;padding:14px 28px;font:700 15px ${F};color:#ffffff;text-decoration:none;">ჩემი შეკვეთების ნახვა</a>
+          <a href="${esc(orderUrl)}" style="display:inline-block;padding:14px 28px;font:700 15px ${F};color:${BRAND.onAccent};text-decoration:none;">შეკვეთის ნახვა</a>
         </td>
       </tr></table>
       <p style="margin:18px 0 0 0;font:400 13px/1.6 ${F};color:${BRAND.muted};">
-        შეკვეთის სტატუსს ნებისმიერ დროს ნახავთ თქვენს პროფილში.
+        ${order.user ? 'შეკვეთის სტატუსს ნებისმიერ დროს ნახავთ თქვენს პროფილში.' : 'ეს ბმული პირადია — მისი მეშვეობით ნებისმიერ დროს ნახავთ შეკვეთის სტატუსს.'}
       </p>
     </td></tr>`;
 
@@ -229,4 +231,49 @@ const orderConfirmationEmail = ({ order, orderUrl }) => {
   };
 };
 
-module.exports = { verificationEmail, orderConfirmationEmail };
+// ---------------------------------------------------------------------------
+// პაროლის აღდგენა / შეკვეთის სტატუსი
+// ---------------------------------------------------------------------------
+
+const simpleEmail = ({ heading, paragraphs, button, footerNote, subject }) => ({
+  subject,
+  html: renderLayout({
+    title: heading,
+    footerNote: esc(footerNote),
+    body: `
+    <tr><td class="px" style="padding:36px 40px;">
+      <h1 class="h1" style="margin:0 0 14px 0;font:800 26px/1.25 ${F};color:${BRAND.ink};">${esc(heading)}</h1>
+      ${paragraphs.map((p) => `<p style="margin:0 0 12px 0;font:400 15px/1.65 ${F};color:${BRAND.text};">${esc(p)}</p>`).join('')}
+      <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>
+        <td bgcolor="${BRAND.accent}" style="background:${BRAND.accent};border-radius:10px;">
+          <a href="${esc(button.url)}" style="display:inline-block;padding:14px 28px;font:700 15px ${F};color:${BRAND.onAccent};text-decoration:none;">${esc(button.label)}</a>
+        </td>
+      </tr></table>
+    </td></tr>`,
+  }),
+  text: [heading, '', ...paragraphs, '', `${button.label}: ${button.url}`, '', '—', footerNote].join('\n'),
+});
+
+const passwordResetEmail = ({ url, expiresInMinutes }) =>
+  simpleEmail({
+    subject: `${BRAND.name} — პაროლის აღდგენა`,
+    heading: 'პაროლის აღდგენა',
+    paragraphs: [
+      'ახალი პაროლის დასაყენებლად დააჭირეთ ღილაკს.',
+      `ბმული მოქმედებს ${expiresInMinutes} წუთი და მხოლოდ ერთხელ გამოიყენება.`,
+      'თუ პაროლის აღდგენა თქვენ არ მოგითხოვიათ, უგულებელყავით ეს წერილი — პაროლი არ შეიცვლება.',
+    ],
+    button: { label: 'ახალი პაროლის დაყენება', url },
+    footerNote: `ეს წერილი გამოგზავნილია ${BRAND.name}-ზე პაროლის აღდგენის მოთხოვნის გამო.`,
+  });
+
+const orderStatusEmail = ({ order, orderUrl }) =>
+  simpleEmail({
+    subject: `შეკვეთა ${order.orderNumber}: ${ORDER_STATUS_LABELS[order.status]} — ${BRAND.name}`,
+    heading: `შეკვეთა ${ORDER_STATUS_LABELS[order.status]}`,
+    paragraphs: [`თქვენი შეკვეთის (${order.orderNumber}) სტატუსი განახლდა: ${ORDER_STATUS_LABELS[order.status]}.`],
+    button: { label: 'შეკვეთის ნახვა', url: orderUrl },
+    footerNote: `ეს წერილი გამოგზავნილია თქვენი შეკვეთის შესახებ ${BRAND.name}-ზე.`,
+  });
+
+module.exports = { passwordResetEmail, orderStatusEmail, verificationEmail, orderConfirmationEmail };

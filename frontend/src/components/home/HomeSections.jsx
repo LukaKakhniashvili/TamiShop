@@ -1,146 +1,166 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import api from '../../api/axios';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
+import { useStore } from '../../context/StoreContext';
+import { useRequest } from '../../hooks/useRequest';
+import { t } from '../../i18n';
+import BrandTile from '../BrandTile';
 import { getViewedIds } from '../../utils/activity';
-import { DEAL_MIN_DISCOUNT } from '../../constants';
-import ProductRail from './ProductRail';
+import { categoryIcon } from '../../utils/categoryIcon';
+import { DEAL_MIN_DISCOUNT } from '../catalog/params';
+import Countdown from '../Countdown';
 import Icon from '../Icon';
+import Img from '../Img';
+import { formatPrice } from '../ui';
+import ProductRail from './ProductRail';
 
-const SECTION_SIZE = 10;
+const LIMIT = 10;
 
-// ერთჯერადი ჩატვირთვა; null — იტვირთება, [] — ცარიელი ან შეცდომა. enabled=false — ჯერ არ იტვირთება
-const useSectionData = (load, deps = [], enabled = true) => {
-  const [data, setData] = useState(null);
+/** სექცია მონაცემს ითხოვს მხოლოდ ეკრანთან მოახლოებისას */
+const useNearViewport = () => {
+  const ref = useRef(null);
+  const [near, setNear] = useState(false);
   useEffect(() => {
-    if (!enabled) return;
-    let cancelled = false;
-    setData(null);
-    load()
-      .then((items) => !cancelled && setData(items))
-      .catch(() => !cancelled && setData([]));
-    return () => {
-      cancelled = true;
-    };
-  }, [...deps, enabled]);
-  return data;
+    const io = new IntersectionObserver(([entry]) => entry.isIntersecting && setNear(true), { rootMargin: '600px 0px' });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, []);
+  return [ref, near];
 };
 
-export const HotDealsSection = ({ onViewAll }) => {
-  const products = useSectionData(() =>
-    api
-      .get('/product-list', { params: { minDiscount: DEAL_MIN_DISCOUNT, sort: 'discount_desc', limit: 24 } })
-      .then(({ data }) => data.products)
-  );
-
+export const LazyRail = ({ load, cacheKey = 'x', enabled = true, ...props }) => {
+  const [ref, near] = useNearViewport();
+  const { data, error } = useRequest(load, near && enabled ? cacheKey : null);
   return (
-    <ProductRail
-      id="deals"
-      variant="deals"
-      icon="flame"
-      eyebrow={`${DEAL_MIN_DISCOUNT}%+ ფასდაკლება`}
-      title="ცხელი შეთავაზებები"
-      subtitle="საუკეთესო ფასები — ყველა პროდუქტი მინიმუმ 40%-იანი ფასდაკლებით"
-      products={products}
-      cardProps={() => ({ highlight: true })}
-      action={{ label: 'ყველას ნახვა', onClick: onViewAll }}
-      empty={
-        <>
-          <Icon name="tag" size={22} />
-          <div>
-            <strong>ამ ეტაპზე 40%+ ფასდაკლებები არ არის</strong>
-            <span>ახალი შეთავაზებები მალე დაემატება — თვალი ადევნეთ!</span>
-          </div>
-        </>
-      }
-    />
+    <div ref={ref} className="lazy-rail">
+      <ProductRail products={error ? [] : data} {...props} />
+    </div>
   );
 };
 
-export const BestSellersSection = () => {
-  const products = useSectionData(() =>
-    api.get('/product-best-sellers', { params: { limit: SECTION_SIZE } }).then(({ data }) => data)
-  );
+const list = (params) => (signal) => api.get('/product-list', { params: { limit: LIMIT, ...params }, signal }).then((r) => r.data.products);
 
-  return (
-    <ProductRail
-      id="best-sellers"
-      icon="trophy"
-      title="ბესტსელერები"
-      subtitle="ყველაზე გაყიდვადი და პოპულარული პროდუქტები"
-      products={products}
-      cardProps={(p, i) => ({ rank: i < 3 ? i + 1 : undefined })}
-    />
-  );
-};
-
-// "ახალი" წესი (ბოლო 14 დღე) განსაზღვრულია სერვერზე — იგივე, რაც ბარათის "ახალი" ბეჯისთვის
-export const NewArrivalsSection = ({ onViewAll }) => {
-  const products = useSectionData(() =>
-    api
-      .get('/product-list', { params: { newOnly: true, sort: 'newest', limit: SECTION_SIZE } })
-      .then(({ data }) => data.products)
-  );
-
-  return (
-    <ProductRail
-      id="new-arrivals"
-      icon="sparkle"
-      title="ახალი პროდუქტები"
-      subtitle="ბოლო 14 დღეში დამატებული პროდუქტები"
-      products={products}
-      action={{ label: 'ყველას ნახვა', onClick: onViewAll }}
-      empty={
-        <>
-          <Icon name="sparkle" size={22} />
-          <div>
-            <strong>ბოლო 14 დღეში ახალი პროდუქტი არ დამატებულა</strong>
-            <span>ახალი პროდუქტები აქ ავტომატურად გამოჩნდება</span>
-          </div>
-        </>
-      }
-    />
-  );
-};
-
-export const RecommendedSection = () => {
-  const { user, loading: authLoading } = useAuth();
+export const ProductSections = () => {
+  const { categories } = useStore();
+  const { user, loading } = useAuth();
   const { items } = useCart();
-  // კალათის ცვლილებაზე სექცია თავიდან არ იტვირთება — ვიყენებთ უახლეს მდგომარეობას ჩატვირთვის მომენტში
-  const cartRef = useRef(items);
-  cartRef.current = items;
-  const [strategy, setStrategy] = useState('popular');
-
-  const products = useSectionData(
-    () =>
-      api
-        .get('/product-recommended', {
-          params: {
-            limit: SECTION_SIZE,
-            viewed: getViewedIds().join(',') || undefined,
-            cart: cartRef.current.map((i) => i.productId).join(',') || undefined,
-          },
-        })
-        .then(({ data }) => {
-          setStrategy(data.strategy);
-          return data.products;
-        }),
-    [user?._id],
-    // ავტორიზაციის შემოწმებამდე არ ვტვირთავთ, რომ შესულ მომხმარებელს ორჯერ არ ჩაეტვირთოს
-    !authLoading
-  );
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const viewed = getViewedIds();
+  const campaigns = useRequest((signal) => api.get('/campaign-list', { signal }).then((r) => r.data)).data || [];
+  const accessories = categories.find((c) => c.productCount > 0 && /აქსესუარ|accessor/i.test(`${c.name} ${c.slug}`));
+  const campaignRails = (type) =>
+    campaigns
+      .filter((c) => c.type === type)
+      .map((c) => <ProductRail key={c._id} title={c.title} text={c.description} aside={c.endsAt && <Countdown to={c.endsAt} />} products={c.products} to={`/products?campaign=${encodeURIComponent(c.slug)}`} />);
 
   return (
-    <ProductRail
-      id="recommended"
-      icon="heart"
-      title={strategy === 'personalized' ? 'რეკომენდებული თქვენთვის' : 'რეკომენდებული პროდუქტები'}
-      subtitle={
-        strategy === 'personalized'
-          ? 'შერჩეულია თქვენი დათვალიერებების, კალათისა და შენაძენების მიხედვით'
-          : 'პოპულარული და მაღალი შეფასების მქონე პროდუქტები'
-      }
-      products={products}
-    />
+    <div className="rails">
+      {campaignRails('flash')}
+      <LazyRail title={t('რჩეული პროდუქტები')} load={list({ featured: true, sort: 'recommended' })} to="/products?featured=1" />
+      <LazyRail title={t('განსაკუთრებული შეთავაზებები')} text={t('{n}%+ ფასდაკლება', { n: DEAL_MIN_DISCOUNT })} load={list({ minDiscount: DEAL_MIN_DISCOUNT, sort: 'discount_desc' })} to="/products?deals=1&sort=discount_desc" />
+      <LazyRail title={t('ბესტსელერები')} load={(signal) => api.get('/product-best-sellers', { params: { limit: LIMIT }, signal }).then((r) => r.data)} to="/products?sort=popular" />
+      <LazyRail title={t('ახალი პროდუქტები')} load={list({ newOnly: true, sort: 'newest' })} to="/products?new=1&sort=newest" />
+      {campaignRails('seasonal')}
+      <LazyRail title={t('ფასდაკლებული პროდუქტები')} load={list({ discounted: true, sort: 'popular' })} to="/offers" />
+      {accessories && <LazyRail title={t('პოპულარული აქსესუარები')} cacheKey={accessories._id} load={list({ category: accessories.slug, sort: 'popular' })} to={`/category/${accessories.slug}?sort=popular`} />}
+      <LazyRail
+        title={t('რეკომენდებული თქვენთვის')}
+        cacheKey={user?._id || 'guest'}
+        enabled={!loading}
+        load={(signal) =>
+          api
+            .get('/product-recommended', { params: { limit: LIMIT, viewed: getViewedIds().join(',') || undefined, cart: itemsRef.current.map((i) => i.productId).join(',') || undefined }, signal })
+            .then((r) => r.data.products)
+        }
+      />
+      {viewed.length > 0 && <RecentlyViewed />}
+    </div>
+  );
+};
+
+export const RecentlyViewed = ({ exclude }) => {
+  const ids = getViewedIds().filter((id) => id !== exclude).slice(0, 12);
+  if (!ids.length) return null;
+  return <LazyRail title={t('ბოლოს ნანახი')} cacheKey={ids.join(',')} load={(signal) => api.get('/product-by-ids', { params: { ids: ids.join(',') }, signal }).then((r) => r.data.filter((p) => !p.unavailable))} />;
+};
+
+export const PopularCategories = () => {
+  const { roots, categories } = useStore();
+  const featured = categories.filter((c) => c.isFeatured && c.productCount > 0);
+  const shown = (featured.length ? featured : roots).slice(0, 12);
+  if (!shown.length) return null;
+  return (
+    <section aria-labelledby="popular-categories">
+      <header className="section-head">
+        <h2 id="popular-categories">{t('პოპულარული კატეგორიები')}</h2>
+        <Link to="/products" className="link">{t('ყველას ნახვა')}</Link>
+      </header>
+      <div className="cat-tiles">
+        {shown.map((c) => (
+          <Link key={c._id} to={`/category/${c.slug}`} className="cat-tile">
+            <span className="cat-tile-img">{c.previewImage ? <Img src={c.previewImage} small /> : <Icon name={categoryIcon(c)} size={34} />}</span>
+            <strong>{c.name}</strong>
+          </Link>
+        ))}
+      </div>
+    </section>
+  );
+};
+
+export const PopularBrands = () => {
+  const { data } = useRequest((signal) => api.get('/brand-list', { signal }).then((r) => r.data));
+  const brands = (data || []).filter((b) => b.isFeatured).sort((a, b) => b.productCount - a.productCount).slice(0, 12);
+  if (!brands.length) return null;
+  return (
+    <section aria-labelledby="popular-brands">
+      <header className="section-head">
+        <h2 id="popular-brands">{t('პოპულარული ბრენდები')}</h2>
+        <Link to="/brands" className="link">{t('ყველას ნახვა')}</Link>
+      </header>
+      <div className="brand-grid">
+        {brands.map((b) => (
+          <BrandTile key={b._id} brand={b} />
+        ))}
+      </div>
+    </section>
+  );
+};
+
+/** მხოლოდ რეალურად მოქმედი პირობები — მაღაზიის პარამეტრებიდან */
+export const ServiceBenefits = () => {
+  const { settings } = useStore();
+  const cheapest = [...settings.deliveryMethods].sort((a, b) => a.cost - b.cost)[0];
+  const freeFrom = settings.deliveryMethods.find((m) => m.freeFrom > 0)?.freeFrom;
+  const methods = (settings.paymentMethods || []).map((m) => m.id);
+  const items = [
+    cheapest && {
+      icon: 'truck',
+      to: '/delivery',
+      title: cheapest.cost === 0 ? t('უფასო მიწოდება') : freeFrom ? t('უფასო მიწოდება {sum}-დან', { sum: formatPrice(freeFrom) }) : t('მიწოდება {sum}-დან', { sum: formatPrice(cheapest.cost) }),
+      text: [t(cheapest.coverage), t(cheapest.estimate)].filter(Boolean).join(' · '),
+    },
+    methods.includes('cod') && { icon: 'receipt', to: '/payment-methods', title: t('გადახდა მიღებისას'), text: t('გადაიხდით კურიერთან') },
+    methods.includes('card') && { icon: 'card', to: '/payment-methods', title: t('ბარათით გადახდა'), text: t('ბანკის დაცულ გვერდზე') },
+    settings.availablePages.includes('warranty') && { icon: 'shield', to: '/warranty', title: t('გარანტია'), text: t('იხილეთ პირობები') },
+    settings.availablePages.includes('returns') && { icon: 'refresh', to: '/returns', title: t('დაბრუნება და გაცვლა'), text: t('იხილეთ პირობები') },
+  ].filter(Boolean);
+  if (!items.length) return null;
+  return (
+    <ul className="benefits">
+      {items.map((b) => (
+        <li key={b.title}>
+          <Link to={b.to}>
+            <Icon name={b.icon} size={26} />
+            <span>
+              <strong>{b.title}</strong>
+              <small>{b.text}</small>
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 };

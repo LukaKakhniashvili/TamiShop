@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { DELIVERY_METHODS, PAYMENT_METHODS, PAYMENT_BANKS, PAYMENT_STATUSES } = require('../constants/checkout');
+const { PAYMENT_METHODS, PAYMENT_BANKS, PAYMENT_STATUSES } = require('../constants/checkout');
 
 const orderItemSchema = new mongoose.Schema(
   {
@@ -9,34 +9,56 @@ const orderItemSchema = new mongoose.Schema(
     // თავდაპირველი ფასი შეკვეთის მომენტში (ფასდაკლების ჩვენებისთვის)
     oldPrice: { type: Number, default: null },
     quantity: { type: Number, required: true, min: 1 },
+    variantId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    variantLabel: { type: String, default: '' },
+    sku: { type: String, default: '' },
+    image: { type: String, default: '' },
+    slug: { type: String, default: '' },
+    // true — ამ ხაზზე მარაგი რეალურად ჩამოიჭრა (გაუქმებისას ბრუნდება)
+    stockTracked: { type: Boolean, default: false },
   },
   { _id: false }
 );
 
 const orderSchema = new mongoose.Schema(
   {
-    // ადამიანისთვის წაკითხვადი ნომერი (მაგ. TM-260930-4K7Q); ძველ შეკვეთებს შეიძლება არ ჰქონდეთ
+    // ადამიანისთვის წაკითხვადი ნომერი (მაგ. AR-260930-4K7QA; ძველებს აქვთ TM-); ძველ შეკვეთებს შეიძლება არ ჰქონდეთ
     orderNumber: { type: String, unique: true, sparse: true },
-    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    // null — სტუმრის შეკვეთა; წვდომა მხოლოდ order access token-ით (services/orderAccess.js)
+    user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
+    isGuest: { type: Boolean, default: false },
+    // კლიენტის გენერირებული გასაღები — ორმაგი გაგზავნისას მეორე შეკვეთა არ იქმნება
+    idempotencyKey: { type: String, unique: true, sparse: true },
     items: { type: [orderItemSchema], required: true },
     // itemsTotal + delivery.cost (ძველ შეკვეთებში მხოლოდ ნივთების ჯამი)
     totalPrice: { type: Number, required: true },
     itemsTotal: { type: Number },
+    discounts: {
+      bundle: { type: Number, default: 0 },
+      promo: { type: Number, default: 0 },
+      promoCode: { type: String },
+    },
 
     customerInfo: {
       firstName: { type: String, required: true },
       lastName: { type: String, required: true },
       phone: { type: String, required: true },
+      email: { type: String, default: '', lowercase: true, trim: true },
       address: {
         city: { type: String, required: true },
         // დეტალური მისამართი: ქუჩა, სახლი, ბინა...
         street: { type: String, required: true },
+        details: { type: String, default: '' },
         postalCode: { type: String, default: '' },
       },
+      // თუ მიმღები სხვა ადამიანია
+      recipient: { name: { type: String, default: '' }, phone: { type: String, default: '' } },
+      instructions: { type: String, default: '' },
     },
 
     delivery: {
-      method: { type: String, enum: Object.keys(DELIVERY_METHODS) },
+      method: { type: String },
+      label: { type: String },
       cost: { type: Number, default: 0 },
       estimate: { type: String },
     },
@@ -64,6 +86,18 @@ const orderSchema = new mongoose.Schema(
       default: 'pending',
     },
 
+    statusHistory: {
+      type: [new mongoose.Schema({ status: String, at: { type: Date, default: Date.now } }, { _id: false })],
+      default: [],
+    },
+    termsAcceptedAt: { type: Date },
+
+    // შიდა მდგომარეობა — ერთჯერადი ეფექტების დასაცავად (services/orderInventory.js)
+    stockReserved: { type: Boolean, default: false },
+    salesCounted: { type: Boolean, default: false },
+    // გადაუხდელი ბარათის შეკვეთის რეზერვი ამ დრომდე ინახება
+    reservationExpiresAt: { type: Date },
+
     // დადასტურების წერილის მდგომარეობა (წარუმატებლობა შეკვეთაზე გავლენას არ ახდენს)
     notifications: {
       confirmationEmailSentAt: { type: Date },
@@ -72,5 +106,9 @@ const orderSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+orderSchema.index({ createdAt: -1 });
+orderSchema.index({ 'discounts.promoCode': 1 }, { sparse: true });
+orderSchema.index({ reservationExpiresAt: 1 }, { sparse: true });
 
 module.exports = mongoose.model('Order', orderSchema);

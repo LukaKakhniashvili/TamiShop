@@ -1,0 +1,88 @@
+// ტესტები იყენებს დროებით, მეხსიერებაში გაშვებულ MongoDB-ს. .env არ იკითხება — რეალური ბაზა, SMTP და ბანკი არ გამოიყენება.
+process.env.NODE_ENV = 'test';
+process.env.JWT_SECRET = 'test-secret';
+process.env.CLIENT_URL = 'http://shop.test';
+process.env.EMAIL_DELIVERY = 'log';
+
+const mongoose = require('mongoose');
+const jwt = require('jsonwebtoken');
+const { MongoMemoryServer } = require('mongodb-memory-server');
+const app = require('../app');
+const models = Object.fromEntries(['User', 'Product', 'Category', 'Brand', 'Order', 'Review', 'Bundle', 'PromoCode', 'Banner', 'Promotion', 'StoreSettings', 'Image', 'Otp', 'Wishlist'].map((m) => [m, require(`../models/${m}`)]));
+const { reindexProducts } = require('../services/productService');
+
+// წერილები (EMAIL_DELIVERY=log) კონსოლში იბეჭდება — ტესტი აქედან კითხულობს კოდსა და ბმულს
+const emails = [];
+const log = console.log;
+console.log = (...args) => (String(args[0]).includes('[MOCK EMAIL]') ? emails.push(args[0]) : log(...args));
+
+let mongo;
+let server;
+let base;
+
+const start = async () => {
+  mongo = await MongoMemoryServer.create();
+  await mongoose.connect(mongo.getUri('shop'));
+  await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
+  server = await new Promise((resolve) => {
+    const s = app.listen(0, () => resolve(s));
+  });
+  base = `http://127.0.0.1:${server.address().port}`;
+};
+const stop = async () => {
+  server.closeAllConnections();
+  await new Promise((r) => server.close(r));
+  await mongoose.disconnect();
+  await mongo.stop();
+};
+
+const call = async (method, path, { body, token, orderToken, headers = {}, raw } = {}) => {
+  const res = await fetch(base + (path.startsWith('/') ? path : `/api/${path}`), {
+    method,
+    redirect: 'manual',
+    headers: {
+      ...(raw ? {} : { 'Content-Type': 'application/json' }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(orderToken ? { 'X-Order-Token': orderToken } : {}),
+      ...headers,
+    },
+    body: raw || (body ? JSON.stringify(body) : undefined),
+  });
+  const buffer = Buffer.from(await res.arrayBuffer());
+  let data = buffer;
+  if ((res.headers.get('content-type') || '').includes('json')) data = JSON.parse(buffer.toString());
+  else if (/text|xml/.test(res.headers.get('content-type') || '')) data = buffer.toString();
+  return { status: res.status, data, headers: res.headers };
+};
+const get = (path, opts) => call('GET', path, opts);
+const post = (path, body, opts) => call('POST', path, { body, ...opts });
+const put = (path, body, opts) => call('PUT', path, { body, ...opts });
+const del = (path, opts) => call('DELETE', path, opts);
+
+let n = 0;
+const makeUser = async (fields = {}) => {
+  const user = await models.User.create({ firstName: 'ნინო', email: `user${++n}@example.com`, password: 'Passw0rd1', ...fields });
+  return { user, token: jwt.sign({ id: user._id }, process.env.JWT_SECRET) };
+};
+const makeCategory = (fields = {}) => models.Category.create({ name: `კატეგორია ${++n}`, slug: `cat-${n}`, ...fields });
+const makeProduct = async (fields = {}) => {
+  const p = await models.Product.create({ name: `პროდუქტი ${++n}`, slug: `p-${n}`, price: 100, stockQuantity: 10, ...fields });
+  await reindexProducts({ _id: p._id });
+  return p;
+};
+
+const customer = { firstName: 'ნინო', lastName: 'ბერიძე', phone: '599123456', email: 'guest@example.com', address: { city: 'თბილისი', street: 'რუსთაველის 10' } };
+const orderBody = (items, extra = {}) => ({ items, customerInfo: customer, paymentMethod: 'cod', termsAccepted: true, ...extra });
+const line = (p, quantity = 1, variantId) => ({ productId: String(p._id), quantity, ...(variantId ? { variantId: String(variantId) } : {}) });
+
+/** ელოდება ფონურ მოქმედებას (წერილი) */
+const waitFor = async (check) => {
+  for (let i = 0; i < 100; i++) {
+    const v = await check();
+    if (v) return v;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+  throw new Error('დრო ამოიწურა');
+};
+
+module.exports = { ...models, start, stop, call, get, post, put, del, emails, waitFor, makeUser, makeCategory, makeProduct, customer, orderBody, line };

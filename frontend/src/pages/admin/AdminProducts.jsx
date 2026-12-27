@@ -1,17 +1,30 @@
 import { useEffect, useState } from 'react';
-import api from '../../api/axios';
+import api, { errorText } from '../../api/axios';
+import Img from '../../components/Img';
 import RichTextEditor from '../../components/RichTextEditor';
 import Icon from '../../components/Icon';
 import { useConfirm, useToast } from '../../context/UIContext';
-import { Alert, Field, Loader, Tabs, formatPrice } from '../../components/ui';
+import { Alert, Field, Loader, Pagination, Tabs, formatPrice } from '../../components/ui';
+import { conditionLabels } from '../../constants';
+import { ProductPicker, RowsEditor, Toggle, useUpload } from './fields';
+import VariantsEditor, { fromVariantForm, toVariantForm } from './VariantsEditor';
 
-const emptyForm = { name: '', description: '', price: '', oldPrice: '', onSale: false, specifications: [], image: '', images: [], category: '', inStock: true };
+const emptyForm = {
+  name: '', description: '', price: '', oldPrice: '', onSale: false, specifications: [], attributes: [], image: '', images: [], category: '',
+  brand: '', sku: '', condition: 'new', warranty: '', stockQuantity: '', inStock: true, isActive: true, isFeatured: false,
+  variants: { keys: [], rows: [] }, relatedProducts: [], compatibleProducts: [],
+};
+const PAGE_SIZE = 30;
 const emptyFilters = { search: '', category: '', inStock: '' };
 
 const AdminProducts = () => {
   const toast = useToast();
   const confirm = useConfirm();
   const [products, setProducts] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [brands, setBrands] = useState([]);
+  const [uploading, upload] = useUpload();
   const [categories, setCategories] = useState([]);
   const [activeTab, setActiveTab] = useState('list'); // 'list' or 'form'
 
@@ -32,8 +45,11 @@ const AdminProducts = () => {
 
   const loadCategories = async () => {
     try {
-      const { data } = await api.get('/category-list');
-      setCategories(data);
+      const [{ data }, brandList] = await Promise.all([api.get('/category-list', { params: { all: true } }), api.get('/brand-admin-list', { params: { limit: 200 } })]);
+      const byId = new Map(data.map((c) => [c._id, c]));
+      const path = (c) => (c.parentId && byId.has(c.parentId) ? `${path(byId.get(c.parentId))} › ${c.name}` : c.name);
+      setCategories(data.map((c) => ({ ...c, path: path(c) })).sort((a, b) => a.path.localeCompare(b.path, 'ka')));
+      setBrands(brandList.data.items);
     } catch (err) {
       toast({ type: 'error', title: 'კატეგორიების ჩატვირთვა ვერ მოხერხდა' });
     }
@@ -43,7 +59,8 @@ const AdminProducts = () => {
     setLoading(true);
     try {
       const params = {
-        limit: 100,
+        limit: PAGE_SIZE,
+        page,
         admin: 'true',
         search: debouncedSearch || undefined,
         category: filters.category || undefined,
@@ -51,6 +68,7 @@ const AdminProducts = () => {
       };
       const { data } = await api.get('/product-list', { params });
       setProducts(data.products);
+      setTotal(data.total);
     } catch (err) {
       toast({ type: 'error', title: 'პროდუქტების ჩატვირთვა ვერ მოხერხდა' });
     } finally {
@@ -64,36 +82,17 @@ const AdminProducts = () => {
 
   useEffect(() => {
     loadProducts();
-  }, [debouncedSearch, filters.category, filters.inStock]);
+  }, [debouncedSearch, filters.category, filters.inStock, page]);
+  useEffect(() => setPage(1), [debouncedSearch, filters.category, filters.inStock]);
 
   const handleChange = (e) => {
     const value = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
     setForm({ ...form, [e.target.name]: value });
   };
 
-  const addImageFiles = (fileList) => {
-    const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
-    if (files.length === 0) return;
-
-    Promise.all(
-      files.map(
-        (file) =>
-          new Promise((resolve) => {
-            const reader = new FileReader();
-            reader.onloadend = () => resolve(reader.result);
-            reader.readAsDataURL(file);
-          })
-      )
-    ).then((newImages) => {
-      setForm((prev) => {
-        const updatedImages = [...(prev.images || []), ...newImages];
-        return {
-          ...prev,
-          images: updatedImages,
-          image: prev.image || updatedImages[0] || '',
-        };
-      });
-    });
+  const addImageFiles = async (fileList) => {
+    const added = await upload(fileList);
+    if (added.length) setForm((prev) => ({ ...prev, images: [...prev.images, ...added], image: prev.image || added[0] }));
   };
 
   const resetForm = () => {
@@ -113,8 +112,9 @@ const AdminProducts = () => {
         oldPrice: form.onSale ? Number(form.oldPrice) : null,
         onSale: form.onSale,
         specifications: form.specifications,
-        inStock: form.inStock,
-        images: form.images || (form.image ? [form.image] : []),
+        variants: fromVariantForm(form.variants),
+        relatedProducts: form.relatedProducts.map((p) => p._id),
+        compatibleProducts: form.compatibleProducts.map((p) => p._id),
       };
       if (editingId) {
         await api.put(`/product-update/${editingId}`, payload);
@@ -127,28 +127,39 @@ const AdminProducts = () => {
       loadProducts();
       setActiveTab('list');
     } catch (err) {
-      setError(err.response?.data?.message || 'შეცდომა შენახვისას');
+      setError(errorText(err));
     } finally {
       setSaving(false);
     }
   };
 
-  const handleEdit = (product) => {
-    setEditingId(product._id);
-    setError('');
-    setForm({
-      name: product.name,
-      description: product.description || '',
-      price: product.price,
-      oldPrice: product.oldPrice || '',
-      onSale: product.onSale || false,
-      specifications: product.specifications || [],
-      image: product.image || '',
-      images: product.images || (product.image ? [product.image] : []),
-      category: product.category?._id || product.category,
-      inStock: product.inStock !== undefined ? product.inStock : true,
-    });
-    setActiveTab('form');
+  const handleEdit = async (listed) => {
+    try {
+      const { data: product } = await api.get(`/product-details/${listed._id}`);
+      const linked = [...new Set([...(product.relatedProducts || []), ...(product.compatibleProducts || [])].map((p) => p._id || p))];
+      const byId = new Map(linked.length ? (await api.get('/product-by-ids', { params: { ids: linked.join(',') } })).data.map((p) => [p._id, p]) : []);
+      const pick = (list) => (list || []).map((p) => byId.get(p._id || p)).filter(Boolean).map(({ _id, name, image }) => ({ _id, name, image }));
+      setEditingId(product._id);
+      setError('');
+      setForm({
+        ...emptyForm,
+        ...Object.fromEntries(['name', 'description', 'price', 'onSale', 'image', 'sku', 'condition', 'warranty', 'inStock', 'isActive', 'isFeatured'].map((k) => [k, product[k] ?? emptyForm[k]])),
+        oldPrice: product.oldPrice ?? '',
+        specifications: (product.specifications || []).map(({ key, value }) => ({ key, value })),
+        attributes: product.attributes || [],
+        images: product.images?.length ? product.images : [product.image].filter(Boolean),
+        category: product.category?._id || product.category,
+        brand: product.brand?._id || '',
+        stockQuantity: product.stockQuantity ?? '',
+        stockQuantityBefore: product.stockQuantity ?? '',
+        variants: toVariantForm(product.variants),
+        relatedProducts: pick(product.relatedProducts),
+        compatibleProducts: pick(product.compatibleProducts),
+      });
+      setActiveTab('form');
+    } catch (err) {
+      toast({ type: 'error', title: errorText(err) });
+    }
   };
 
   const handleDelete = async (product) => {
@@ -162,14 +173,13 @@ const AdminProducts = () => {
       toast({ title: 'პროდუქტი წაიშალა', description: product.name });
       loadProducts();
     } catch (err) {
-      toast({ type: 'error', title: 'წაშლა ვერ მოხერხდა' });
+      toast({ type: 'error', title: 'წაშლა ვერ მოხერხდა', description: errorText(err) });
     }
   };
 
-  const updateSpec = (index, key, value) => {
-    const newSpecs = form.specifications.map((s, i) => (i === index ? { ...s, [key]: value } : s));
-    setForm({ ...form, specifications: newSpecs });
-  };
+  const set = (name) => (value) => setForm((prev) => ({ ...prev, [name]: value }));
+  const hasVariants = form.variants.rows.length > 0;
+  const filterKeys = categories.find((c) => c._id === form.category)?.filterConfiguration || [];
 
   const hasFilters = filters.search || filters.category || filters.inStock;
 
@@ -194,7 +204,7 @@ const AdminProducts = () => {
           setActiveTab(t);
         }}
         tabs={[
-          { id: 'list', label: 'სია', icon: 'grid', count: products.length },
+          { id: 'list', label: 'სია', icon: 'grid', count: total },
           { id: 'form', label: editingId ? 'რედაქტირება' : 'დამატება', icon: editingId ? 'edit' : 'plus' },
         ]}
       />
@@ -222,7 +232,7 @@ const AdminProducts = () => {
                   <option value="">ყველა კატეგორია</option>
                   {categories.map((c) => (
                     <option key={c._id} value={c._id}>
-                      {c.name}
+                      {c.path}
                     </option>
                   ))}
                 </select>
@@ -249,7 +259,7 @@ const AdminProducts = () => {
               <table className="table">
                 <thead>
                   <tr>
-                    <th style={{ width: 60 }}></th>
+                    <th style={{ width: 60 }}><span className="sr-only">სურათი</span></th>
                     <th>სახელი</th>
                     <th>კატეგორია</th>
                     <th>ფასი</th>
@@ -261,16 +271,20 @@ const AdminProducts = () => {
                   {products.map((p, i) => (
                     <tr key={p._id} style={{ animationDelay: `${Math.min(i, 15) * 25}ms` }}>
                       <td>
-                        <img className="thumb-sm" src={p.image || p.images?.[0] || 'https://placehold.co/50x50'} alt="" />
+                        <Img className="thumb-sm" src={p.image || p.images?.[0]} small />
                       </td>
-                      <td className="strong">{p.name}</td>
+                      <td>
+                        <span className="strong">{p.name}</span>
+                        <span className="sub">{[p.brand?.name, p.sku].filter(Boolean).join(' · ')}</span>
+                      </td>
                       <td>{p.category?.name ? <span className="pill pill-neutral no-dot">{p.category.name}</span> : '—'}</td>
                       <td className="nowrap">
                         <span className="strong">{formatPrice(p.price)}</span>
                         {p.onSale && p.oldPrice && <span className="sub" style={{ textDecoration: 'line-through' }}>{formatPrice(p.oldPrice)}</span>}
                       </td>
                       <td>
-                        <span className={`pill ${p.inStock ? 'pill-success' : 'pill-danger'}`}>{p.inStock ? 'მარაგშია' : 'ამოწურულია'}</span>
+                        <span className={`pill ${p.inStock ? 'pill-success' : 'pill-danger'}`}>{p.inStock ? `მარაგშია${p.stockQuantity != null ? `: ${p.stockQuantity}` : ''}` : 'ამოწურულია'}</span>
+                        {p.isActive === false && <span className="pill pill-neutral">გამორთული</span>}
                       </td>
                       <td>
                         <div className="row-actions">
@@ -295,6 +309,7 @@ const AdminProducts = () => {
               </table>
             </div>
           )}
+          <Pagination page={page} totalPages={Math.ceil(total / PAGE_SIZE)} onChange={setPage} />
         </div>
       ) : (
         <form className="form-stack" onSubmit={handleSubmit}>
@@ -311,14 +326,47 @@ const AdminProducts = () => {
                   <option value="">აირჩიეთ...</option>
                   {categories.map((c) => (
                     <option key={c._id} value={c._id}>
-                      {c.name}
+                      {c.path}
                     </option>
                   ))}
                 </select>
               </Field>
+              <Field label="ბრენდი">
+                <select className="select" name="brand" value={form.brand} onChange={handleChange}>
+                  <option value="">—</option>
+                  {brands.map((b) => (
+                    <option key={b._id} value={b._id}>
+                      {b.name}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="კოდი (SKU)">
+                <input className="input" name="sku" value={form.sku} onChange={handleChange} maxLength={80} />
+              </Field>
+              <Field label="მდგომარეობა">
+                <select className="select" name="condition" value={form.condition} onChange={handleChange}>
+                  {Object.entries(conditionLabels).map(([v, l]) => (
+                    <option key={v} value={v}>
+                      {l}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="გარანტია">
+                <input className="input" name="warranty" value={form.warranty} onChange={handleChange} placeholder="მაგ. 1 წელი" />
+              </Field>
+              <Toggle checked={form.isActive} onChange={set('isActive')}>ჩანს საიტზე</Toggle>
+              <Toggle checked={form.isFeatured} onChange={set('isFeatured')}>რჩეული (მთავარ გვერდზე)</Toggle>
             </div>
           </section>
 
+          <section className="card card-pad">
+            <h2 className="card-title">ვარიანტები</h2>
+            <VariantsEditor value={form.variants} onChange={set('variants')} basePrice={form.price} />
+          </section>
+
+          {!hasVariants && (
           <section className="card card-pad">
             <h2 className="card-title">ფასი და მარაგი</h2>
             <div className="form-grid">
@@ -348,16 +396,20 @@ const AdminProducts = () => {
                 ფასდაკლებაშია
               </label>
               <label className="switch">
-                <input type="checkbox" checked={form.inStock} onChange={(e) => setForm({ ...form, inStock: e.target.checked })} />
+                <input type="checkbox" checked={form.inStock} onChange={(e) => setForm({ ...form, inStock: e.target.checked })} disabled={form.stockQuantity !== ''} />
                 <span className="track" />
                 მარაგშია
               </label>
+              <Field label="რაოდენობა მარაგში" hint="ცარიელი — რაოდენობა არ აღირიცხება, მოქმედებს გადამრთველი">
+                <input className="input" name="stockQuantity" type="number" min="0" step="1" value={form.stockQuantity} onChange={handleChange} />
+              </Field>
             </div>
           </section>
+          )}
 
           <section className="card card-pad">
             <h2 className="card-title">სურათები</h2>
-            <input type="file" accept="image/*" multiple onChange={(e) => { addImageFiles(e.target.files); e.target.value = ''; }} style={{ display: 'none' }} id="product-image-upload" />
+            <input type="file" accept="image/*" multiple onChange={(e) => { addImageFiles(e.target.files); e.target.value = ''; }} className="sr-only" id="product-image-upload" />
             <label
               htmlFor="product-image-upload"
               className={`upload-zone ${dragOver ? 'over' : ''}`}
@@ -374,7 +426,7 @@ const AdminProducts = () => {
             >
               <Icon name="upload" size={28} />
               <span>ჩააგდეთ სურათები აქ ან დააჭირეთ ასარჩევად</span>
-              <small>შეგიძლიათ აირჩიოთ რამდენიმე ფაილი</small>
+              <small>{uploading ? 'იტვირთება...' : 'შეგიძლიათ აირჩიოთ რამდენიმე ფაილი'}</small>
             </label>
 
             {form.images?.length > 0 && (
@@ -383,7 +435,7 @@ const AdminProducts = () => {
                   const isMain = form.image === imgStr;
                   return (
                     <div key={idx} className={`img-tile ${isMain ? 'main' : ''}`}>
-                      <img src={imgStr} alt={`სურათი ${idx + 1}`} />
+                      <Img src={imgStr} small alt={`სურათი ${idx + 1}`} />
                       {isMain && <span className="main-tag">მთავარი</span>}
                       <div className="tile-actions">
                         {!isMain && (
@@ -412,45 +464,19 @@ const AdminProducts = () => {
 
           <section className="card card-pad">
             <h2 className="card-title">მახასიათებლები</h2>
-            <div className="form-stack" style={{ gap: 10 }}>
-              {form.specifications?.map((spec, index) => (
-                <div key={index} className="spec-edit">
-                  <input
-                    className="input input-sm"
-                    type="text"
-                    placeholder="მახასიათებელი (მაგ. ოპერატიული მეხსიერება)"
-                    value={spec.key}
-                    onChange={(e) => updateSpec(index, 'key', e.target.value)}
-                    required
-                  />
-                  <input
-                    className="input input-sm"
-                    type="text"
-                    placeholder="მნიშვნელობა (მაგ. 12 GB)"
-                    value={spec.value}
-                    onChange={(e) => updateSpec(index, 'value', e.target.value)}
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="icon-btn"
-                    style={{ color: 'var(--danger)', width: 38, height: 38 }}
-                    aria-label="წაშლა"
-                    onClick={() => setForm({ ...form, specifications: form.specifications.filter((_, i) => i !== index) })}
-                  >
-                    <Icon name="trash" size={16} />
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                className="btn btn-sm"
-                style={{ alignSelf: 'flex-start' }}
-                onClick={() => setForm({ ...form, specifications: [...(form.specifications || []), { key: '', value: '' }] })}
-              >
-                <Icon name="plus" size={16} /> მახასიათებლის დამატება
-              </button>
-            </div>
+            <RowsEditor rows={form.specifications} onChange={set('specifications')} addLabel="მახასიათებლის დამატება" columns={[{ key: 'key', placeholder: 'მახასიათებელი (მაგ. ოპერატიული მეხსიერება)' }, { key: 'value', placeholder: 'მნიშვნელობა (მაგ. 12 GB)' }]} />
+          </section>
+
+          <section className="card card-pad">
+            <h2 className="card-title">ფილტრები</h2>
+            <p className="muted">{filterKeys.length ? `კატეგორიის ფილტრები: ${filterKeys.map((f) => `${f.key} (${f.label})`).join(', ')}` : 'ამ კატეგორიას ფილტრები არ აქვს — დაამატეთ კატეგორიის გვერდიდან.'}</p>
+            <RowsEditor rows={form.attributes} onChange={set('attributes')} addLabel="ფილტრის მნიშვნელობა" columns={[{ key: 'key', placeholder: 'გასაღები', list: filterKeys.map((f) => f.key) }, { key: 'value', placeholder: 'მნიშვნელობა' }]} />
+          </section>
+
+          <section className="card card-pad form-stack">
+            <h2 className="card-title">დაკავშირებული პროდუქტები</h2>
+            <ProductPicker label="მსგავსი" hint="ცარიელი — ივსება იმავე კატეგორიიდან" value={form.relatedProducts} onChange={set('relatedProducts')} exclude={editingId} />
+            <ProductPicker label="თავსებადი აქსესუარები" value={form.compatibleProducts} onChange={set('compatibleProducts')} exclude={editingId} />
           </section>
 
           <section className="card card-pad">
@@ -459,7 +485,7 @@ const AdminProducts = () => {
           </section>
 
           <div className="form-actions">
-            <button className="btn btn-primary btn-lg" type="submit" disabled={saving}>
+            <button className="btn btn-primary btn-lg" type="submit" disabled={saving || uploading}>
               {saving ? <span className="spinner" /> : <Icon name="check" size={18} />}
               {editingId ? 'ცვლილებების შენახვა' : 'პროდუქტის დამატება'}
             </button>

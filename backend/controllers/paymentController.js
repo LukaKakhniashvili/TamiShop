@@ -2,22 +2,16 @@ const asyncHandler = require('express-async-handler');
 const Order = require('../models/Order');
 const { PAYMENT_BANKS, isPaymentMethodEnabled } = require('../constants/checkout');
 const { sandboxAllowed, LIVE_PROVIDERS } = require('../services/payments');
+const { loadAccessibleOrder } = require('../services/orderAccess');
 const { startCardPayment, syncCardPayment } = require('../services/orderPayments');
 const { getSandboxSession, completeSandboxSession, renderSandboxPage } = require('../services/payments/sandbox');
 
-// შეკვეთა მხოლოდ მისი მფლობელისთვის
-const loadOwnOrder = async (req, res) => {
-  const order = await Order.findById(req.params.orderId);
-  if (!order || String(order.user) !== String(req.user._id)) {
-    res.status(404);
-    throw new Error('შეკვეთა ვერ მოიძებნა');
-  }
-  return order;
-};
+// შეკვეთა მხოლოდ მისი მფლობელისთვის (ანგარიში ან სტუმრის ტოკენი)
+const loadOwnOrder = (req) => loadAccessibleOrder(req, req.params.orderId);
 
 // @desc    ბანკის გადახდის სესიის შექმნა; აბრუნებს მხოლოდ { sessionId, paymentUrl, provider, mode }
 // @route   POST /api/payments/:orderId/init   body: { bank?: 'BOG' | 'TBC' }
-// @access  Private
+// @access  Private / სტუმარი (X-Order-Token)
 const initPayment = asyncHandler(async (req, res) => {
   const order = await loadOwnOrder(req, res);
 
@@ -60,7 +54,7 @@ const initPayment = asyncHandler(async (req, res) => {
 
 // @desc    გადახდის სტატუსი — სერვერი ამოწმებს ბანკთან და საჭიროებისას ადასტურებს შეკვეთას
 // @route   GET /api/payments/:orderId/status
-// @access  Private
+// @access  Private / სტუმარი (X-Order-Token)
 const getPaymentStatus = asyncHandler(async (req, res) => {
   let order = await loadOwnOrder(req, res);
   if (order.payment?.status === 'pending' && order.payment.sessionId) {
@@ -106,6 +100,7 @@ const sandboxGuard = (res) => {
 // @route   GET /api/payments/sandbox/:sessionId
 const sandboxPage = (req, res) => {
   if (!sandboxGuard(res)) return;
+  res.removeHeader('X-Frame-Options'); // იტვირთება გადახდის მოდალის iframe-ში
   const session = getSandboxSession(req.params.sessionId);
   if (!session) return res.status(404).send('სატესტო სესია ვერ მოიძებნა ან ვადა გაუვიდა.');
   res.type('html').send(renderSandboxPage(req.params.sessionId, session));

@@ -1,11 +1,12 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { t } from '../../i18n';
 import Icon from '../Icon';
 
 /**
  * ძებნადი ქალაქის ამომრჩევი (combobox). ეძებს ქართულად და ლათინურად ("tbil" → თბილისი).
  * @param cities  [{ name, latin }] — სერვერიდან (GET /api/order-checkout-options)
  */
-const CitySelect = ({ cities = [], value, onChange, invalid, placeholder = 'აირჩიეთ ქალაქი', id }) => {
+const CitySelect = ({ cities = [], value, onChange, invalid, placeholder = t('აირჩიეთ ქალაქი'), id }) => {
   const autoId = useId();
   const listId = `${id || autoId}-list`;
   const [open, setOpen] = useState(false);
@@ -81,7 +82,8 @@ const CitySelect = ({ cities = [], value, onChange, invalid, placeholder = 'ა�
             <input
               ref={searchRef}
               className="input input-sm"
-              placeholder="მოძებნე ქალაქი..."
+              placeholder={t('მოძებნეთ ქალაქი')}
+              aria-label={t('ქალაქის ძიება')}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={onKeyDown}
@@ -110,7 +112,7 @@ const CitySelect = ({ cities = [], value, onChange, invalid, placeholder = 'ა�
                 {c.name === value && <Icon name="check" size={16} />}
               </li>
             ))}
-            {filtered.length === 0 && <li className="city-empty">ქალაქი ვერ მოიძებნა</li>}
+            {filtered.length === 0 && <li className="city-empty">{t('ქალაქი ვერ მოიძებნა')}</li>}
           </ul>
         </div>
       )}

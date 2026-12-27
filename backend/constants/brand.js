@@ -1,7 +1,8 @@
-// ბრენდის სახელი — ერთადერთი წყარო backend-ისთვის (ელ. წერილები, გამგზავნის სახელი).
-// შენიშვნა: სიმბოლო "Tam" და "i"-ს შორის არის backtick (`, U+0060).
-const BRAND_NAME = 'Tam`i Shop';
-// ლოგოს ტექსტი ორ ნაწილად — მეორე ნაწილი აქცენტის ფერით
-const BRAND_PARTS = { main: 'Tam`i', accent: 'Shop' };
+// ბრენდის სახელი — ერთადერთი წყარო backend-ისთვის (ელ. წერილები, გამგზავნის სახელი, SEO).
+const BRAND_NAME = 'Arigato';
+const BRAND_SIGNATURE = 'ありがとう';
+const BRAND_TAGLINE = 'Since 2015';
+// შეკვეთის ნომრის პრეფიქსი (ძველი შეკვეთები ინარჩუნებს TM-ს)
+const ORDER_PREFIX = 'AR';
 
-module.exports = { BRAND_NAME, BRAND_PARTS };
+module.exports = { BRAND_NAME, BRAND_SIGNATURE, BRAND_TAGLINE, ORDER_PREFIX };

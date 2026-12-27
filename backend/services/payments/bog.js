@@ -25,6 +25,35 @@ const getToken = createTokenCache(async () => {
   return { token: data.access_token, expiresIn: data.expires_in };
 });
 
+/*
+ * კალათის ხაზები. შეკვეთის დონის ფასდაკლებისას (პრომოკოდი, კომპლექტი) თანხა ნაწილდება ხაზებზე
+ * თეთრამდე ზუსტად, რომ ხაზების ჯამი + მიწოდება = total_amount.
+ */
+const buildBasket = (order) => {
+  const discount = (order.discounts?.bundle || 0) + (order.discounts?.promo || 0);
+  if (!discount) {
+    return order.items.map((i) => ({
+      product_id: String(i.product),
+      description: i.name.slice(0, 100),
+      quantity: i.quantity,
+      unit_price: i.price,
+    }));
+  }
+  const gross = order.items.map((i) => Math.round(i.price * i.quantity * 100));
+  const sum = gross.reduce((a, b) => a + b, 0);
+  let left = Math.round(discount * 100);
+  return order.items.map((i, index) => {
+    const share = index === order.items.length - 1 ? left : Math.min(left, Math.round((gross[index] / sum) * discount * 100));
+    left -= share;
+    return {
+      product_id: String(i.product),
+      description: `${i.name} × ${i.quantity}`.slice(0, 100),
+      quantity: 1,
+      unit_price: (gross[index] - share) / 100,
+    };
+  });
+};
+
 const createPayment = async ({ order, amount, currency, returnUrl, callbackUrl }) => {
   const token = await getToken();
   const data = await requestJson(`${API_URL}/ecommerce/orders`, {
@@ -40,12 +69,8 @@ const createPayment = async ({ order, amount, currency, returnUrl, callbackUrl }
       purchase_units: {
         currency,
         total_amount: amount,
-        basket: order.items.map((i) => ({
-          product_id: String(i.product),
-          description: i.name.slice(0, 100),
-          quantity: i.quantity,
-          unit_price: i.price,
-        })),
+        basket: buildBasket(order),
+        ...(order.delivery?.cost > 0 ? { delivery: { amount: order.delivery.cost } } : {}),
       },
       redirect_urls: { success: returnUrl('success'), fail: returnUrl('fail') },
     },
@@ -81,4 +106,4 @@ const getPaymentStatus = async (sessionId) => {
 // callback-ის სხეულიდან მხოლოდ ID-ს ვიღებთ — სტატუსს ყოველთვის API-ით ვამოწმებთ
 const extractSessionId = (body) => body?.body?.order_id || body?.order_id || null;
 
-module.exports = { id: 'BOG', isConfigured, createPayment, getPaymentStatus, extractSessionId };
+module.exports = { buildBasket, id: 'BOG', isConfigured, createPayment, getPaymentStatus, extractSessionId };

@@ -1,15 +1,23 @@
 import { useState } from 'react';
 import Icon from './Icon';
+import { t } from '../i18n';
 
-export const formatPrice = (value) =>
-  `${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₾`;
+export const formatPrice = (value) => {
+  const n = Number(value || 0);
+  return `${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })} ₾`;
+};
 
 export const Price = ({ price, oldPrice, onSale, className = '' }) => {
-  const sale = onSale && oldPrice;
+  const sale = onSale && oldPrice > price;
   return (
     <div className={`price ${sale ? 'sale' : ''} ${className}`}>
       <span className="price-now">{formatPrice(price)}</span>
-      {sale && <span className="price-old">{formatPrice(oldPrice)}</span>}
+      {sale && (
+        <s className="price-old">
+          <span className="sr-only">{t('ძველი ფასი')}: </span>
+          {formatPrice(oldPrice)}
+        </s>
+      )}
     </div>
   );
 };
@@ -23,8 +31,8 @@ export const productDiscount = (p) => {
     : 0;
 };
 
-export const Loader = ({ label = 'იტვირთება...' }) => (
-  <div className="loader">
+export const Loader = ({ label = t('იტვირთება...') }) => (
+  <div className="loader" role="status">
     <div className="spinner" />
     <span>{label}</span>
   </div>
@@ -35,15 +43,15 @@ export const EmptyState = ({ icon = 'box', title, text, children }) => (
     <div className="empty-state-icon">
       <Icon name={icon} size={36} strokeWidth={1.6} />
     </div>
-    <h3>{title}</h3>
+    <h2>{title}</h2>
     {text && <p>{text}</p>}
     {children}
   </div>
 );
 
-export const QuantityStepper = ({ value, onChange, min = 1, max = 99, size }) => (
+export const QuantityStepper = ({ value, onChange, min = 1, max = 99, size, label = '' }) => (
   <div className={`stepper ${size === 'sm' ? 'sm' : ''}`}>
-    <button type="button" onClick={() => onChange(value - 1)} disabled={value <= min} aria-label="შემცირება">
+    <button type="button" onClick={() => onChange(value - 1)} disabled={value <= min} aria-label={`${t('შემცირება')} ${label}`.trim()}>
       <Icon name="minus" size={16} strokeWidth={2.5} />
     </button>
     <input
@@ -51,13 +59,13 @@ export const QuantityStepper = ({ value, onChange, min = 1, max = 99, size }) =>
       value={value}
       min={min}
       max={max}
-      aria-label="რაოდენობა"
+      aria-label={`${t('რაოდენობა')} ${label}`.trim()}
       onChange={(e) => {
         const n = Number(e.target.value);
         if (!Number.isNaN(n)) onChange(Math.min(max, Math.max(min, n)));
       }}
     />
-    <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label="გაზრდა">
+    <button type="button" onClick={() => onChange(value + 1)} disabled={value >= max} aria-label={`${t('გაზრდა')} ${label}`.trim()}>
       <Icon name="plus" size={16} strokeWidth={2.5} />
     </button>
   </div>
@@ -78,8 +86,8 @@ const pageList = (page, total) => {
 export const Pagination = ({ page, totalPages, onChange }) => {
   if (totalPages <= 1) return null;
   return (
-    <nav className="pagination" aria-label="გვერდები">
-      <button className="page-btn" disabled={page === 1} onClick={() => onChange(page - 1)} aria-label="წინა">
+    <nav className="pagination" aria-label={t('გვერდები')}>
+      <button className="page-btn" disabled={page === 1} onClick={() => onChange(page - 1)} aria-label={t('წინა')}>
         <Icon name="chevronLeft" size={18} />
       </button>
       {pageList(page, totalPages).map((p) =>
@@ -96,7 +104,7 @@ export const Pagination = ({ page, totalPages, onChange }) => {
           </button>
         )
       )}
-      <button className="page-btn" disabled={page === totalPages} onClick={() => onChange(page + 1)} aria-label="შემდეგი">
+      <button className="page-btn" disabled={page === totalPages} onClick={() => onChange(page + 1)} aria-label={t('შემდეგი')}>
         <Icon name="chevronRight" size={18} />
       </button>
     </nav>
@@ -114,7 +122,6 @@ export const ProductGridSkeleton = ({ count = 8 }) => (
           <div className="skeleton" style={{ height: 14, width: '60%' }} />
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
             <div className="skeleton" style={{ height: 18, width: '35%' }} />
-            <div className="skeleton" style={{ height: 40, width: 40, borderRadius: 12 }} />
           </div>
         </div>
       </div>
@@ -134,8 +141,7 @@ export const PasswordInput = ({ className = '', ...props }) => {
         type="button"
         className="input-action"
         onClick={() => setShow((s) => !s)}
-        aria-label={show ? 'პაროლის დამალვა' : 'პაროლის ჩვენება'}
-        tabIndex={-1}
+        aria-label={show ? t('პაროლის დამალვა') : t('პაროლის ჩვენება')}
       >
         <Icon name={show ? 'eyeOff' : 'eye'} size={18} />
       </button>
@@ -152,7 +158,7 @@ export const IconInput = ({ icon, className = '', ...props }) => (
   </div>
 );
 
-export const Field = ({ label, required, hint, children, className = '' }) => (
+export const Field = ({ label, required, hint, error, children, className = '' }) => (
   <label className={`field ${className}`}>
     {label && (
       <span className="field-label">
@@ -161,7 +167,11 @@ export const Field = ({ label, required, hint, children, className = '' }) => (
       </span>
     )}
     {children}
-    {hint && <span className="field-hint">{hint}</span>}
+    {error ? (
+      <span className="field-error" role="alert">{error}</span>
+    ) : (
+      hint && <span className="field-hint">{hint}</span>
+    )}
   </label>
 );
 
@@ -198,3 +208,25 @@ export const getInitials = (user) => {
   const b = user.lastName?.[0] || '';
   return `${a}${b}`;
 };
+
+export const Stars = ({ value, size = 15, count }) => (
+  <span className="stars" role="img" aria-label={t('შეფასება: {n} 5-დან', { n: value })}>
+    <span aria-hidden="true" style={{ '--fill': `${(value / 5) * 100}%` }}>
+      {[0, 1].map((layer) => (
+        <span key={layer} className={layer ? 'on' : 'off'}>
+          {[1, 2, 3, 4, 5].map((i) => (
+            <Icon key={i} name="star" size={size} strokeWidth={1.5} />
+          ))}
+        </span>
+      ))}
+    </span>
+    {count !== undefined && <small>({count})</small>}
+  </span>
+);
+
+export const Submit = ({ loading, children, className = 'btn-primary btn-lg', ...props }) => (
+  <button type="submit" className={`btn ${className}`} disabled={loading} {...props}>
+    {loading && <span className="spinner" />}
+    {children}
+  </button>
+);

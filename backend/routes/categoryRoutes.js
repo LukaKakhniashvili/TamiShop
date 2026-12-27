@@ -8,11 +8,11 @@ const {
   reorderCategories,
   deleteCategory,
 } = require('../controllers/categoryController');
-const { protect } = require('../middleware/auth');
+const { protect, optionalAuth } = require('../middleware/auth');
 const { authorize } = require('../middleware/role');
 
-router.get('/', getCategories);
-router.get('/:id', getCategoryById);
+router.get('/', optionalAuth, getCategories);
+router.get('/:id', optionalAuth, getCategoryById);
 router.post('/', protect, authorize('admin', 'manager'), createCategory);
 router.put('/reorder', protect, authorize('admin', 'manager'), reorderCategories);
 router.put('/:id', protect, authorize('admin', 'manager'), updateCategory);

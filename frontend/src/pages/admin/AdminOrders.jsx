@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
-import api from '../../api/axios';
+import { shortDate } from '../../utils/date';
+import api, { errorText } from '../../api/axios';
 import Icon from '../../components/Icon';
 import { useToast } from '../../context/UIContext';
 import { Field, Loader, Pagination, formatPrice } from '../../components/ui';
@@ -74,7 +75,7 @@ const AdminOrders = () => {
       toast({ title: 'სტატუსი განახლდა', description: statusLabels[status] });
     } catch (err) {
       setData(previous);
-      toast({ type: 'error', title: 'სტატუსის განახლება ვერ მოხერხდა' });
+      toast({ type: 'error', title: 'სტატუსის განახლება ვერ მოხერხდა', description: errorText(err) });
     }
   };
 
@@ -131,10 +132,9 @@ const AdminOrders = () => {
               <input
                 className="input input-sm"
                 type="search"
-                placeholder="TM-261001-89A95"
+                placeholder="AR-261001-89A95"
                 value={filters.orderNumber}
                 onChange={setFilter('orderNumber')}
-                autoFocus
               />
             </div>
           </Field>
@@ -190,7 +190,7 @@ const AdminOrders = () => {
           <table className="table">
             <thead>
               <tr>
-                <th style={{ width: 40 }}></th>
+                <th style={{ width: 40 }}><span className="sr-only">დეტალები</span></th>
                 <th>შეკვეთა</th>
                 <th>კლიენტი</th>
                 <th>მისამართი</th>
@@ -218,7 +218,7 @@ const AdminOrders = () => {
                       </td>
                       <td className="nowrap">
                         <span className="strong">{o.orderNumber || `#${o._id.slice(-6).toUpperCase()}`}</span>
-                        <span className="sub">{new Date(o.createdAt).toLocaleDateString('ka-GE')}</span>
+                        <span className="sub">{shortDate(o.createdAt)}</span>
                       </td>
                       <td>
                         <span className="strong">
@@ -265,9 +265,12 @@ const AdminOrders = () => {
                           <div className="inner">
                             {o.delivery?.method && (
                               <span className="muted">
-                                მიწოდება: სტანდარტული · {o.delivery.cost > 0 ? formatPrice(o.delivery.cost) : 'უფასო'} · {o.delivery.estimate}
+                                მიწოდება: {o.delivery.label || 'სტანდარტული'} · {o.delivery.cost > 0 ? formatPrice(o.delivery.cost) : 'უფასო'} · {o.delivery.estimate}
                               </span>
                             )}
+                            {(o.customerInfo.address.details || o.customerInfo.address.postalCode) && <span className="muted">დეტალები: {[o.customerInfo.address.details, o.customerInfo.address.postalCode].filter(Boolean).join(', ')}</span>}
+                            {o.customerInfo.recipient?.name && <span className="muted">მიმღები: {o.customerInfo.recipient.name} · {o.customerInfo.recipient.phone}</span>}
+                            {o.customerInfo.instructions && <span className="muted">კომენტარი: {o.customerInfo.instructions}</span>}
                             {o.payment?.provider && (
                               <span className="muted">
                                 ბანკი: {o.payment.provider}
@@ -280,12 +283,14 @@ const AdminOrders = () => {
                             {o.items.map((it, idx) => (
                               <div key={idx}>
                                 <span>
-                                  {it.name} <span className="muted">× {it.quantity}</span>
+                                  {it.name} {it.variantLabel && `(${it.variantLabel})`} <span className="muted">× {it.quantity}{it.sku ? ` · ${it.sku}` : ''}</span>
                                 </span>
                                 <strong>{formatPrice(it.price * it.quantity)}</strong>
                               </div>
                             ))}
-                            {o.user?.email && <span className="muted">ანგარიში: {o.user.email}</span>}
+                            {o.discounts?.bundle > 0 && <div><span>კომპლექტის ფასდაკლება</span><strong>−{formatPrice(o.discounts.bundle)}</strong></div>}
+                            {o.discounts?.promo > 0 && <div><span>პრომოკოდი {o.discounts.promoCode}</span><strong>−{formatPrice(o.discounts.promo)}</strong></div>}
+                            <span className="muted">{o.isGuest ? 'სტუმარი' : 'ანგარიში'}: {o.customerInfo.email || o.user?.email || '—'}</span>
                           </div>
                         </td>
                       </tr>

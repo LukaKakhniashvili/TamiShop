@@ -4,7 +4,7 @@ const notFound = (req, res, next) => {
 };
 
 const errorHandler = (err, req, res, next) => {
-  let statusCode = res.statusCode === 200 ? 500 : res.statusCode;
+  let statusCode = err.statusCode || (res.statusCode === 200 ? 500 : res.statusCode);
   let message = err.message;
 
   // Mongoose bad ObjectId
@@ -13,11 +13,22 @@ const errorHandler = (err, req, res, next) => {
     message = 'რესურსი ვერ მოიძებნა';
   }
 
+  if (err.name === 'ValidationError' || (err.name === 'CastError' && err.kind !== 'ObjectId')) {
+    statusCode = 400;
+    if (err.errors) message = Object.values(err.errors)[0]?.message || message;
+  }
+
   // Mongoose duplicate key
   if (err.code === 11000) {
     statusCode = 400;
     const field = Object.keys(err.keyValue || {})[0];
     message = `მსგავსი მნიშვნელობა უკვე არსებობს${field ? ` ველისთვის: ${field}` : ''}`;
+  }
+
+  // შიდა შეცდომის დეტალები production-ში მხოლოდ ლოგში
+  if (statusCode >= 500) {
+    console.error(err);
+    if (process.env.NODE_ENV === 'production') message = 'სერვერის შეცდომა. სცადეთ მოგვიანებით.';
   }
 
   res.status(statusCode).json({
