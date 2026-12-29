@@ -103,7 +103,16 @@ const PAYMENT_BANKS = {
 };
 
 // payment.status მნიშვნელობები
-const PAYMENT_STATUSES = ['pending', 'paid', 'pay_on_delivery', 'failed', 'cancelled', 'refunded'];
+const PAYMENT_STATUS_LABELS = {
+  pending: 'გადასახდელია',
+  paid: 'გადახდილია',
+  pay_on_delivery: 'გადახდა მიტანისას',
+  failed: 'წარუმატებელი',
+  cancelled: 'გაუქმებული',
+  refunded: 'დაბრუნებულია',
+};
+const PAYMENT_STATUSES = Object.keys(PAYMENT_STATUS_LABELS);
+const CURRENCY = 'GEL';
 
 module.exports = {
   GEORGIAN_CITIES,
@@ -114,4 +123,6 @@ module.exports = {
   isPaymentMethodEnabled,
   PAYMENT_BANKS,
   PAYMENT_STATUSES,
+  PAYMENT_STATUS_LABELS,
+  CURRENCY,
 };

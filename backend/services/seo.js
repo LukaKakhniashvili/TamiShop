@@ -124,7 +124,7 @@ const STATIC_TITLES = {
   '/delivery': 'მიწოდება', '/payment-methods': 'გადახდის მეთოდები', '/warranty': 'გარანტია', '/returns': 'დაბრუნება და გაცვლა', '/privacy': 'კონფიდენციალურობის პოლიტიკა', '/terms': 'წესები და პირობები',
 };
 // პირადი/ტექნიკური გვერდები — ინდექსაციის გარეშე
-const PRIVATE = /^\/(cart|checkout|login|register|profile|payment|admin|wishlist|compare|order|forgot-password|reset-password)(\/|$)/;
+const PRIVATE = /^\/(cart|checkout|login|register|profile|payment|wishlist|compare|order|forgot-password|reset-password)(\/|$)/;
 
 const resolvePage = async (pathname) => {
   const [, section, slug, extra] = pathname.split('/').map((s) => decodeURIComponent(s));
@@ -176,7 +176,7 @@ const frontendHandler = async (req, res, next) => {
 
 const robots = (req, res) =>
   res.type('text/plain').send(
-    ['User-agent: *', ...['/admin', '/cart', '/checkout', '/profile', '/order/', '/payment/', '/wishlist', '/compare', '/reset-password'].map((p) => `Disallow: ${p}`), '', `Sitemap: ${siteUrl()}/sitemap.xml`, ''].join('\n')
+    ['User-agent: *', ...['/cart', '/checkout', '/profile', '/order/', '/payment/', '/wishlist', '/compare', '/reset-password'].map((p) => `Disallow: ${p}`), '', `Sitemap: ${siteUrl()}/sitemap.xml`, ''].join('\n')
   );
 
 const sitemap = async (req, res, next) => {

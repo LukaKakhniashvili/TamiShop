@@ -1,0 +1,40 @@
+# Render Blueprint — მხოლოდ arigato-admin. არსებული arigato-frontend და arigato-backend აქ განზრახ არ არის,
+# ამიტომ მათი პარამეტრები არ იცვლება. გამოყენება: New → Blueprint → Blueprint Path: admin-frontend/render.yaml
+# (ან იგივე მნიშვნელობები ხელით: docs/admin-app.md, პუნქტი 4).
+services:
+  - type: web
+    runtime: static
+    name: arigato-admin
+    branch: arigato
+    rootDir: admin-frontend
+    buildCommand: npm install && npm run build
+    staticPublishPath: ./dist
+    # განახლება მხოლოდ ხელით, სანამ ჩართვას არ გადაწყვეტთ
+    autoDeployTrigger: "off"
+    envVars:
+      # https://<backend>/api — Render შექმნისას მოითხოვს
+      - key: VITE_API_URL
+        sync: false
+      # მაღაზიის მისამართი; პროდუქტის ბმულებისთვის
+      - key: VITE_STORE_URL
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: X-Robots-Tag
+        value: noindex, nofollow
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable

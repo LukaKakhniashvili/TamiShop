@@ -7,14 +7,14 @@ const {
   sandboxPage,
   sandboxComplete,
 } = require('../controllers/paymentController');
-const { protect } = require('../middleware/auth');
+const { authenticateCustomer } = require('../middleware/auth');
 
 // ბანკის შეტყობინებები და სატესტო გვერდი — ავტორიზაციის გარეშე
 router.post('/callback/:bank', paymentCallback);
 router.get('/sandbox/:sessionId', sandboxPage);
 router.post('/sandbox/:sessionId', express.urlencoded({ extended: false }), sandboxComplete);
 
-router.post('/:orderId/init', protect, initPayment);
-router.get('/:orderId/status', protect, getPaymentStatus);
+router.post('/:orderId/init', authenticateCustomer, initPayment);
+router.get('/:orderId/status', authenticateCustomer, getPaymentStatus);
 
 module.exports = router;

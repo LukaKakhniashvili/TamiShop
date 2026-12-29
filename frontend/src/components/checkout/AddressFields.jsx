@@ -2,8 +2,6 @@ import { t } from '../../i18n';
 import { Field } from '../ui';
 import CitySelect from './CitySelect';
 
-export const PHONE_RE = /^[+\d][\d\s-]{7,}$/;
-
 /** იგივე წესები, რასაც სერვერი ამოწმებს (backend/controllers/orderController.js) */
 export const validateAddress = (form) => ({
   ...(form.city ? {} : { city: t('აირჩიეთ ქალაქი') }),

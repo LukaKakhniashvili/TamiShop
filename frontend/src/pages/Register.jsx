@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import useCodeTimers, { formatClock } from '../hooks/useCodeTimers';
 import useSeo from '../hooks/useSeo';
 import { useToast } from '../context/UIContext';
 import api, { errorText } from '../api/axios';
@@ -18,19 +19,6 @@ const passwordRules = [
 // სერვერი აბრუნებს ზუსტ მნიშვნელობებს; ეს მხოლოდ სარეზერვოა, თუ პასუხში არ არის
 const DEFAULT_RESEND_SECONDS = 30;
 const DEFAULT_VALIDITY_SECONDS = 180;
-
-const secondsLeft = (at, now) => Math.max(0, Math.ceil((at - now) / 1000));
-const formatClock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-
-// ყოველ წამში ხელახალი რენდერი (მხოლოდ მაშინ, როცა ტაიმერი საჭიროა); დრო თავად რენდერში იკითხება
-const useSecondTicker = (active) => {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    if (!active) return undefined;
-    const id = setInterval(() => setTick((t) => t + 1), 1000);
-    return () => clearInterval(id);
-  }, [active]);
-};
 
 // გვერდის განახლებისას მხოლოდ ელ. ფოსტა ინახება (კოდი — არასდროს); ტაიმერები სერვერიდან აღდგება
 const PENDING_EMAIL_KEY = 'register:pendingEmail';
@@ -68,7 +56,6 @@ const Register = () => {
   const [form, setForm] = useState({
     firstName: '',
     lastName: '',
-    phone: '',
     email: '',
     password: '',
     code: '',
@@ -81,23 +68,8 @@ const Register = () => {
   const [sendingOtp, setSendingOtp] = useState(null); // null | 'initial' | 'resend' — დუბლირებული მოთხოვნების თავიდან ასაცილებლად
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  // ტაიმერები სერვერის პასუხიდან (წამები → ლოკალური დრო); სერვერი რჩება ჭეშმარიტების წყაროდ
-  const [timers, setTimers] = useState({ resendAt: 0, expiresAt: 0, validitySeconds: 180 });
-  const now = Date.now();
-  useSecondTicker(!emailVerified && (otpSent || timers.resendAt > now));
-
-  const resendIn = secondsLeft(timers.resendAt, now);
-  const expiresIn = secondsLeft(timers.expiresAt, now);
+  const { timers, setTimers, applyTimers, resendIn, expiresIn } = useCodeTimers(!emailVerified && otpSent);
   const codeExpired = otpSent && expiresIn === 0;
-
-  const applyTimers = (data) => {
-    const t = Date.now();
-    setTimers((prev) => ({
-      resendAt: t + (data.resendAvailableInSeconds || 0) * 1000,
-      expiresAt: data.expiresInSeconds !== undefined ? t + data.expiresInSeconds * 1000 : prev.expiresAt,
-      validitySeconds: data.codeValiditySeconds || prev.validitySeconds,
-    }));
-  };
 
   const resetVerification = () => {
     setOtpSent(false);
@@ -378,9 +350,6 @@ const Register = () => {
             </Field>
             <Field label={t('გვარი')}>
               <input className="input" name="lastName" value={form.lastName} onChange={handleChange} disabled={submitting} autoComplete="family-name" />
-            </Field>
-            <Field label={t('ტელეფონი')} className="span-2">
-              <input className="input" name="phone" type="tel" value={form.phone} onChange={handleChange} disabled={submitting} autoComplete="tel" />
             </Field>
           </div>
 

@@ -10,6 +10,12 @@
     "seed": "node utils/seed.js",
     "seed:catalog": "node utils/seedCatalog.js",
     "migrate": "node utils/migrate.js",
+    "migrate:staff": "node utils/migrateStaff.js",
+    "import:staff": "node utils/importStaff.js",
+    "db:backup": "node utils/backupDb.js",
+    "migrate:legacy": "node utils/migrateLegacy.js",
+    "copy:staff": "node utils/copyStaffToShared.js",
+    "staff:provision": "node utils/provisionStaff.js",
     "test": "node --test --test-concurrency=4 \"test/*.test.js\""
   },
   "dependencies": {

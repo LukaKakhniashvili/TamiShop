@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import api, { errorText } from '../api/axios';
-import AddressFields, { PHONE_RE, validateAddress } from '../components/checkout/AddressFields';
+import AddressFields, { validateAddress } from '../components/checkout/AddressFields';
 import Icon from '../components/Icon';
 import Overlay from '../components/Overlay';
+import PhoneVerification from '../components/PhoneVerification';
 import ProductCard from '../components/ProductCard';
 import { Alert, EmptyState, Field, Loader, PasswordInput, ProductGridSkeleton, Submit, Tabs, formatPrice, getInitials } from '../components/ui';
 import { paymentMethodLabels, paymentStatusLabels, paymentStatusPill, statusLabels, statusPill } from '../constants';
@@ -13,6 +14,7 @@ import { useRequest } from '../hooks/useRequest';
 import useSeo from '../hooks/useSeo';
 import { t } from '../i18n';
 import { longDate } from '../utils/date';
+import { PHONE_RE, hasPhone } from '../utils/phone';
 import { clearViewed, getViewedIds } from '../utils/activity';
 import LoadError from './LoadError';
 import { orderNumber } from './Order';
@@ -38,12 +40,47 @@ const useSave = () => {
   return [saving, save];
 };
 
+/** ტელეფონი იცვლება მხოლოდ SMS კოდით — ცალკე ფანჯარაში; მანამდე ძველი ნომერი მოქმედებს */
+const Phone = () => {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const registered = hasPhone(user);
+  const title = registered ? t('ნომრის ცვლილება') : t('ნომრის დამატება');
+  return (
+    <section className="card card-pad phone-card">
+      <Icon name="phone" size={20} />
+      <div>
+        <h2>{t('ტელეფონის ნომერი')}</h2>
+        <p>
+          {registered ? user.phone : <span className="muted">{t('ნომერი დამატებული არ არის. შეკვეთისთვის ის აუცილებელია.')}</span>}
+          {registered && user.phoneVerified && <span className="pill pill-success">{t('დადასტურებულია')}</span>}
+        </p>
+        {user.phoneVerifiedAt && <small className="muted">{t('დადასტურდა')}: {longDate(user.phoneVerifiedAt)}</small>}
+      </div>
+      <button type="button" className="btn" onClick={() => setOpen(true)}>{title}</button>
+      <Overlay open={open} onClose={() => setOpen(false)} side="center" title={title} className="phone-modal">
+        {registered && <p className="muted phone-current">{t('მიმდინარე ნომერი: {phone}. ის უცვლელი დარჩება, სანამ ახალს არ დაადასტურებთ.', { phone: user.phone })}</p>}
+        <PhoneVerification
+          autoFocus
+          label={registered ? t('ახალი ტელეფონის ნომერი') : undefined}
+          onVerified={(updated) => {
+            setOpen(false);
+            toast({ title: t('ტელეფონის ნომერი დადასტურდა'), description: updated.phone });
+          }}
+        />
+      </Overlay>
+    </section>
+  );
+};
+
 const Info = () => {
   const { user, updateProfile } = useAuth();
   const [saving, save] = useSave();
-  const [form, setForm] = useState({ firstName: user.firstName || '', lastName: user.lastName || '', phone: user.phone || '' });
+  const [form, setForm] = useState({ firstName: user.firstName || '', lastName: user.lastName || '' });
   const onChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
   return (
+    <>
     <form
       className="card card-pad form-stack"
       onSubmit={(e) => {
@@ -58,10 +95,7 @@ const Info = () => {
         <Field label={t('გვარი')}>
           <input className="input" name="lastName" value={form.lastName} onChange={onChange} autoComplete="family-name" />
         </Field>
-        <Field label={t('ტელეფონის ნომერი')}>
-          <input className="input" name="phone" type="tel" value={form.phone} onChange={onChange} autoComplete="tel" />
-        </Field>
-        <Field label={t('ელ. ფოსტა')}>
+        <Field label={t('ელ. ფოსტა')} className="span-2">
           <input className="input" value={user.email} readOnly disabled />
         </Field>
       </div>
@@ -69,6 +103,8 @@ const Info = () => {
         <Submit loading={saving}>{t('ცვლილებების შენახვა')}</Submit>
       </div>
     </form>
+    <Phone />
+    </>
   );
 };
 

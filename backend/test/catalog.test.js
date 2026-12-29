@@ -6,7 +6,7 @@ const h = require('./helpers');
 let staff, phones, cases, hidden, apple, samsung, iphone, galaxy, cover, secret;
 before(async () => {
   await h.start();
-  staff = (await h.makeUser({ role: 'admin' })).token;
+  staff = (await h.makeStaff({ role: 'admin' })).token;
   phones = await h.makeCategory({ name: 'ტელეფონები', slug: 'phones', filterConfiguration: [{ key: 'მეხსიერება', label: 'მეხსიერება' }] });
   cases = await h.makeCategory({ name: 'ქეისები', slug: 'cases', parentId: phones._id });
   hidden = await h.makeCategory({ name: 'დამალული', slug: 'hidden', isActive: false });
@@ -31,7 +31,7 @@ test('ფილტრები, სორტირება და ხილვ�
   assert.deepEqual(await names('discounted=true'), ['iphone-15']);
   assert.deepEqual(await names(`${encodeURIComponent('attr.მეხსიერება')}=${encodeURIComponent('256 GB')}`), ['galaxy-s24']);
   assert.deepEqual(await names('admin=true'), ['case', 'galaxy-s24', 'iphone-15']);
-  assert.deepEqual(await names('admin=true', { token: staff }), ['case', 'galaxy-s24', 'iphone-15', 'secret']);
+  assert.deepEqual((await h.get('product-admin-list?limit=50', { token: staff })).data.products.map((p) => p.slug).sort(), ['case', 'galaxy-s24', 'iphone-15', 'secret']);
   const order = async (sort) => (await h.get(`product-list?limit=50&sort=${sort}`)).data.products.map((p) => p.slug);
   assert.deepEqual(await order('price_asc'), ['case', 'galaxy-s24', 'iphone-15']);
   assert.deepEqual(await order('name_desc'), ['case', 'iphone-15', 'galaxy-s24']);
@@ -48,6 +48,11 @@ test('facets: საკუთარი ფილტრი რაოდენო�
   assert.deepEqual(data.attributes[0].values, [{ value: '128 GB', count: 1 }]);
   assert.deepEqual(data.categories.map((c) => c.slug), ['cases']);
   assert.deepEqual(data.price, { min: 50, max: 2500 });
+  // სხვა კატეგორიიდან გადმოყოლილი მნიშვნელობა შეუთავსებელია; სხვა ფილტრით 0-მდე დასული — არა
+  const mem = encodeURIComponent('attr.მეხსიერება');
+  const stale = (await h.get(`product-facets?category=phones&brand=apple,nokia&${mem}=${encodeURIComponent('256 GB')}&${mem}=1TB&attr.x=1`)).data;
+  assert.deepEqual(stale.incompatible.map((i) => i.value).sort(), ['1', '1TB', 'nokia']);
+  assert.deepEqual((await h.get(`product-facets?${mem}=1TB`)).data.incompatible, []);
   const picked = (await h.get('product-facets?within=phones&category=cases')).data;
   assert.deepEqual(picked.categories.map((c) => [c.slug, c.count]), [['cases', 1]]);
   assert.deepEqual((await h.get('product-facets?within=&category=cases')).data.categories.map((c) => [c.slug, c.count]), [['phones', 3]]);
@@ -144,7 +149,7 @@ test('sitemap და robots; გვერდის meta/JSON-LD', async () => {
   const map = (await h.get('/sitemap.xml')).data;
   assert.match(map, /http:\/\/shop\.test\/product\/iphone-15/);
   assert.doesNotMatch(map, /secret|\/hidden/);
-  assert.match((await h.get('/robots.txt')).data, /Disallow: \/admin/);
+  assert.match((await h.get('/robots.txt')).data, /Disallow: \/checkout/);
   const { render, resolvePage } = require('../services/seo');
   const page = await resolvePage('/product/iphone-15');
   const html = render('<head><title>x</title><meta property="og:title" content="" /></head><body><div id="root"></div></body>', page);

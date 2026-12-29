@@ -60,6 +60,7 @@ const Login = () => {
         </div>
 
         <div className="form-stack">
+          {!error && redirectTo.startsWith('/checkout') && <Alert type="info">{t('შეკვეთის გასაფორმებლად შედით ანგარიშზე ან დარეგისტრირდით. კალათა შენახულია.')}</Alert>}
           <Alert>{error}</Alert>
 
           <Field label={t('ელ. ფოსტა')}>

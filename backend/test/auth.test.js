@@ -61,20 +61,21 @@ test('პაროლის შეცვლა; Google-ის ანგარი
 
 test('როლები: ადმინის endpoint-ები დაცულია', async () => {
   const user = await h.makeUser();
-  const manager = await h.makeUser({ role: 'manager' });
-  const admin = await h.makeUser({ role: 'admin' });
+  const manager = await h.makeStaff({ role: 'manager' });
+  const admin = await h.makeStaff({ role: 'admin' });
   const staffOnly = ['order-list', 'brand-admin-list', 'banner-admin-list', 'campaign-admin-list', 'promo-code-admin-list', 'bundle-admin-list', 'review-admin-list', 'store-settings-full'];
   for (const path of staffOnly) {
     assert.equal((await h.get(path)).status, 401, path);
-    assert.equal((await h.get(path, { token: user.token })).status, 403, path);
+    assert.equal((await h.get(path, { token: user.token })).status, 401, path);
     assert.equal((await h.get(path, { token: manager.token })).status, 200, path);
   }
-  assert.equal((await h.get('user-list', { token: manager.token })).status, 403);
-  const users = await h.get('user-list', { token: admin.token });
+  assert.equal((await h.get('customer-list', { token: manager.token })).status, 403);
+  const users = await h.get('customer-list', { token: admin.token });
   assert.equal(users.status, 200);
   assert.doesNotMatch(JSON.stringify(users.data), /\$2[aby]\$|resetTokenHash/);
   assert.equal((await h.put('store-settings-update', {}, { token: manager.token })).status, 403);
-  assert.equal((await h.put('auth-profile-update', { role: 'admin' }, { token: user.token })).data.role, 'customer');
+  assert.equal((await h.put('auth-profile-update', { role: 'admin' }, { token: user.token })).status, 200);
+  assert.equal((await h.User.findById(user.user._id)).role, 'customer');
 });
 
 test('შესვლის მცდელობები იზღუდება', async () => {

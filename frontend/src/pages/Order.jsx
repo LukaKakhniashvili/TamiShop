@@ -103,7 +103,7 @@ const Row = ({ label, children }) =>
     </div>
   ) : null;
 
-/** შეკვეთის გვერდი: დადასტურება გაფორმების შემდეგ, თვალყურის დევნება, გადახდის გაგრძელება. სტუმარი შემოდის წერილის ბმულით (?token=) */
+/** შეკვეთის გვერდი: დადასტურება გაფორმების შემდეგ, თვალყურის დევნება, გადახდის გაგრძელება. ძველ სტუმრის შეკვეთაზე შემოდიან წერილის ბმულით (?token=) */
 const Order = () => {
   const { id } = useParams();
   const [params] = useSearchParams();
@@ -161,7 +161,6 @@ const Order = () => {
             <span>{t('შეკვეთის ნომერი')}</span>
             <strong>{orderNumber(order)}</strong>
           </div>
-          {location.state?.placed && order.isGuest && c.email && <p className="muted">{t('შეკვეთის ბმულს მიიღებთ ელ. ფოსტაზე: {email}', { email: c.email })}</p>}
         </div>
       ) : (
         <div className="page-header">
@@ -172,7 +171,7 @@ const Order = () => {
         </div>
       )}
       {payment.refundRequired && <Alert type="warning">{t('გადახდა შესრულდა უკვე გაუქმებულ შეკვეთაზე — თანხა დაგიბრუნდებათ.')}</Alert>}
-      {['pending', 'failed'].includes(state) && <PayAgain order={order} onPaid={setData} onChanged={reload} />}
+      {['pending', 'failed'].includes(state) && order.user && <PayAgain order={order} onPaid={setData} onChanged={reload} />}
       {state === 'ok' && (
         <section className="card card-pad">
           <h2 className="card-title">{t('შეკვეთის მდგომარეობა')}</h2>

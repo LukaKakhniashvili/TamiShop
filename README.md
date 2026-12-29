@@ -6,12 +6,12 @@
 
 ## შესაძლებლობები
 
-- **კატალოგი**: ქვეკატეგორიები, ძიება მინიშნებებით, ფილტრები და დალაგება მისამართის ზოლში, ბრენდების და შეთავაზებების გვერდები
+- **კატალოგი**: ნებისმიერი სიღრმის ქვეკატეგორიები, კატეგორიის საკუთარი ფილტრები, ძიება მინიშნებებით, ფილტრები და დალაგება მისამართის ზოლში, ბრენდების და შეთავაზებების გვერდები
 - **პროდუქტი**: ვარიანტები (ფერი, მეხსიერება…) საკუთარი ფასით, მარაგით და სურათებით; კომპლექტები ფასდაკლებით; თავსებადი აქსესუარები; მოდერირებული შეფასებები
 - **სია და შედარება**: სურვილები, 4-მდე პროდუქტის შედარება, კალათა — ანგარიშით ყველა მოწყობილობაზე ერთნაირია
-- **შეკვეთა**: 4 ეტაპი, სტუმრად ან ანგარიშით, „ახლავე ყიდვა“ კალათის შეუცვლელად, პრომოკოდი, კურიერთან ან ბარათით (BOG/TBC) გადახდა
-- **ანგარიში**: შეკვეთები და მათი მდგომარეობა, მისამართები, ნანახი პროდუქტები, შეტყობინებები, პაროლი
-- **სამართავი პანელი** (`/admin`): პროდუქტები და ვარიანტები, კატეგორიები, ბრენდები, შეკვეთები, ბანერები, კამპანიები, პრომოკოდები, კომპლექტები, შეფასებები, მომხმარებლები, მაღაზიის პარამეტრები
+- **შეკვეთა**: 4 ეტაპი, მხოლოდ ანგარიშით და დადასტურებული ტელეფონით, „ახლავე ყიდვა“ კალათის შეუცვლელად, პრომოკოდი, კურიერთან ან ბარათით (BOG/TBC) გადახდა
+- **ანგარიში**: შეკვეთები და მათი მდგომარეობა, მისამართები, ტელეფონის შეცვლა SMS კოდით, ნანახი პროდუქტები, შეტყობინებები, პაროლი
+- **სამართავი პანელი** (ცალკე აპლიკაცია, `admin-frontend`): პროდუქტები და ვარიანტები, კატეგორიები, ბრენდები, შეკვეთები, ბანერები, კამპანიები, პრომოკოდები, კომპლექტები, შეფასებები, კლიენტები, თანამშრომლები, მაღაზიის პარამეტრები; შეკვეთების და კლიენტების CSV ექსპორტი
 - ღია და მუქი თემა; ქართული (ნაგულისხმევი) და ინგლისური ინტერფეისი
 
 ## გაშვება
@@ -30,13 +30,19 @@ cd frontend
 cp .env.example .env        # შეავსეთ VITE_GOOGLE_CLIENT_ID
 npm install
 npm run dev
+
+# პანელი — http://localhost:5174
+cd admin-frontend
+cp .env.example .env
+npm install
+npm run dev
 ```
 
 **ცარიელი ბაზა:** `npm run seed:catalog` ამატებს სადემონსტრაციო კატალოგს (`-- --dry-run` — მხოლოდ შემოწმება).
 
 **Google-ით შესვლა:** [Google Cloud Console](https://console.cloud.google.com/apis/credentials) → Create Credentials → OAuth client ID → Web application. Authorized JavaScript origins-ში დაამატეთ `http://localhost:5173` და საიტის რეალური მისამართი.
 
-**პირველი ადმინისტრატორი:** დარეგისტრირდით საიტზე, შემდეგ `backend` საქაღალდიდან `node utils/makeAdmin.js you@example.com` და თავიდან შედით.
+**სამართავი პანელი** ცალკე აპლიკაციაა საკუთარი ანგარიშებით. პირველი ადმინისტრატორი, არსებული ანგარიშების მიგრაცია და Render — [docs/admin-app.md](docs/admin-app.md).
 
 ## არსებული ბაზის განახლება
 
@@ -56,12 +62,20 @@ npm run migrate
 4. ბაზაში base64-ით შენახული სურათები გადადის ოპტიმიზებულ WebP-ზე (`/api/image/:id`).
 5. ივსება ფილტრები და ძიების ველები.
 
+ტელეფონის დადასტურებას, სტატუსების ისტორიასა და ექსპორტს მიგრაცია არ სჭირდება — ახალი ველები არასავალდებულოა:
+
+- `User.phoneVerified`, `User.phoneVerifiedAt` — ძველ ანგარიშებზე არ არის; მათი ნომერი მაინც მოქმედია და ხელახლა დადასტურებას არ ითხოვს
+- `Order.statusHistory[]`: `from`, `actor`, `admin`, `adminName` — ძველ ჩანაწერებში მხოლოდ `status` და `at`
+- `phoneverifications` კოლექცია — დაუსრულებელი დადასტურებები; იქმნება და სუფთავდება ავტომატურად (TTL)
+
 ## Production
 
 - `NODE_ENV=production`, ძლიერი `JWT_SECRET`, `CLIENT_URL` და `PUBLIC_API_URL` რეალური HTTPS მისამართებით. პროქსის უკან — `TRUST_PROXY=1`.
 - **რეკომენდებულია `SERVE_FRONTEND=true`**: backend ემსახურება `frontend/dist`-ს და ყოველ გვერდს სერვერზევე უმატებს სათაურს, აღწერას, canonical-ს, Open Graph-სა და სტრუქტურირებულ მონაცემებს. ამ დროს frontend ააწყვეთ `VITE_API_URL=/api`-ით. ცალკე ჰოსტინგზე ეს მონაცემები მხოლოდ ბრაუზერში ემატება და სოციალური ქსელები მათ ვერ ხედავენ.
 - **ბარათით გადახდა**: `CARD_PAYMENTS_ENABLED=true` და ბანკის credentials. Callback მისამართი: `<PUBLIC_API_URL>/api/payments/callback/bog` (ან `tbc`). სატესტო გადახდის გვერდი მუშაობს მხოლოდ development-ში; production-ში ბანკი credentials-ის გარეშე მიუწვდომელია.
-- **ელ. ფოსტა**: SMTP-ის გარეშე წერილები მხოლოდ კონსოლში იბეჭდება — რეგისტრაცია, პაროლის აღდგენა და სტუმრის შეკვეთის ბმული SMTP-ს საჭიროებს.
+- **ელ. ფოსტა**: SMTP-ის გარეშე წერილები მხოლოდ კონსოლში იბეჭდება — რეგისტრაცია და პაროლის აღდგენა SMTP-ს საჭიროებს.
+- **⚠ SMS პროვაიდერი აუცილებელია**: შეკვეთას დადასტურებული ტელეფონი სჭირდება. პროვაიდერის გარეშე production-ში ახალი ნომერი ვერ დადასტურდება, ანუ კლიენტი, რომელსაც ანგარიშზე ნომერი არ აქვს, ვერ შეუკვეთავს. დამატება: ფუნქცია `send({ to, text })` ფაილში `backend/services/sms/`, ჩანაწერი `PROVIDERS`-ში და `SMS_PROVIDER=<სახელი>`.
+- **სატესტო კოდი**: `OTP_TEST_MODE=true` — კოდი ყოველთვის `000000`, SMS არ იგზავნება. მოქმედებს მხოლოდ `NODE_ENV=development` ან `test`-ზე.
 
 ყველა პარამეტრი აღწერილია `backend/.env.example` და `frontend/.env.example` ფაილებში.
 
@@ -78,7 +92,10 @@ npm run migrate
 
 - **ფასს მხოლოდ სერვერი ითვლის** (`backend/services/pricing.js`): კალათა, პრომოკოდი, კომპლექტი და მიწოდება მოწმდება `cart-quote`-ზე და ხელახლა `order-create`-ზე.
 - **კამპანია ფასს არ ცვლის** — აჯგუფებს პროდუქტებს და მართავს ჩვენების ვადას. ფასდაკლება პროდუქტის ფასში იწერება.
-- **სტუმრის შეკვეთა** იხსნება მხოლოდ საიდუმლო ბმულით (დადასტურების წერილში) ან იმავე ბრაუზერიდან.
+- **შეკვეთა მხოლოდ ანგარიშით**: სტუმარი კალათას ავსებს, გაფორმებისას შედის ან რეგისტრირდება და ბრუნდება `/checkout`-ზე. ძველი სტუმრის შეკვეთები კვლავ იხსნება წერილის საიდუმლო ბმულით.
+- **ტელეფონი** იცვლება მხოლოდ SMS კოდით (`backend/services/phoneVerification.js`): 6 ციფრი, 3 წუთი, 5 მცდელობა, ხელახლა გაგზავნა 30 წამში, მაქსიმუმ 5 კოდი საათში. შეკვეთაში ინახება ნომრის ასლი.
+- **შეკვეთის სტატუსი** იცვლება მხოლოდ თანმიმდევრულად: მოლოდინში → მუშავდება → გაგზავნილია → დასრულებულია. გაუქმება შესაძლებელია ნებისმიერი ეტაპიდან და შეუქცევადია; თანხას ავტომატურად არ აბრუნებს.
+- **ფილტრები**: კატეგორიის ფილტრებს ადმინი განსაზღვრავს (პანელი → კატეგორიები), მნიშვნელობებს — პროდუქტის გვერდზე. ქვეკატეგორია მშობლის ფილტრებსაც იყენებს.
 - **გადაუხდელი ბარათის შეკვეთა** მარაგს დროებით იკავებს; გაუქმების ან ვადის ამოწურვისას მარაგი ბრუნდება.
 - **კალათის სინქრონიზაცია**: პირველი შესვლისას სტუმრის და ანგარიშის კალათები ერთიანდება, გასვლისას ბრაუზერის კალათა სუფთავდება.
 - **თარგმანი**: ტექსტი კოდში ქართულად იწერება — `t('კალათა')`; ინგლისური — `frontend/src/i18n/en.js`. პროდუქტების და კატეგორიების სახელები ბაზიდან მოდის და ერთ ენაზეა. პანელი მხოლოდ ქართულია.
@@ -88,6 +105,7 @@ npm run migrate
 ```bash
 cd backend && npm test      # მეხსიერებაში გაშვებული MongoDB; თქვენს ბაზას არ ეხება
 cd frontend && npm run build
+cd admin-frontend && npm run build
 ```
 
 ## API
@@ -111,27 +129,38 @@ cd frontend && npm run build
 | GET | `review-list/:productId` | დამტკიცებული შეფასებები |
 | POST | `cart-quote` | კალათის ფასი, მარაგი, პრომოკოდი |
 | GET | `order-checkout-options` | ქალაქები, მიწოდება, გადახდა |
-| POST | `order-create` | შეკვეთა (`idempotencyKey` — ორმაგი შეკვეთის თავიდან ასაცილებლად) |
-| GET / POST | `order-details/:id`, `order-cancel/:id`, `payment-init/:orderId`, `payment-status/:orderId` | მფლობელის ტოკენით ან `X-Order-Token`-ით |
+| GET / POST | `order-details/:id`, `order-cancel/:id`, `payment-status/:orderId` | მფლობელის ტოკენით; ძველი სტუმრის შეკვეთა — `X-Order-Token`-ით |
 
 ### ავტორიზებული მომხმარებელი
 
-`auth-profile`, `auth-profile-update`, `auth-password-change`, `wishlist-*`, `cart-save`, `cart-merge`, `viewed-sync`, `address-list`, `address-create`, `address-update/:id`, `address-delete/:id`, `review-create/:productId`, `order-my-list`
+`auth-profile`, `auth-profile-update`, `auth-password-change`, `wishlist-*`, `cart-save`, `cart-merge`, `viewed-sync`, `address-list`, `address-create`, `address-update/:id`, `address-delete/:id`, `review-create/:productId`, `order-my-list`, `payment-init/:orderId`
+
+- `order-create` — შეკვეთა (`idempotencyKey` — ორმაგი შეკვეთის თავიდან ასაცილებლად); ტელეფონი ანგარიშიდან აიღება
+- `phone-verification-send` `{ phone }` → `{ requestId, ... }`, `phone-verification-verify` `{ requestId, phone, code }`, `phone-verification-cancel` `{ requestId }`
+
+### თანამშრომლის სესია
+
+`admin-auth-login` (საჯარო), `admin-auth-logout`, `admin-auth-profile`, `admin-auth-password-change`. ქვემოთ ყველაფერს პანელის ტოკენი სჭირდება — კლიენტის ტოკენი არ მიიღება.
 
 ### ადმინისტრატორი და მენეჯერი
 
 - `product-create`, `product-update/:id`; `category-create`, `category-update/:id`, `category-delete/:id`, `category-reorder`
 - `brand-*`, `banner-*`, `campaign-*`, `promo-code-*`, `bundle-*`: `admin-list`, `create`, `update/:id`, `delete/:id`
 - `review-admin-list`, `review-moderate/:id`, `review-delete/:id`
-- `order-list`, `order-status-update/:id`, `store-settings-full`, `image-upload`
+- `admin-dashboard`; `product-admin-list`, `product-admin-details/:id`, `category-admin-list` (გამორთულებიც)
+- `order-list`, `order-admin-details/:id`, `order-status-update/:id` `{ status, currentStatus? }`, `order-export` (CSV, `order-list`-ის ფილტრებით), `store-settings-full`, `image-upload`
 
 ### მხოლოდ ადმინისტრატორი
 
-`product-delete/:id`, `store-settings-update`, `user-list`, `user-create`, `user-update/:id`, `user-delete/:id`, `user-role-update/:id`, `user-status-update/:id`
+`product-delete/:id`, `store-settings-update`
+
+- კლიენტები: `customer-list`, `customer-details/:id`, `customer-status-update/:id`, `customer-export` (CSV: `search`, `status`, `from`, `to`)
+- თანამშრომლები: `admin-user-list`, `admin-user-create`, `admin-user-details/:id`, `admin-user-update/:id`, `admin-user-role-update/:id`, `admin-user-status-update/:id`, `admin-user-password-reset/:id`, `admin-user-password-expire/:id`, `admin-user-sessions-revoke/:id`, `admin-user-delete/:id`
 
 ბანკის callback (`/api/payments/callback/:bank`) უცვლელია.
 
 ## დარჩენილი საკითხები
 
+- **SMS პროვაიდერი** არ არის დაკავშირებული (იხ. Production).
 - **განვადება** არ არის: საჭიროა პროვაიდერის არჩევა და ხელშეკრულება.
 - **დამოკიდებულებები**: `npm audit` კვლავ აჩვენებს MongoDB დრაივერის (სწორდება mongoose 9-ით) და react-router-ის (სწორდება v7-ით) გაფრთხილებებს — ორივე მთავარი ვერსიის განახლებაა.

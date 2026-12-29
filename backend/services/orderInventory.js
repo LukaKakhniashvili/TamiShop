@@ -77,18 +77,7 @@ const releaseOrderResources = async (orderId) => {
   if (counted) await countSales(counted.items, -1);
 };
 
-/** გაუქმებული შეკვეთის ხელახლა გააქტიურება (ადმინი) */
-const reclaimOrderResources = async (order) => {
-  await reserveStock(order.items);
-  try {
-    await claimPromo(order.discounts?.promoCode);
-  } catch (err) {
-    await releaseStock(order.items);
-    throw err;
-  }
-};
-
 const countSales = (items, sign = 1) =>
   Product.bulkWrite(items.map((i) => ({ updateOne: { filter: { _id: i.product }, update: { $inc: { salesCount: sign * i.quantity } } } })), { timestamps: false });
 
-module.exports = { RESERVATION_MINUTES, reserveStock, releaseStock, claimPromo, releasePromo, releaseOrderResources, reclaimOrderResources, countSales };
+module.exports = { RESERVATION_MINUTES, reserveStock, releaseStock, claimPromo, releasePromo, releaseOrderResources, countSales };

@@ -2,7 +2,8 @@ const asyncHandler = require('express-async-handler');
 const Order = require('../models/Order');
 const { PAYMENT_BANKS, isPaymentMethodEnabled } = require('../constants/checkout');
 const { sandboxAllowed, LIVE_PROVIDERS } = require('../services/payments');
-const { loadAccessibleOrder } = require('../services/orderAccess');
+const { loadAccessibleOrder, customerOrder } = require('../services/orderAccess');
+const { httpError } = require('../utils/helpers');
 const { startCardPayment, syncCardPayment } = require('../services/orderPayments');
 const { getSandboxSession, completeSandboxSession, renderSandboxPage } = require('../services/payments/sandbox');
 
@@ -11,9 +12,10 @@ const loadOwnOrder = (req) => loadAccessibleOrder(req, req.params.orderId);
 
 // @desc    ბანკის გადახდის სესიის შექმნა; აბრუნებს მხოლოდ { sessionId, paymentUrl, provider, mode }
 // @route   POST /api/payments/:orderId/init   body: { bank?: 'BOG' | 'TBC' }
-// @access  Private / სტუმარი (X-Order-Token)
+// @access  Private — მხოლოდ შეკვეთის მფლობელი ანგარიში
 const initPayment = asyncHandler(async (req, res) => {
-  const order = await loadOwnOrder(req, res);
+  const order = await loadOwnOrder(req);
+  if (!order.user) throw httpError(404, 'შეკვეთა ვერ მოიძებნა');
 
   if (order.payment?.method !== 'card') {
     res.status(400);
@@ -24,7 +26,7 @@ const initPayment = asyncHandler(async (req, res) => {
     throw new Error('ბარათით გადახდა დროებით მიუწვდომელია');
   }
   if (order.payment.status === 'paid') {
-    return res.status(409).json({ message: 'შეკვეთა უკვე გადახდილია', status: 'paid', order });
+    return res.status(409).json({ message: 'შეკვეთა უკვე გადახდილია', status: 'paid', order: customerOrder(order) });
   }
   if (order.status === 'cancelled') {
     res.status(409);
@@ -56,7 +58,7 @@ const initPayment = asyncHandler(async (req, res) => {
 // @route   GET /api/payments/:orderId/status
 // @access  Private / სტუმარი (X-Order-Token)
 const getPaymentStatus = asyncHandler(async (req, res) => {
-  let order = await loadOwnOrder(req, res);
+  let order = await loadOwnOrder(req);
   if (order.payment?.status === 'pending' && order.payment.sessionId) {
     try {
       order = await syncCardPayment(order);
@@ -64,7 +66,7 @@ const getPaymentStatus = asyncHandler(async (req, res) => {
       console.error(`[payments] status check failed for ${order.orderNumber}:`, err.status || '', err.data || err.message);
     }
   }
-  res.json({ status: order.payment?.status, message: order.payment?.failureReason || undefined, order });
+  res.json({ status: order.payment?.status, message: order.payment?.failureReason || undefined, order: customerOrder(order) });
 });
 
 // @desc    ბანკის server-to-server შეტყობინება. შინაარსს არ ვენდობით — მხოლოდ ID-ს ვიღებთ

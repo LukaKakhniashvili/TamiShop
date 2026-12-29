@@ -7,7 +7,7 @@ let cat, staff;
 before(async () => {
   await h.start();
   cat = (await h.makeCategory())._id;
-  staff = (await h.makeUser({ role: 'manager' })).token;
+  staff = (await h.makeStaff({ role: 'manager' })).token;
 });
 after(h.stop);
 
@@ -47,12 +47,12 @@ test('მისამართები: ერთი ნაგულისხ�
 });
 
 test('შეფასება: მოდერაციამდე არ ჩანს; დადასტურებული შესყიდვა; რეიტინგი რეალურია', async () => {
-  const buyer = await h.makeUser();
+  const buyer = await h.makeBuyer();
   const p = await h.makeProduct({ category: cat });
   assert.equal((await h.post(`review-create/${p._id}`, { rating: 5 })).status, 401);
   assert.equal((await h.post(`review-create/${p._id}`, { rating: 9 }, { token: buyer.token })).status, 400);
   const order = (await h.post('order-create', orderBody([line(p)]), { token: buyer.token })).data;
-  await h.put(`order-status-update/${order._id}`, { status: 'completed' }, { token: staff });
+  for (const status of ['processing', 'shipped', 'completed']) await h.put(`order-status-update/${order._id}`, { status }, { token: staff });
   assert.equal((await h.post(`review-create/${p._id}`, { rating: 4, text: 'კარგია' }, { token: buyer.token })).status, 201);
   const r = (await h.get(`review-list/${p._id}`, { token: buyer.token })).data;
   assert.equal(r.total, 0);

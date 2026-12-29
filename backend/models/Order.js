@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const { PAYMENT_METHODS, PAYMENT_BANKS, PAYMENT_STATUSES } = require('../constants/checkout');
+const { ORDER_STATUSES } = require('../constants/orderStatus');
 
 const orderItemSchema = new mongoose.Schema(
   {
@@ -24,7 +25,7 @@ const orderSchema = new mongoose.Schema(
   {
     // ადამიანისთვის წაკითხვადი ნომერი (მაგ. AR-260930-4K7QA; ძველებს აქვთ TM-); ძველ შეკვეთებს შეიძლება არ ჰქონდეთ
     orderNumber: { type: String, unique: true, sparse: true },
-    // null — სტუმრის შეკვეთა; წვდომა მხოლოდ order access token-ით (services/orderAccess.js)
+    // null — ძველი სტუმრის შეკვეთა (ახალი მხოლოდ ანგარიშით იქმნება); წვდომა order access token-ით (services/orderAccess.js)
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
     isGuest: { type: Boolean, default: false },
     // კლიენტის გენერირებული გასაღები — ორმაგი გაგზავნისას მეორე შეკვეთა არ იქმნება
@@ -82,12 +83,25 @@ const orderSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ['pending', 'processing', 'shipped', 'completed', 'cancelled'],
+      enum: ORDER_STATUSES,
       default: 'pending',
     },
 
+    // აუდიტი: from → status, ვინ და როდის. ძველ ჩანაწერებში მხოლოდ status და at არის
     statusHistory: {
-      type: [new mongoose.Schema({ status: String, at: { type: Date, default: Date.now } }, { _id: false })],
+      type: [
+        new mongoose.Schema(
+          {
+            from: String,
+            status: String,
+            at: { type: Date, default: Date.now },
+            actor: { type: String, enum: ['admin', 'customer', 'system'] },
+            admin: { type: mongoose.Schema.Types.ObjectId, ref: 'StaffUser' },
+            adminName: String,
+          },
+          { _id: false }
+        ),
+      ],
       default: [],
     },
     termsAcceptedAt: { type: Date },

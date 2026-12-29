@@ -32,7 +32,7 @@ const deriveProductFields = (product, { tree, brandName = '' }) => {
     if (k && v) facets.set(`${k}\u0000${v}`, { k, v });
   };
   (product.attributes || []).forEach((a) => addFacet(a.key, a.value));
-  active.forEach((variant) => variant.options.forEach((o) => addFacet(o.key, o.value)));
+  active.forEach((variant) => (variant.options || []).forEach((o) => addFacet(o.key, o.value)));
   product.facets = [...facets.values()];
 
   product.searchText = [

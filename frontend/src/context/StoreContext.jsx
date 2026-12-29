@@ -27,7 +27,10 @@ export const StoreProvider = ({ children }) => {
     return {
       loading: !categories,
       categories: all,
-      // ცარიელი კატეგორიები ნავიგაციაში არ ჩანს
+      // მენიუ: ყველა აქტიური კატეგორია ადმინის თანმიმდევრობით (გამორთულებს სერვერი არ აბრუნებს)
+      menuRoots: childrenOf(null),
+      menuChildrenOf: childrenOf,
+      // მთავარი გვერდის ფილები და გვერდების ბმულები — მხოლოდ კატეგორიები პროდუქტებით
       roots: childrenOf(null).filter((c) => c.productCount > 0),
       childrenOf: (id) => childrenOf(id).filter((c) => c.productCount > 0),
       rootOf,

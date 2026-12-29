@@ -43,18 +43,20 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
     password: { type: String, select: false },
+    // იცვლება მხოლოდ SMS კოდით დადასტურების შემდეგ (services/phoneVerification.js).
+    // ძველ ანგარიშებზე phoneVerified არ არის, მაგრამ მათი ნომერი მოქმედია
     phone: { type: String, default: "" },
+    phoneVerified: { type: Boolean, default: false },
+    phoneVerifiedAt: { type: Date },
     address: { type: addressSchema, default: () => ({}) },
 
     // Google-based auth (no password needed for MVP)
     googleId: { type: String, unique: true, sparse: true },
     avatar: { type: String, default: "" },
 
-    role: {
-      type: String,
-      enum: ["customer", "admin", "manager"],
-      default: "customer",
-    },
+    // მხოლოდ ისტორიული: ადრე აქვე ინახებოდნენ თანამშრომლებიც. ახლა ისინი StaffUser-შია, ხოლო ძველი
+    // admin/manager ჩანაწერი კლიენტად აღარ მოქმედებს (CUSTOMERS). უფლებას ეს ველი არსად იძლევა
+    role: { type: String, enum: ["customer", "admin", "manager"], default: "customer", immutable: true },
 
     isActive: { type: Boolean, default: true },
 
@@ -87,6 +89,9 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
   if (!this.password || typeof enteredPassword !== "string") return false;
   return await bcrypt.compare(enteredPassword, this.password);
 };
+
+// კლიენტის ანგარიშების ფილტრი — ყოველი ძებნა კლიენტის დომენში ამას იყენებს
+userSchema.statics.CUSTOMERS = Object.freeze({ role: { $in: ["customer", null] } });
 
 // Secrets never leave the server, whichever controller serialises the document
 userSchema.set("toJSON", {

@@ -1,6 +1,5 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
-import { Link, Navigate, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
-import AdminRoute from './components/AdminRoute';
+import { Link, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
 import CartDrawer from './components/layout/CartDrawer';
 import Footer from './components/layout/Footer';
 import Header from './components/layout/Header';
@@ -16,7 +15,7 @@ import useSeo from './hooks/useSeo';
 import { t } from './i18n';
 import Home from './pages/Home';
 
-// ყოველი გვერდი ცალკე ფაილად იტვირთება; admin პანელი მომხმარებელთან საერთოდ არ იგზავნება
+// ყოველი გვერდი ცალკე ფაილად იტვირთება. სამართავი პანელი ცალკე აპლიკაციაა — /admin-frontend
 const page = (load, name = 'default') => lazy(() => load().then((m) => ({ default: m[name] })));
 const Catalog = page(() => import('./pages/Catalog'));
 const CategoryPage = page(() => import('./pages/CategoryPage'));
@@ -38,19 +37,6 @@ const Profile = page(() => import('./pages/Profile'));
 const InfoPage = page(() => import('./pages/Info'), 'InfoPage');
 const Faq = page(() => import('./pages/Info'), 'Faq');
 const Contact = page(() => import('./pages/Info'), 'Contact');
-const AdminDashboard = page(() => import('./pages/admin/AdminDashboard'));
-const AdminProducts = page(() => import('./pages/admin/AdminProducts'));
-const AdminCategories = page(() => import('./pages/admin/AdminCategories'));
-const AdminOrders = page(() => import('./pages/admin/AdminOrders'));
-const AdminUsers = page(() => import('./pages/admin/AdminUsers'));
-const AdminReviews = page(() => import('./pages/admin/AdminReviews'));
-const AdminSettings = page(() => import('./pages/admin/AdminSettings'));
-const resource = (name) => page(() => import('./pages/admin/resources'), name);
-const AdminBrands = resource('AdminBrands');
-const AdminBanners = resource('AdminBanners');
-const AdminCampaigns = resource('AdminCampaigns');
-const AdminPromoCodes = resource('AdminPromoCodes');
-const AdminBundles = resource('AdminBundles');
 
 const NotFound = () => {
   useSeo({ title: t('გვერდი ვერ მოიძებნა'), noindex: true });
@@ -129,7 +115,7 @@ const Shell = () => {
             <Route path="/brand/:slug" element={<BrandPage />} />
             <Route path="/offers" element={<Offers />} />
             <Route path="/cart" element={<Cart />} />
-            <Route path="/checkout" element={<Checkout />} />
+            <Route path="/checkout" element={privatePage(<Checkout />)} />
             <Route path="/order/:id" element={<Order />} />
             <Route path="/wishlist" element={<Wishlist />} />
             <Route path="/compare" element={<Compare />} />
@@ -143,27 +129,6 @@ const Shell = () => {
             ))}
             <Route path="/faq" element={<Faq />} />
             <Route path="/contact" element={<Contact />} />
-            <Route
-              path="/admin"
-              element={
-                <AdminRoute>
-                  <AdminDashboard />
-                </AdminRoute>
-              }
-            >
-              <Route index element={<Navigate to="products" replace />} />
-              <Route path="products" element={<AdminProducts />} />
-              <Route path="categories" element={<AdminCategories />} />
-              <Route path="brands" element={<AdminBrands />} />
-              <Route path="orders" element={<AdminOrders />} />
-              <Route path="banners" element={<AdminBanners />} />
-              <Route path="campaigns" element={<AdminCampaigns />} />
-              <Route path="promo-codes" element={<AdminPromoCodes />} />
-              <Route path="bundles" element={<AdminBundles />} />
-              <Route path="reviews" element={<AdminReviews />} />
-              <Route path="users" element={<AdminUsers />} />
-              <Route path="settings" element={<AdminSettings />} />
-            </Route>
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>

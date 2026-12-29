@@ -5,11 +5,11 @@ const emailService = require('./email/emailService');
 const { RESERVATION_MINUTES, countSales, releaseOrderResources } = require('./orderInventory');
 const { orderAccessToken } = require('./orderAccess');
 
-const CURRENCY = 'GEL';
+const { CURRENCY } = require('../constants/checkout');
 
 /**
- * შეკვეთის დადასტურების შემდეგი მოქმედებები: გაყიდვების მთვლელი, მომხმარებლის საკონტაქტო
- * მონაცემები და წერილი. კურიერთან გადახდისას — მაშინვე, ბარათით — მხოლოდ გადახდის შემდეგ.
+ * შეკვეთის დადასტურების შემდეგი მოქმედებები: გაყიდვების მთვლელი, მომხმარებლის სახელი და
+ * მისამართი (ტელეფონი — არა: ის მხოლოდ დადასტურებით იცვლება) და წერილი. კურიერთან გადახდისას — მაშინვე, ბარათით — მხოლოდ გადახდის შემდეგ.
  * მარაგი უკვე ჩამოჭრილია შეკვეთის შექმნისას (services/orderInventory.js).
  */
 const applyConfirmedOrderEffects = async (order) => {
@@ -24,7 +24,6 @@ const applyConfirmedOrderEffects = async (order) => {
     await User.findByIdAndUpdate(order.user, {
       firstName: info.firstName,
       lastName: info.lastName,
-      phone: info.phone,
       address: { city: info.address.city, street: info.address.street, postalCode: info.address.postalCode },
     });
   }
@@ -159,13 +158,13 @@ const syncCardPayment = async (order) => {
  * თანხით) გადახდა აღარ უნდა დადასტურდეს.
  * @returns {{ order, alreadyPaid: boolean }}
  */
-const cancelUnpaidOrder = async (order, reason = 'მომხმარებელმა გააუქმა') => {
+const cancelUnpaidOrder = async (order, reason = 'მომხმარებელმა გააუქმა', actor = 'customer') => {
   const sessionId = order.payment?.sessionId;
   const updated = await Order.findOneAndUpdate(
     { _id: order._id, 'payment.status': { $ne: 'paid' }, status: { $nin: ['cancelled', 'completed'] } },
     {
       $set: { status: 'cancelled', 'payment.status': 'cancelled', 'payment.failureReason': reason },
-      $push: { statusHistory: { status: 'cancelled' } },
+      $push: { statusHistory: { from: order.status, status: 'cancelled', actor } },
     },
     { new: true }
   );
@@ -206,7 +205,7 @@ const expireUnpaidOrders = async () => {
     try {
       const current = order.payment.sessionId ? await syncCardPayment(order) : order;
       if (current.payment.status === 'paid') continue;
-      await cancelUnpaidOrder(current, 'გადახდის ვადა ამოიწურა');
+      await cancelUnpaidOrder(current, 'გადახდის ვადა ამოიწურა', 'system');
       cancelled += 1;
     } catch (err) {
       // ბანკი მიუწვდომელია — შემდეგ ციკლში ვცდით

@@ -19,7 +19,8 @@ const { cleanHtml, safeImage } = require('../utils/sanitize');
 const { escapeRegex, httpError, isId, slugify, text, toId } = require('../utils/helpers');
 
 const NO_MATCH = toId('000000000000000000000000');
-const isStaff = (req) => ['admin', 'manager'].includes(req.user?.role);
+// req.staff არსებობს მხოლოდ პანელის endpoint-ებზე (product-admin-*) — საჯარო მისამართი დამალულს არასდროს აჩვენებს
+const isStaff = (req) => Boolean(req.staff);
 
 // სორტირების ვარიანტები (?sort=...). _id ბოლოს — სტაბილური თანმიმდევრობა გვერდებს შორის.
 // ფასით სორტირება იყენებს `price`-ს — ეს უკვე საბოლოო (ფასდაკლებული) ფასია, oldPrice კი თავდაპირველი.
@@ -65,7 +66,7 @@ const searchCondition = (search, { withDescription = false } = {}) => {
 
 const buildConditions = async (query, { tree, staff }) => {
   const c = {};
-  c.visibility = staff && query.admin === 'true' ? {} : publicFilter(tree);
+  c.visibility = staff ? {} : publicFilter(tree);
 
   const categories = csv(query.category);
   if (categories.length) {
@@ -117,6 +118,33 @@ const buildConditions = async (query, { tree, staff }) => {
   return c;
 };
 
+/**
+ * არჩეული ბრენდები და მახასიათებლები, რომლებიც კატეგორიაში საერთოდ არ არსებობს (მაგ. სხვა კატეგორიიდან გადმოყოლილი).
+ * სხვა ფილტრების გამო 0-მდე დასული მნიშვნელობა შეუთავსებელი არ არის.
+ */
+const incompatibleFilters = async (query, conditions, definitions) => {
+  if (!conditions.category) return [];
+  const scope = { $and: [conditions.visibility, conditions.category] };
+  const attributes = Object.keys(query)
+    .filter((k) => k.startsWith('attr.'))
+    .slice(0, 20)
+    .flatMap((param) => list(query[param]).map((value) => ({ param, key: param.slice(5).toLowerCase(), value })));
+  const slugs = csv(query.brand);
+  const [facetRows, brandIds] = await Promise.all([
+    attributes.length
+      ? Product.aggregate([{ $match: scope }, { $unwind: '$facets' }, { $match: { 'facets.k': { $in: attributes.map((a) => a.key) } } }, { $group: { _id: { k: '$facets.k', v: '$facets.v' } } }])
+      : [],
+    slugs.length ? Product.distinct('brand', scope) : [],
+  ]);
+  const known = new Set(facetRows.map((r) => `${r._id.k}\u0000${r._id.v}`));
+  const brands = slugs.length ? await Brand.find({ _id: { $in: brandIds } }).select('slug').lean() : [];
+  const knownBrands = new Set(brands.flatMap((b) => [b.slug, String(b._id)]));
+  return [
+    ...attributes.filter((a) => !definitions.has(a.key) || !known.has(`${a.key}\u0000${a.value}`)).map(({ param, value }) => ({ key: param, value })),
+    ...slugs.filter((s) => !knownBrands.has(s)).map((value) => ({ key: 'brand', value })),
+  ];
+};
+
 const combine = (conditions, except) => {
   const parts = Object.entries(conditions)
     .filter(([key, value]) => key !== except && Object.keys(value).length)
@@ -141,9 +169,8 @@ const queryProducts = async (filter, { sort = SORTS.newest, skip = 0, limit }) =
 // @desc    პროდუქტების სია: ფილტრები, სორტირება, გვერდები
 //          category, brand (slug/id, მძიმით ან განმეორებით), search, minPrice, maxPrice, inStock, discounted,
 //          minDiscount, newOnly, featured, minRating, condition, campaign, attr.<key>
-//          admin=true — გამორთული პროდუქტებიც (მხოლოდ პერსონალის ტოკენით)
-// @route   GET /api/product-list
-// @access  Public
+// @route   GET /api/product-list — საჯარო
+// @route   GET /api/product-admin-list — პანელი, გამორთული პროდუქტებიც
 const getProducts = asyncHandler(async (req, res) => {
   const tree = await loadCategoryTree();
   const filter = combine(await buildConditions(req.query, { tree, staff: isStaff(req) }));
@@ -203,6 +230,7 @@ const getProductFacets = asyncHandler(async (req, res) => {
     ...activeAttrs.map((key) => Product.aggregate(attributePipeline(key))),
   ]);
 
+  const incompatible = await incompatibleFilters(req.query, conditions, definitions);
   const brands = await Brand.find({ _id: { $in: brandRows.map((r) => r._id).filter(Boolean) }, isActive: true }).select('name slug').sort('name').lean();
   const brandCounts = new Map(brandRows.map((r) => [String(r._id), r.count]));
 
@@ -238,6 +266,8 @@ const getProductFacets = asyncHandler(async (req, res) => {
     discounted: flagRows[0]?.discounted || 0,
     rated: flagRows[0]?.rated || 0,
     attributes,
+    // კატეგორიის შეცვლისას ამ მნიშვნელობებს კლიენტი ხსნის
+    incompatible,
   });
 });
 

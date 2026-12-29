@@ -4,7 +4,7 @@ import { useLists } from '../context/ListsContext';
 import { t } from '../i18n';
 import { productImages } from '../utils/image';
 import Icon from './Icon';
-import Img from './Img';
+import CardImages from './product/CardImages';
 import { Price, Stars, productDiscount } from './ui';
 
 export const WishlistButton = ({ product, className = 'round-btn', label = false }) => {
@@ -31,7 +31,6 @@ export const CompareButton = ({ product, className = 'round-btn', label = false 
 /** პროდუქტის ბარათი — ერთი და იგივე ყველა სიაში. onRemove — სურვილების გვერდზე */
 const ProductCard = ({ product, eager = false, onRemove }) => {
   const { addToCart } = useCart();
-  const images = productImages(product);
   const href = `/product/${product.slug || product._id}`;
   const discount = productDiscount(product);
   const hasVariants = product.variants?.some((v) => v.isActive);
@@ -41,10 +40,7 @@ const ProductCard = ({ product, eager = false, onRemove }) => {
   return (
     <article className={`product-card ${available ? '' : 'out'}`}>
       <div className="pc-media">
-        <Link to={href} tabIndex={-1} aria-hidden="true">
-          <Img src={images[0]} small eager={eager} />
-          {images[1] && <Img src={images[1]} small className="alt" />}
-        </Link>
+        <CardImages images={productImages(product)} name={product.name} href={href} eager={eager} />
         <div className="pc-badges">
           {discount > 0 && <span className="pc-badge">-{discount}%</span>}
           {product.isNew && <span className="pc-badge new">{t('ახალი')}</span>}

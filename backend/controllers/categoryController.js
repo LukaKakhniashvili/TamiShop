@@ -6,16 +6,13 @@ const { reindexProducts } = require('../services/productService');
 const { safeImage } = require('../utils/sanitize');
 const { httpError, isId, text, uniqueSlug } = require('../utils/helpers');
 
-const isStaff = (req) => ['admin', 'manager'].includes(req.user?.role);
-
 // @desc    კატეგორიები (ბრტყელი სია parentId-ით; ხეს კლიენტი აგებს), სორტირება order-ით
 //          ?withStats=true — productCount (შთამომავლების ჩათვლით) და previewImage
-//          ?all=true — გამორთულებიც (მხოლოდ პერსონალი)
-// @route   GET /api/category-list
-// @access  Public
+// @route   GET /api/category-list — საჯარო, მხოლოდ აქტიური
+// @route   GET /api/category-admin-list — პანელი, გამორთულებიც
 const getCategories = asyncHandler(async (req, res) => {
   const tree = await loadCategoryTree();
-  const categories = req.query.all === 'true' && isStaff(req) ? tree.all : tree.all.filter((c) => !tree.isHidden(c._id));
+  const categories = req.staff ? tree.all : tree.all.filter((c) => !tree.isHidden(c._id));
   if (req.query.withStats !== 'true') return res.json(categories);
 
   const stats = await Product.aggregate([
@@ -48,7 +45,7 @@ const getCategories = asyncHandler(async (req, res) => {
 const getCategoryById = asyncHandler(async (req, res) => {
   const tree = await loadCategoryTree();
   const category = tree.find(req.params.id) || tree.find(String(req.params.id).toLowerCase());
-  if (!category || (tree.isHidden(category._id) && !isStaff(req))) throw httpError(404, 'კატეგორია ვერ მოიძებნა');
+  if (!category || tree.isHidden(category._id)) throw httpError(404, 'კატეგორია ვერ მოიძებნა');
   const brief = ({ _id, name, slug, icon, image }) => ({ _id, name, slug, icon, image });
   res.json({
     ...category,

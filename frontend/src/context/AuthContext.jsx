@@ -29,6 +29,13 @@ export const AuthProvider = ({ children }) => {
     return data.user;
   }, []);
 
+  /** მიმდინარე პროფილი სერვერიდან (მაგ. checkout-ის გახსნისას) */
+  const refreshProfile = useCallback(async (signal) => {
+    const { data } = await api.get('/auth-profile', { signal });
+    setUser(data);
+    return data;
+  }, []);
+
   const updateProfile = useCallback(async (payload) => {
     const { data } = await api.put('/auth-profile-update', payload);
     setUser((u) => ({ ...u, ...data }));
@@ -50,17 +57,17 @@ export const AuthProvider = ({ children }) => {
     () => ({
       user,
       loading,
-      isStaff: user?.role === 'admin' || user?.role === 'manager',
       loginWithGoogle: (credential) => authenticate('/auth-google-login', { credential }),
       login: (email, password) => authenticate('/auth-login', { email, password }),
       register: (data) => authenticate('/auth-register', data),
       resetPassword: (token, password) => authenticate('/auth-password-reset', { token, password }),
       changePassword,
       updateProfile,
+      refreshProfile,
       logout,
       setUser,
     }),
-    [user, loading, authenticate, changePassword, updateProfile, logout]
+    [user, loading, authenticate, changePassword, updateProfile, refreshProfile, logout]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

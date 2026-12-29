@@ -13,7 +13,6 @@ const authRoutes = require('./routes/authRoutes');
 const categoryRoutes = require('./routes/categoryRoutes');
 const productRoutes = require('./routes/productRoutes');
 const orderRoutes = require('./routes/orderRoutes');
-const userRoutes = require('./routes/userRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const apiRoutes = require('./routes/apiRoutes');
 
@@ -34,9 +33,11 @@ app.use(
 );
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || 'http://localhost:5173',
+    // მაღაზია და პანელი ცალკე საიტებია. CORS მხოლოდ ბრაუზერს ზღუდავს — უფლებას ყოველთვის ტოკენი ამოწმებს
+    origin: [process.env.CLIENT_URL || 'http://localhost:5173', process.env.ADMIN_URL || 'http://localhost:5174'].map((url) => url.replace(/\/$/, '')),
     credentials: true,
-    exposedHeaders: ['Retry-After'], // ფრონტენდი კითხულობს ხელახლა მოთხოვნამდე დარჩენილ დროს
+    // ხელახლა მოთხოვნამდე დარჩენილი დრო; ექსპორტის ფაილის სახელი
+    exposedHeaders: ['Retry-After', 'Content-Disposition'],
   })
 );
 app.use(compression());
@@ -62,7 +63,6 @@ app.use('/api/auth', deprecated, authRoutes);
 app.use('/api/categories', deprecated, categoryRoutes);
 app.use('/api/products', deprecated, productRoutes);
 app.use('/api/orders', deprecated, orderRoutes);
-app.use('/api/users', deprecated, userRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api', notFound);
 

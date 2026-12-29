@@ -5,10 +5,10 @@ process.env.CLIENT_URL = 'http://shop.test';
 process.env.EMAIL_DELIVERY = 'log';
 
 const mongoose = require('mongoose');
-const jwt = require('jsonwebtoken');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const app = require('../app');
-const models = Object.fromEntries(['User', 'Product', 'Category', 'Brand', 'Order', 'Review', 'Bundle', 'PromoCode', 'Banner', 'Promotion', 'StoreSettings', 'Image', 'Otp', 'Wishlist'].map((m) => [m, require(`../models/${m}`)]));
+const { signCustomerToken, signStaffToken } = require('../services/tokens');
+const models = Object.fromEntries(['User', 'Product', 'Category', 'Brand', 'Order', 'Review', 'Bundle', 'PromoCode', 'Banner', 'Promotion', 'StoreSettings', 'Image', 'Otp', 'StaffUser', 'StaffSession', 'StaffAudit', 'PhoneVerification', 'Wishlist'].map((m) => [m, require(`../models/${m}`)]));
 const { reindexProducts } = require('../services/productService');
 
 // წერილები (EMAIL_DELIVERY=log) კონსოლში იბეჭდება — ტესტი აქედან კითხულობს კოდსა და ბმულს
@@ -62,8 +62,17 @@ const del = (path, opts) => call('DELETE', path, opts);
 let n = 0;
 const makeUser = async (fields = {}) => {
   const user = await models.User.create({ firstName: 'ნინო', email: `user${++n}@example.com`, password: 'Passw0rd1', ...fields });
-  return { user, token: jwt.sign({ id: user._id }, process.env.JWT_SECRET) };
+  return { user, token: signCustomerToken(user._id) };
 };
+/** თანამშრომელი აქტიური სესიით; token — პანელის ტოკენი */
+const makeStaff = async (fields = {}) => {
+  const user = await models.StaffUser.create({ firstName: 'გია', email: `staff${++n}@example.com`, password: 'Passw0rd1', role: 'admin', ...fields });
+  const sid = `session-${n}`;
+  await models.StaffSession.create({ _id: sid, staff: user._id, expiresAt: new Date(Date.now() + 1e7) });
+  return { user, token: signStaffToken(user._id, sid) };
+};
+/** კლიენტი რეგისტრირებული ტელეფონით — შეკვეთისთვის მზად */
+const makeBuyer = (fields = {}) => makeUser({ phone: '+995599123456', phoneVerified: true, ...fields });
 const makeCategory = (fields = {}) => models.Category.create({ name: `კატეგორია ${++n}`, slug: `cat-${n}`, ...fields });
 const makeProduct = async (fields = {}) => {
   const p = await models.Product.create({ name: `პროდუქტი ${++n}`, slug: `p-${n}`, price: 100, stockQuantity: 10, ...fields });
@@ -71,7 +80,7 @@ const makeProduct = async (fields = {}) => {
   return p;
 };
 
-const customer = { firstName: 'ნინო', lastName: 'ბერიძე', phone: '599123456', email: 'guest@example.com', address: { city: 'თბილისი', street: 'რუსთაველის 10' } };
+const customer = { firstName: 'ნინო', lastName: 'ბერიძე', email: 'buyer@example.com', address: { city: 'თბილისი', street: 'რუსთაველის 10' } };
 const orderBody = (items, extra = {}) => ({ items, customerInfo: customer, paymentMethod: 'cod', termsAccepted: true, ...extra });
 const line = (p, quantity = 1, variantId) => ({ productId: String(p._id), quantity, ...(variantId ? { variantId: String(variantId) } : {}) });
 
@@ -85,4 +94,4 @@ const waitFor = async (check) => {
   throw new Error('დრო ამოიწურა');
 };
 
-module.exports = { ...models, start, stop, call, get, post, put, del, emails, waitFor, makeUser, makeCategory, makeProduct, customer, orderBody, line };
+module.exports = { ...models, start, stop, call, get, post, put, del, emails, waitFor, makeUser, makeStaff, makeBuyer, makeCategory, makeProduct, customer, orderBody, line };

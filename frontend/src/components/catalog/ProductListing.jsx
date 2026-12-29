@@ -9,7 +9,7 @@ import Overlay from '../Overlay';
 import ProductCard from '../ProductCard';
 import { EmptyState, Pagination, ProductGridSkeleton } from '../ui';
 import FilterPanel from './FilterPanel';
-import { DEFAULT_SORT, PAGE_SIZE, SORT_OPTIONS, activeFilters, getPage, getSort, isFilterParam, toApiParams } from './params';
+import { DEFAULT_SORT, PAGE_SIZE, SORT_OPTIONS, activeFilters, getPage, getSort, isFilterParam, listParam, toApiParams, toggleValue } from './params';
 
 // ბოლო პასუხები — „უკან" ღილაკით დაბრუნებისას სია მაშინვე ჩანს და სქროლის პოზიცია აღდგება
 const cache = new Map();
@@ -46,13 +46,20 @@ const ProductListing = ({ fixed = {}, title, children, emptyText }) => {
   const facets = cache.get(facetsUrl) || facetsRequest.data;
   const data = list.data || cache.get(listUrl);
 
-  const update = (change, { keepPage = false } = {}) => {
+  const update = (change, { keepPage = false, replace = false } = {}) => {
     const next = new URLSearchParams(params);
     change(next);
     if (!keepPage) next.delete('page');
     if (next.get('sort') === DEFAULT_SORT) next.delete('sort');
-    if (next.toString() !== params.toString()) setParams(next, { preventScrollReset: true });
+    if (next.toString() !== params.toString()) setParams(next, { preventScrollReset: true, replace });
   };
+
+  // კატეგორიის შეცვლის შემდეგ: ფილტრები, რომლებიც ახალ კატეგორიაში არ არსებობს, იხსნება
+  const incompatible = cache.get(facetsUrl)?.incompatible;
+  useEffect(() => {
+    const stale = (incompatible || []).filter((f) => listParam(params, f.key).includes(f.value));
+    if (stale.length) update((p) => stale.forEach((f) => toggleValue(p, f.key, f.value)), { replace: true });
+  }, [incompatible]);
 
   // გვერდის ან ფილტრის შეცვლისას სიის დასაწყისი უნდა ჩანდეს
   const first = useRef(true);

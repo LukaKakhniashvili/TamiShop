@@ -1,45 +1,16 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { useStore } from '../../context/StoreContext';
 import { t } from '../../i18n';
-import { categoryIcon } from '../../utils/categoryIcon';
 import Icon from '../Icon';
 import Overlay from '../Overlay';
+import CategoryBranch from './CategoryBranch';
 import { useInfoLinks } from './Footer';
 import LanguageSelect from './LanguageSelect';
 
-const Branch = ({ category, depth = 0 }) => {
-  const { childrenOf } = useStore();
-  const [open, setOpen] = useState(false);
-  const children = childrenOf(category._id);
-  return (
-    <li>
-      <div className="mm-row" style={{ paddingLeft: depth * 28 }}>
-        <Link to={`/category/${category.slug}`}>
-          {depth === 0 && <Icon name={categoryIcon(category)} size={20} />}
-          {category.name}
-        </Link>
-        {children.length > 0 && (
-          <button type="button" className="icon-btn" aria-expanded={open} aria-label={t('{name}: ქვეკატეგორიები', { name: category.name })} onClick={() => setOpen(!open)}>
-            <Icon name="chevronDown" size={18} />
-          </button>
-        )}
-      </div>
-      {open && (
-        <ul>
-          {children.map((c) => (
-            <Branch key={c._id} category={c} depth={depth + 1} />
-          ))}
-        </ul>
-      )}
-    </li>
-  );
-};
-
 const MobileMenu = ({ open, onClose }) => {
-  const { roots, settings } = useStore();
-  const { user, isStaff, logout } = useAuth();
+  const { menuRoots, settings } = useStore();
+  const { user, logout } = useAuth();
   const info = useInfoLinks();
   const link = (to, icon, label) => (
     <li>
@@ -55,8 +26,8 @@ const MobileMenu = ({ open, onClose }) => {
       <nav aria-label={t('მობილური მენიუ')} onClick={(e) => e.target.closest('a') && onClose()}>
         <h2>{t('კატეგორიები')}</h2>
         <ul>
-          {roots.map((c) => (
-            <Branch key={c._id} category={c} />
+          {menuRoots.map((c) => (
+            <CategoryBranch key={c._id} category={c} />
           ))}
           {link('/products', 'grid', t('ყველა პროდუქტი'))}
           {link('/offers', 'tag', t('შეთავაზებები'))}
@@ -74,7 +45,6 @@ const MobileMenu = ({ open, onClose }) => {
           )}
           {link('/wishlist', 'heart', t('სურვილები'))}
           {link('/compare', 'compare', t('შედარება'))}
-          {isStaff && link('/admin', 'dashboard', t('სამართავი პანელი'))}
           {user && (
             <li>
               <div className="mm-row">

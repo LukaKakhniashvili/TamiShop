@@ -1,27 +1,23 @@
 const crypto = require('crypto');
 const asyncHandler = require('express-async-handler');
-const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const User = require('../models/User');
 const Otp = require('../models/Otp');
 const { sendVerificationEmail, sendPasswordResetEmail } = require('../services/email/emailService');
+const { signCustomerToken: generateToken } = require('../services/tokens');
+const { httpError } = require('../utils/helpers');
+const { PASSWORD_MESSAGE, isStrongPassword } = require('../utils/password');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
-const generateToken = (id) => {
-  return jwt.sign({ id }, process.env.JWT_SECRET, {
-    expiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  });
-};
-
 // იგივე ფორმა, რასაც აბრუნებს auth-profile (id რჩება ძველი კლიენტებისთვის)
 const sessionUser = (user) => {
-  const { cart, recentlyViewed, __v, ...rest } = user.toJSON();
+  const { cart, recentlyViewed, role, __v, ...rest } = user.toJSON();
   return { ...rest, id: user._id };
 };
 
-const PASSWORD_RE = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
-const PASSWORD_MESSAGE = 'პაროლი უნდა შეიცავდეს მინიმუმ 8 სიმბოლოს, ერთ დიდ ასოს და ერთ ციფრს';
+// ძველი თანამშრომლის ჩანაწერი User-ში (utils/migrateStaff.js) კლიენტად ვერ შედის
+const isCustomer = (user) => User.CUSTOMERS.role.$in.includes(user.role);
 
 // @desc    Google-ით ავტორიზაცია (frontend გვაწვდის Google ID token-ს)
 // @route   POST /api/auth/google
@@ -61,6 +57,9 @@ const googleLogin = asyncHandler(async (req, res) => {
       lastName: family_name || '',
       avatar: picture || '',
     });
+  } else if (!isCustomer(user)) {
+    res.status(401);
+    throw new Error('Google ავტორიზაცია ვერ მოხერხდა');
   } else if (!user.googleId) {
     user.googleId = googleId;
     if (!user.avatar) user.avatar = picture || '';
@@ -82,14 +81,14 @@ const googleLogin = asyncHandler(async (req, res) => {
 // @route   POST /api/auth/register
 // @access  Public
 const register = asyncHandler(async (req, res) => {
-  const { firstName, lastName, phone, email, password, city, street, code } = req.body;
+  const { firstName, lastName, email, password, city, street, code } = req.body;
 
   if (!firstName || !email || !password || !code) {
     res.status(400);
     throw new Error('ყველა სავალდებულო ველი უნდა იყოს შევსებული');
   }
 
-  if (typeof email !== 'string' || !PASSWORD_RE.test(password)) {
+  if (typeof email !== 'string' || !isStrongPassword(password)) {
     res.status(400);
     throw new Error(PASSWORD_MESSAGE);
   }
@@ -119,7 +118,7 @@ const register = asyncHandler(async (req, res) => {
   const user = await User.create({
     firstName,
     lastName: lastName || '',
-    phone: phone || '',
+    // ტელეფონი აქ არ ინახება: ახალი ნომერი ყოველთვის SMS კოდით დასტურდება (checkout ან პროფილი)
     email: email.toLowerCase(),
     password,
     address: {
@@ -148,7 +147,7 @@ const login = asyncHandler(async (req, res) => {
 
   const user = await User.findOne({ email: email.trim().toLowerCase() }).select('+password');
 
-  if (!user || !(await user.matchPassword(password))) {
+  if (!user || !isCustomer(user) || !(await user.matchPassword(password))) {
     res.status(401);
     throw new Error('ელ. ფოსტა ან პაროლი არასწორია');
   }
@@ -326,7 +325,10 @@ const updateMe = asyncHandler(async (req, res) => {
 
   if (firstName !== undefined) user.firstName = firstName;
   if (lastName !== undefined) user.lastName = lastName;
-  if (phone !== undefined) user.phone = phone;
+  // ნომერი იცვლება მხოლოდ SMS კოდით — phone-verification-send / phone-verification-verify
+  if (phone !== undefined && phone !== user.phone) {
+    throw httpError(400, 'ტელეფონის ნომრის შესაცვლელად საჭიროა დადასტურება კოდით', { code: 'PHONE_VERIFICATION_REQUIRED' });
+  }
   if (address !== undefined) user.address = { ...user.address.toObject(), ...address };
 
   if (notificationPreferences) {
@@ -355,7 +357,7 @@ const forgotPassword = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('შეიყვანეთ სწორი ელ. ფოსტა');
   }
-  const user = await User.findOne({ email, isActive: true });
+  const user = await User.findOne({ email, isActive: true, ...User.CUSTOMERS });
   if (user) {
     const token = crypto.randomBytes(32).toString('base64url');
     await User.updateOne(
@@ -377,13 +379,13 @@ const forgotPassword = asyncHandler(async (req, res) => {
 // @access  Public
 const resetPassword = asyncHandler(async (req, res) => {
   const { token, password } = req.body;
-  if (!PASSWORD_RE.test(password)) {
+  if (!isStrongPassword(password)) {
     res.status(400);
     throw new Error(PASSWORD_MESSAGE);
   }
   // ტოკენი ატომურად უქმდება — მეორედ ვეღარ გამოიყენება
   const user = await User.findOneAndUpdate(
-    { resetTokenHash: hashToken(token || ''), resetTokenExpiresAt: { $gt: new Date() }, isActive: true },
+    { resetTokenHash: hashToken(token || ''), resetTokenExpiresAt: { $gt: new Date() }, isActive: true, ...User.CUSTOMERS },
     { $unset: { resetTokenHash: 1, resetTokenExpiresAt: 1 } },
     { new: true }
   );
@@ -406,7 +408,7 @@ const changePassword = asyncHandler(async (req, res) => {
     res.status(400);
     throw new Error('მიმდინარე პაროლი არასწორია');
   }
-  if (!PASSWORD_RE.test(newPassword)) {
+  if (!isStrongPassword(newPassword)) {
     res.status(400);
     throw new Error(PASSWORD_MESSAGE);
   }
@@ -416,4 +418,4 @@ const changePassword = asyncHandler(async (req, res) => {
   res.json({ token: generateToken(user._id), message: 'პაროლი შეიცვალა' });
 });
 
-module.exports = { forgotPassword, resetPassword, changePassword, googleLogin, register, login, sendOtp, otpStatus, verifyOtp, getMe, updateMe };
+module.exports = { sessionUser, forgotPassword, resetPassword, changePassword, googleLogin, register, login, sendOtp, otpStatus, verifyOtp, getMe, updateMe };

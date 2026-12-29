@@ -5,10 +5,10 @@ import { BRAND } from '../../constants';
 import { useStore } from '../../context/StoreContext';
 import { useRequest } from '../../hooks/useRequest';
 import { t } from '../../i18n';
-import { categoryIcon } from '../../utils/categoryIcon';
 import { imageUrl } from '../../utils/image';
 import Countdown from '../Countdown';
 import Icon from '../Icon';
+import CategoryMenu from '../layout/CategoryMenu';
 import { LogoMark } from '../Logo';
 
 const INTERVAL = 6000;
@@ -113,20 +113,12 @@ const BrandPanel = () => (
 );
 
 const Hero = () => {
-  const { roots, loading } = useStore();
+  const { menuRoots, loading } = useStore();
   const { data: banners, error } = useRequest((signal) => api.get('/banner-list', { signal }).then((r) => r.data));
   return (
     <div className="hero-grid">
       <nav className="hero-cats" aria-label={t('კატეგორიები')}>
-        {loading
-          ? [0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton" />)
-          : roots.slice(0, 9).map((c) => (
-              <Link key={c._id} to={`/category/${c.slug}`}>
-                <Icon name={categoryIcon(c)} size={19} />
-                <span>{c.name}</span>
-                <Icon name="chevronRight" size={15} />
-              </Link>
-            ))}
+        {loading ? [0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="skeleton" />) : <CategoryMenu categories={menuRoots.slice(0, 9)} />}
       </nav>
       {banners?.length ? <Carousel banners={banners} /> : banners || error ? <BrandPanel /> : <div className="hero skeleton" />}
     </div>

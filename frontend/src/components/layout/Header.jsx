@@ -44,7 +44,7 @@ const TopBar = () => {
 };
 
 const AccountMenu = () => {
-  const { user, isStaff, logout } = useAuth();
+  const { user, logout } = useAuth();
   const location = useLocation();
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
@@ -82,7 +82,6 @@ const AccountMenu = () => {
           {item('/profile', 'user', t('ჩემი ანგარიში'))}
           {item('/profile?tab=orders', 'receipt', t('ჩემი შეკვეთები'))}
           {item('/profile?tab=addresses', 'pin', t('მისამართები'))}
-          {isStaff && item('/admin', 'dashboard', t('სამართავი პანელი'))}
           <button type="button" className="dropdown-item danger" onClick={logout}>
             <Icon name="logout" size={18} /> {t('გასვლა')}
           </button>

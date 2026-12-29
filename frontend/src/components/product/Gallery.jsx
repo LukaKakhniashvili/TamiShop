@@ -1,21 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import useSwipe from '../../hooks/useSwipe';
 import { t } from '../../i18n';
 import Icon from '../Icon';
 import Img from '../Img';
 import Overlay from '../Overlay';
-
-const useSwipe = (onSwipe) => {
-  const start = useRef(null);
-  return {
-    onTouchStart: (e) => (start.current = e.touches.length === 1 ? e.touches[0] : null),
-    onTouchEnd: (e) => {
-      if (!start.current) return;
-      const dx = e.changedTouches[0].clientX - start.current.clientX;
-      const dy = e.changedTouches[0].clientY - start.current.clientY;
-      if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) onSwipe(dx < 0 ? 1 : -1);
-    },
-  };
-};
 
 const Gallery = ({ images, name, badges }) => {
   const [index, setIndex] = useState(0);

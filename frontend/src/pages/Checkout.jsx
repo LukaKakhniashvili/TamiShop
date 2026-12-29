@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import api, { errorText, saveOrderToken } from '../api/axios';
-import AddressFields, { PHONE_RE, validateAddress } from '../components/checkout/AddressFields';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import api, { errorText } from '../api/axios';
+import AddressFields, { validateAddress } from '../components/checkout/AddressFields';
 import PaymentModal from '../components/checkout/PaymentModal';
 import PaymentOptions, { isMethodAvailable } from '../components/checkout/PaymentOptions';
 import Icon from '../components/Icon';
 import Img from '../components/Img';
+import PhoneVerification from '../components/PhoneVerification';
 import { PromoForm, Totals } from '../components/OrderSummary';
 import { Alert, EmptyState, Field, Loader, Submit, formatPrice } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
@@ -17,6 +18,7 @@ import { useRequest } from '../hooks/useRequest';
 import useSeo from '../hooks/useSeo';
 import { t } from '../i18n';
 import { clearBuyNow, readBuyNow } from '../utils/buyNow';
+import { PHONE_RE, hasPhone } from '../utils/phone';
 import LoadError from './LoadError';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -55,13 +57,47 @@ const orderKey = (signature) => {
   return key;
 };
 
-const validate = (form, guest) => {
+/**
+ * ფორმა = პროფილის მიმდინარე მონაცემები + ის, რაც მომხმარებელმა ხელით შეცვალა (edits).
+ * ამიტომ პროფილის განახლება შევსებულ ველებს არ აუქმებს, ხოლო შეუცვლელი ველი ყოველთვის პროფილიდან მოდის.
+ */
+const buildForm = ({ user, addresses, options }, edits) => {
+  const first = addresses.find((a) => a.isDefault) || addresses[0] || user.address || {};
+  const enabled = options.paymentMethods.filter(isMethodAvailable);
+  const form = {
+    firstName: user.firstName || '',
+    lastName: user.lastName || '',
+    email: user.email || '',
+    city: first.city || '',
+    street: first.street || '',
+    details: first.details || '',
+    postalCode: first.postalCode || '',
+    otherRecipient: false,
+    recipientName: '',
+    recipientPhone: '',
+    instructions: '',
+    saveAddress: false,
+    deliveryMethod: options.defaultDeliveryMethod || '',
+    paymentMethod: enabled.length === 1 ? enabled[0].id : '',
+    bank: '',
+    terms: false,
+    ...edits,
+  };
+  // შენახული არჩევანი, რომელიც აღარ არსებობს, იცლება
+  if (!options.cities.some((c) => c.name === form.city)) form.city = '';
+  if (!options.deliveryMethods.some((m) => m.id === form.deliveryMethod)) form.deliveryMethod = options.defaultDeliveryMethod || '';
+  if (!enabled.some((m) => m.id === form.paymentMethod)) form.paymentMethod = '';
+  if (!options.banks.some((b) => b.id === form.bank && b.mode)) form.bank = '';
+  return form;
+};
+
+const validate = (form, user) => {
   const required = (name, text) => (form[name].trim() ? {} : { [name]: text });
   return {
     ...required('firstName', t('შეიყვანეთ სახელი')),
     ...required('lastName', t('შეიყვანეთ გვარი')),
-    ...(PHONE_RE.test(form.phone.trim()) ? {} : { phone: t('შეიყვანეთ სწორი ტელეფონის ნომერი') }),
-    ...((guest || form.email.trim()) && !EMAIL_RE.test(form.email.trim()) ? { email: t('შეიყვანეთ სწორი ელ. ფოსტა') } : {}),
+    ...(hasPhone(user) ? {} : { phone: t('გასაგრძელებლად დაადასტურეთ ტელეფონის ნომერი') }),
+    ...(form.email.trim() && !EMAIL_RE.test(form.email.trim()) ? { email: t('შეიყვანეთ სწორი ელ. ფოსტა') } : {}),
     ...validateAddress(form),
     ...(form.otherRecipient ? required('recipientName', t('შეიყვანეთ მიმღების სახელი')) : {}),
     ...(form.otherRecipient && !PHONE_RE.test(form.recipientPhone.trim()) ? { recipientPhone: t('შეიყვანეთ სწორი ტელეფონის ნომერი') } : {}),
@@ -105,6 +141,7 @@ const CheckoutForm = ({ options, addresses }) => {
   const { settings } = useStore();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const confirm = useConfirm();
   const toast = useToast();
   const headingRef = useRef(null);
@@ -113,37 +150,13 @@ const CheckoutForm = ({ options, addresses }) => {
   const [buyLine] = useState(readBuyNow);
   const source = buyMode ? (buyLine ? [buyLine] : []) : cart.items;
 
-  const [form, setForm] = useState(() => {
-    const first = addresses.find((a) => a.isDefault) || addresses[0] || user?.address || {};
-    const enabled = options.paymentMethods.filter(isMethodAvailable);
-    const initial = {
-      firstName: user?.firstName || '',
-      lastName: user?.lastName || '',
-      phone: user?.phone || first.phone || '',
-      email: user?.email || '',
-      city: first.city || '',
-      street: first.street || '',
-      details: first.details || '',
-      postalCode: first.postalCode || '',
-      otherRecipient: false,
-      recipientName: '',
-      recipientPhone: '',
-      instructions: '',
-      saveAddress: false,
-      deliveryMethod: options.defaultDeliveryMethod || '',
-      paymentMethod: enabled.length === 1 ? enabled[0].id : '',
-      bank: '',
-      ...formStore.read(),
-      terms: false,
-    };
-    // შენახული არჩევანი, რომელიც აღარ არსებობს, იცლება
-    if (!options.cities.some((c) => c.name === initial.city)) initial.city = '';
-    if (!options.deliveryMethods.some((m) => m.id === initial.deliveryMethod)) initial.deliveryMethod = options.defaultDeliveryMethod || '';
-    if (!enabled.some((m) => m.id === initial.paymentMethod)) initial.paymentMethod = '';
-    if (!options.banks.some((b) => b.id === initial.bank && b.mode)) initial.bank = '';
-    return initial;
+  // შენახული ცვლილებები მხოლოდ იმავე ანგარიშისთვის აღდგება
+  const [edits, setEdits] = useState(() => {
+    const saved = formStore.read();
+    return saved.owner === user._id ? saved.edits || {} : {};
   });
-  useEffect(() => formStore.write(form), [form]);
+  const form = useMemo(() => buildForm({ user, addresses, options }, edits), [user, addresses, options, edits]);
+  useEffect(() => formStore.write({ owner: user._id, edits: { ...edits, terms: undefined } }), [edits, user._id]);
 
   const [errors, setErrors] = useState({});
   const [serverError, setServerError] = useState('');
@@ -158,7 +171,7 @@ const CheckoutForm = ({ options, addresses }) => {
   const { quote, loading: quoting, error: quoteError, refresh } = useQuote({ items: source, promoCode: cart.promoCode, deliveryMethod: form.deliveryMethod, email: quoteEmail });
   const items = withQuote(source, quote);
 
-  const all = validate(form, !user);
+  const all = validate(form, user);
   const firstInvalid = STEPS.findIndex((s) => Object.keys(errorsOf(s, all)).length);
   const reachable = firstInvalid === -1 ? STEPS.length - 1 : firstInvalid;
   const wanted = Math.max(0, STEPS.findIndex((s) => s.id === params.get('step')));
@@ -166,7 +179,7 @@ const CheckoutForm = ({ options, addresses }) => {
   const bank = options.banks.find((b) => b.id === form.bank && b.mode);
 
   const setField = (name, value) => {
-    setForm((f) => ({ ...f, [name]: value }));
+    setEdits((f) => ({ ...f, [name]: value }));
     setErrors((e) => ({ ...e, [name]: undefined }));
     setServerError('');
   };
@@ -205,7 +218,6 @@ const CheckoutForm = ({ options, addresses }) => {
     customerInfo: {
       firstName: form.firstName,
       lastName: form.lastName,
-      phone: form.phone,
       email: form.email,
       address: { city: form.city, street: form.street, details: form.details, postalCode: form.postalCode },
       recipient: form.otherRecipient ? { name: form.recipientName, phone: form.recipientPhone } : undefined,
@@ -225,8 +237,8 @@ const CheckoutForm = ({ options, addresses }) => {
       setPending(null);
       keyStore.clear();
       formStore.clear();
-      if (form.saveAddress && user) {
-        api.post('/address-create', { firstName: form.firstName, lastName: form.lastName, phone: form.phone, city: form.city, street: form.street, details: form.details, postalCode: form.postalCode }).catch(() => {});
+      if (form.saveAddress) {
+        api.post('/address-create', { firstName: form.firstName, lastName: form.lastName, phone: user.phone, city: form.city, street: form.street, details: form.details, postalCode: form.postalCode }).catch(() => {});
       }
       navigate(`/order/${placed._id}`, { replace: true, state: { placed: true } });
       if (buyMode) {
@@ -236,6 +248,12 @@ const CheckoutForm = ({ options, addresses }) => {
     },
     [form, user, buyMode, navigate, cart.clearCart, cart.setPromoCode]
   );
+
+  // სესიის ვადა გავიდა: კალათა და ფორმა რჩება, შესვლის შემდეგ მომხმარებელი აქვე ბრუნდება
+  const expireSession = () => {
+    localStorage.removeItem('token');
+    navigate('/login', { state: { from: location.pathname + location.search } });
+  };
 
   const cancelDraft = (draft, reason) => api.post(`/order-cancel/${draft._id}`, { reason });
   const paidOrder = (err) => (err.response?.status === 409 && err.response.data?.status === 'paid' ? err.response.data.order : null);
@@ -297,7 +315,6 @@ const CheckoutForm = ({ options, addresses }) => {
     try {
       if (await cancelRequest.current) return undefined; // ძველი შეკვეთა ამასობაში გადახდილი აღმოჩნდა
       const { data } = await api.post('/order-create', { ...payload, bank: form.paymentMethod === 'card' ? form.bank : undefined, termsAccepted: true, expectedTotal: quote.total, idempotencyKey: orderKey(signature) });
-      saveOrderToken(data._id, data.accessToken);
       if (data.payment.status === 'pending' && data.status !== 'cancelled') {
         setPending({ order: data, signature });
         setPaymentOpen(true);
@@ -307,6 +324,7 @@ const CheckoutForm = ({ options, addresses }) => {
       } else complete(data);
     } catch (err) {
       const { fields, code } = err.response?.data || {};
+      if (err.response?.status === 401) return expireSession();
       const index = STEPS.findIndex((s) => s.fields.some((f) => fields?.[f]));
       if (index >= 0) showErrors(index, Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, t(v)])));
       else {
@@ -373,12 +391,6 @@ const CheckoutForm = ({ options, addresses }) => {
           {step === 0 && (
             <>
               {heading(t('საკონტაქტო მონაცემები'))}
-              {!user && (
-                <p className="muted">
-                  {t('შეკვეთა რეგისტრაციის გარეშეც შეგიძლიათ.')}{' '}
-                  <Link to="/login" state={{ from: `/checkout${buyMode ? '?mode=buy' : ''}` }} className="link">{t('ანგარიშზე შესვლა')}</Link>
-                </p>
-              )}
               <div className="form-grid">
                 <Field label={t('სახელი')} required error={errors.firstName}>
                   <input {...field('firstName')} autoComplete="given-name" maxLength={100} />
@@ -386,13 +398,37 @@ const CheckoutForm = ({ options, addresses }) => {
                 <Field label={t('გვარი')} required error={errors.lastName}>
                   <input {...field('lastName')} autoComplete="family-name" maxLength={100} />
                 </Field>
-                <Field label={t('ტელეფონის ნომერი')} required error={errors.phone}>
-                  <input {...field('phone')} type="tel" autoComplete="tel" placeholder="5XX XX XX XX" />
-                </Field>
-                <Field label={t('ელ. ფოსტა')} required={!user} error={errors.email} hint={t('აქ მიიღებთ შეკვეთის დადასტურებას')}>
+                {hasPhone(user) && (
+                  <Field
+                    label={t('ტელეფონის ნომერი')}
+                    hint={
+                      <>
+                        {t('გამოიყენება ანგარიშზე რეგისტრირებული ნომერი.')} <Link to="/profile" className="link">{t('შეცვლა პროფილში')}</Link>
+                      </>
+                    }
+                  >
+                    <input id="f-phone" className="input" type="tel" value={user.phone} readOnly />
+                  </Field>
+                )}
+                <Field label={t('ელ. ფოსტა')} className={hasPhone(user) ? '' : 'span-2'} error={errors.email} hint={t('აქ მიიღებთ შეკვეთის დადასტურებას')}>
                   <input {...field('email')} type="email" autoComplete="email" />
                 </Field>
               </div>
+              {!hasPhone(user) && (
+                <div className="phone-required">
+                  <p>
+                    <strong>{t('დაადასტურეთ ტელეფონის ნომერი')}</strong> {t('კურიერი ამ ნომერზე დაგიკავშირდებათ. დადასტურება მხოლოდ ერთხელ არის საჭირო.')}
+                  </p>
+                  <PhoneVerification
+                    initialPhone={addresses.find((a) => a.phone)?.phone || ''}
+                    error={errors.phone}
+                    onVerified={(updated) => {
+                      setErrors((e) => ({ ...e, phone: undefined }));
+                      toast({ title: t('ტელეფონის ნომერი დადასტურდა'), description: updated.phone });
+                    }}
+                  />
+                </div>
+              )}
               {buttons(nextButton)}
             </>
           )}
@@ -407,7 +443,7 @@ const CheckoutForm = ({ options, addresses }) => {
                     value={addresses.find((a) => a.city === form.city && a.street === form.street)?._id || ''}
                     onChange={(e) => {
                       const a = addresses.find((x) => x._id === e.target.value);
-                      setForm((f) => ({ ...f, city: a?.city || '', street: a?.street || '', details: a?.details || '', postalCode: a?.postalCode || '' }));
+                      setEdits((f) => ({ ...f, city: a?.city || '', street: a?.street || '', details: a?.details || '', postalCode: a?.postalCode || '' }));
                       setErrors({});
                     }}
                   >
@@ -423,7 +459,7 @@ const CheckoutForm = ({ options, addresses }) => {
               <div className="form-grid">
                 <AddressFields cities={options.cities} form={form} errors={errors} field={field} setField={setField} />
               </div>
-              {user && !addresses.some((a) => a.city === form.city && a.street === form.street) && (
+              {!addresses.some((a) => a.city === form.city && a.street === form.street) && (
                 <label className="check">
                   <input type="checkbox" checked={form.saveAddress} onChange={(e) => setField('saveAddress', e.target.checked)} />
                   <span>{t('მისამართის შენახვა ანგარიშში')}</span>
@@ -484,7 +520,7 @@ const CheckoutForm = ({ options, addresses }) => {
             <>
               {heading(t('შეამოწმეთ შეკვეთა'))}
               <div>
-                <ReviewRow icon="user" title={`${form.firstName} ${form.lastName}`} text={[form.phone, form.email].filter(Boolean).join(' · ')} onEdit={() => go(0)} disabled={submitting} />
+                <ReviewRow icon="user" title={`${form.firstName} ${form.lastName}`} text={[user.phone, form.email].filter(Boolean).join(' · ')} onEdit={() => go(0)} disabled={submitting} />
                 <ReviewRow
                   icon="pin"
                   title={[form.city, form.street, form.details, form.postalCode].filter(Boolean).join(', ')}
@@ -558,14 +594,18 @@ const CheckoutForm = ({ options, addresses }) => {
   );
 };
 
-/** შეკვეთის გაფორმება: კალათა ან „ახლავე ყიდვა" (?mode=buy); ანგარიშით ან სტუმრად */
+/** შეკვეთის გაფორმება: კალათა ან „ახლავე ყიდვა" (?mode=buy). მხოლოდ ანგარიშით — App.jsx, PrivateRoute */
 const Checkout = () => {
-  const { user, loading } = useAuth();
+  const { user, refreshProfile } = useAuth();
+  const location = useLocation();
   useSeo({ title: t('შეკვეთის გაფორმება'), noindex: true });
   const { data, error, reload } = useRequest(
-    (signal) => Promise.all([api.get('/order-checkout-options', { signal }), user ? api.get('/address-list', { signal }).catch(() => ({ data: [] })) : { data: [] }]).then(([o, a]) => ({ options: o.data, addresses: a.data })),
-    loading ? null : user?._id || 'guest'
+    // ფორმა იხსნება მხოლოდ მას შემდეგ, რაც პროფილის მიმდინარე მონაცემები ჩაიტვირთა
+    (signal) =>
+      Promise.all([api.get('/order-checkout-options', { signal }), api.get('/address-list', { signal }).catch(() => ({ data: [] })), refreshProfile(signal)]).then(([o, a]) => ({ options: o.data, addresses: a.data })),
+    user._id
   );
+  if (error?.response?.status === 401) return <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />;
   if (error) return <LoadError error={error} reload={reload} />;
   return <div className="container page">{data ? <CheckoutForm {...data} /> : <Loader />}</div>;
 };

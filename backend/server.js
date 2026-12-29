@@ -2,6 +2,9 @@ require('dotenv').config();
 const connectDB = require('./config/db');
 const app = require('./app');
 const { expireUnpaidOrders } = require('./services/orderPayments');
+const { assertTokenConfig } = require('./services/tokens');
+
+assertTokenConfig();
 
 const EXPIRY_INTERVAL_MS = 5 * 60 * 1000;
 const PORT = process.env.PORT || 5000;
