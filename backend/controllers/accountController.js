@@ -43,7 +43,7 @@ const cartResponse = (user) => ({ items: user.cart.map((l) => ({ productId: l.pr
 // @route PUT /api/cart-save  body: { items }
 const saveCart = asyncHandler(async (req, res) => {
   const cart = normalizeLines(req.body.items);
-  const user = await User.findByIdAndUpdate(req.user._id, { $set: { cart } }, { new: true });
+  const user = await User.findByIdAndUpdate(req.user._id, { $set: { cart } }, { returnDocument: 'after' });
   res.json(cartResponse(user));
 });
 
@@ -56,7 +56,7 @@ const mergeCart = asyncHandler(async (req, res) => {
     const key = `${l.productId}:${l.variantId || ''}`;
     map.set(key, { ...l, quantity: Math.max(l.quantity, map.get(key)?.quantity || 0) });
   });
-  const user = await User.findByIdAndUpdate(req.user._id, { $set: { cart: [...map.values()].slice(0, 60) } }, { new: true });
+  const user = await User.findByIdAndUpdate(req.user._id, { $set: { cart: [...map.values()].slice(0, 60) } }, { returnDocument: 'after' });
   res.json(cartResponse(user));
 });
 

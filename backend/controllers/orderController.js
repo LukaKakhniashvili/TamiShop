@@ -371,7 +371,7 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
   const updated = await Order.findOneAndUpdate(
     { _id: order._id, status: previous },
     { $set: { status, ...(delivered ? { 'payment.status': 'paid', 'payment.paidAt': new Date() } : {}) }, $push: { statusHistory: { from: previous, status, actor: 'admin', admin: req.staff._id, adminName: staffName(req.staff) } } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!updated) throw conflict();
 

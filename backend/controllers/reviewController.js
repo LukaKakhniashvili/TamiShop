@@ -55,7 +55,7 @@ const createReview = asyncHandler(async (req, res) => {
         status: 'pending',
       },
     },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
   );
   await recalcRating(productId);
   res.status(201).json({ rating: review.rating, text: review.text, status: review.status, displayName: review.displayName });
@@ -76,7 +76,7 @@ const listAll = asyncHandler(async (req, res) => {
 
 const moderate = asyncHandler(async (req, res) => {
   if (!['approved', 'rejected', 'pending'].includes(req.body.status)) throw httpError(400, 'არასწორი სტატუსი');
-  const review = await Review.findByIdAndUpdate(requireId(req.params.id), { status: req.body.status }, { new: true });
+  const review = await Review.findByIdAndUpdate(requireId(req.params.id), { status: req.body.status }, { returnDocument: 'after' });
   if (!review) throw httpError(404, 'შეფასება ვერ მოიძებნა');
   await recalcRating(review.product);
   res.json(review);

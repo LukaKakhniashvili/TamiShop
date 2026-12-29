@@ -110,7 +110,7 @@ const syncCardPayment = async (order) => {
     const paid = await Order.findOneAndUpdate(
       { _id: order._id, status: { $ne: 'cancelled' }, 'payment.sessionId': p.sessionId, 'payment.status': { $ne: 'paid' } },
       { $set: set, $unset: { 'payment.failureReason': 1 } },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (paid) {
       await applyConfirmedOrderEffects(paid);
@@ -128,7 +128,7 @@ const syncCardPayment = async (order) => {
           'payment.failureReason': 'გადახდა შესრულდა უკვე გაუქმებულ შეკვეთაზე — საჭიროა თანხის დაბრუნება',
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (late) console.warn(`[payments] late payment on cancelled order ${late.orderNumber} — refund required`);
     return late || Order.findById(order._id);
@@ -144,7 +144,7 @@ const syncCardPayment = async (order) => {
             'payment.failureReason': result.message || (result.status === 'cancelled' ? 'გადახდა გაუქმდა' : 'გადახდა უარყოფილია'),
           },
         },
-        { new: true }
+        { returnDocument: 'after' }
       )) || Order.findById(order._id)
     );
   }
@@ -166,7 +166,7 @@ const cancelUnpaidOrder = async (order, reason = 'მომხმარებე
       $set: { status: 'cancelled', 'payment.status': 'cancelled', 'payment.failureReason': reason },
       $push: { statusHistory: { from: order.status, status: 'cancelled', actor } },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!updated) {

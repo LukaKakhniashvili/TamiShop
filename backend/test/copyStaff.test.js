@@ -6,13 +6,17 @@ const jwt = require('jsonwebtoken');
 const h = require('./helpers');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const mongoose = require('mongoose');
-const { copyStaff, SOURCE, TARGET, APPROVED_IDS } = require('../utils/copyStaffToShared');
+const { copyStaff, SOURCE, TARGET } = require('../utils/copyStaffToShared');
 const { confirmWriteTarget } = require('../utils/dbTarget');
 
 let mongo, client, source, target, users;
 const HASH = `$2a$10$${'a'.repeat(53)}`;
 const commands = [];
-const quiet = { log: () => {} };
+// გამოგონილი ID-ები
+const APPROVED_IDS = ['aaaaaaaaaaaaaaaaaaaaaaa1', 'aaaaaaaaaaaaaaaaaaaaaaa2'];
+const OTHER_ID = 'bbbbbbbbbbbbbbbbbbbbbbb1';
+const IDS = `--ids=${APPROVED_IDS.join(',')}`;
+const quiet = { log: () => {}, approvedIds: APPROVED_IDS };
 const id = (v) => new mongoose.mongo.ObjectId(v);
 before(async () => {
   await h.start();
@@ -22,8 +26,8 @@ before(async () => {
   await target.createIndex({ email: 1 }, { unique: true });
   const person = (_id, email, fields) => ({ _id: id(_id), firstName: 'ა', lastName: '', email, role: 'admin', isActive: true, createdAt: new Date('2026-01-01'), ...fields });
   const people = [person(APPROVED_IDS[0], 'one@x.ge'), person(APPROVED_IDS[1], 'two@x.ge', { password: HASH })];
-  await users.insertMany([...people, person('6ac3a3e88d2afc9d39fe7614', 'test@example.invalid', { password: HASH })]);
-  await source.insertMany([...people.map((p) => ({ ...p, mustChangePassword: false, createdBy: null })), person('6ac3a3e88d2afc9d39fe7614', 'test@example.invalid', { password: HASH })]);
+  await users.insertMany([...people, person(OTHER_ID, 'test@example.invalid', { password: HASH })]);
+  await source.insertMany([...people.map((p) => ({ ...p, mustChangePassword: false, createdBy: null })), person(OTHER_ID, 'test@example.invalid', { password: HASH })]);
   client.on('commandStarted', (e) => commands.push(e));
 });
 after(async () => {
@@ -37,11 +41,14 @@ const cli = (...args) => {
 };
 
 test('dry-run ნაგულისხმევია; დადასტურების გარეშე არ იწერება; TamiShop-ის ზოგადი დაცვა რჩება', async () => {
-  const { code, out } = cli();
+  const { code, out } = cli(IDS);
   assert.equal(code, 0, out);
   assert.match(out, /დასამატებელი: 2/);
   assert.doesNotMatch(out, /\$2a\$|test@example/);
-  for (const args of [['--apply'], ['--apply', '--confirm-db=arigato_dev'], ['--apply', '--confirm-db=tamishop_dev', '--force']]) assert.equal(cli(...args).code, 1);
+  for (const args of [['--apply'], ['--apply', '--confirm-db=arigato_dev'], ['--apply', '--confirm-db=tamishop_dev', '--force']]) assert.equal(cli(IDS, ...args).code, 1);
+  // ჩანაწერების სია აშკარად უნდა იყოს მითითებული და სწორი
+  for (const ids of [[], ['--ids='], ['--ids=xyz'], [`--ids=${APPROVED_IDS[0]},${APPROVED_IDS[0]}`], [IDS, `--ids=${OTHER_ID}`], ['--ids=cccccccccccccccccccccccc']]) assert.equal(cli(...ids, '--apply', '--confirm-db=tamishop_dev').code, 1, ids.join());
+  await assert.rejects(copyStaff(client, { log: () => {}, dryRun: false }), /--ids/);
   assert.equal(await target.countDocuments(), 0);
   const db = (databaseName) => ({ db: { databaseName }, host: 'x' });
   assert.throws(() => confirmWriteTarget(db('tamishop_dev'), ['--confirm-db=tamishop_dev']), /აკრძალულია/);

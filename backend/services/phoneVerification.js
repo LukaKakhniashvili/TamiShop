@@ -107,7 +107,7 @@ const verifyPhoneCode = async (user, { requestId, phone: rawPhone, code }) => {
   const now = new Date();
 
   // მცდელობა ითვლება შემოწმებამდე — პარალელური მოთხოვნები ლიმიტს ვერ გასცდება
-  const request = await PhoneVerification.findOneAndUpdate({ ...query, expiresAt: { $gt: now }, attempts: { $lt: MAX_ATTEMPTS } }, { $inc: { attempts: 1 } }, { new: true });
+  const request = await PhoneVerification.findOneAndUpdate({ ...query, expiresAt: { $gt: now }, attempts: { $lt: MAX_ATTEMPTS } }, { $inc: { attempts: 1 } }, { returnDocument: 'after' });
   if (!request) {
     const existing = await PhoneVerification.findOne(query).lean();
     if (!existing) throw httpError(400, 'ვერიფიკაციის კოდი ვერ მოიძებნა. გთხოვთ, მოითხოვოთ ახალი კოდი.', { code: 'CODE_NOT_FOUND' });
@@ -128,7 +128,7 @@ const verifyPhoneCode = async (user, { requestId, phone: rawPhone, code }) => {
     (await User.findOneAndUpdate(
       { _id: user._id, phone: request.previousPhone || { $in: ['', null] } },
       { $set: { phone, phoneVerified: true, phoneVerifiedAt: new Date() } },
-      { new: true }
+      { returnDocument: 'after' }
     ));
   if (!updated) throw httpError(409, 'მოთხოვნა აღარ მოქმედებს. მოითხოვეთ ახალი კოდი.', { code: 'CODE_NOT_FOUND' });
   return updated;

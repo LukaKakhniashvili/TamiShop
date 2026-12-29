@@ -224,7 +224,7 @@ const sendOtp = asyncHandler(async (req, res) => {
         },
         $unset: { verifiedAt: 1, code: 1, createdAt: 1 },
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: 'after' }
     );
   } catch (err) {
     if (err.code !== 11000) throw err;
@@ -288,7 +288,7 @@ const verifyOtp = asyncHandler(async (req, res) => {
   }
 
   if (!otp.matches(code)) {
-    const { attempts } = await Otp.findByIdAndUpdate(otp._id, { $inc: { attempts: 1 } }, { new: true }).lean();
+    const { attempts } = await Otp.findByIdAndUpdate(otp._id, { $inc: { attempts: 1 } }, { returnDocument: 'after' }).lean();
     const left = Math.max(0, Otp.OTP_MAX_ATTEMPTS - attempts);
     fail(400, left ? `კოდი არასწორია. დარჩენილი მცდელობა: ${left}` : 'კოდი არასწორია. მცდელობების ლიმიტი ამოიწურა — მოითხოვეთ ახალი კოდი.', 'CODE_INVALID');
   }
@@ -387,7 +387,7 @@ const resetPassword = asyncHandler(async (req, res) => {
   const user = await User.findOneAndUpdate(
     { resetTokenHash: hashToken(token || ''), resetTokenExpiresAt: { $gt: new Date() }, isActive: true, ...User.CUSTOMERS },
     { $unset: { resetTokenHash: 1, resetTokenExpiresAt: 1 } },
-    { new: true }
+    { returnDocument: 'after' }
   );
   if (!user) {
     res.status(400);

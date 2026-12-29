@@ -37,9 +37,10 @@ const plan = async (client, emails) => {
   const ids = new Set(existing.map((s) => String(s._id)));
   const taken = new Set(existing.map((s) => s.email));
 
-  return records.map(({ record, badHash }) => {
+  const errors = await Promise.all(records.map(({ record }) => new StaffUser(record).validate().then(() => null, (err) => err)));
+  return records.map(({ record, badHash }, i) => {
     let status = 'insert';
-    const invalid = new StaffUser(record).validateSync();
+    const invalid = errors[i];
     if (emails && !emails.includes(record.email)) status = 'excluded';
     else if (ids.has(String(record._id))) status = 'exists';
     else if (taken.has(record.email)) status = 'conflict';
@@ -66,7 +67,7 @@ const importStaff = async (client, { dryRun = true, emails = null, log = console
   if (!dryRun) {
     const staff = client.db(TARGET.db).collection(TARGET.collection);
     // უნიკალურობას ბაზა უზრუნველყოფს პარალელური გაშვებისასაც; სახელი იგივეა, რასაც mongoose ქმნის
-    await staff.createIndex({ email: 1 }, { unique: true, background: true });
+    await staff.createIndex({ email: 1 }, { unique: true });
     for (const item of items.filter((i) => i.status === 'insert')) {
       try {
         await staff.insertOne(item.record);

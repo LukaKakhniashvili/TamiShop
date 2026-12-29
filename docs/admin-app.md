@@ -62,7 +62,7 @@ PowerShell-ში ჯერ: `$env:STAFF_ADMIN_EMAIL='...'; $env:STAFF_ADMIN_PAS
 
 ## 4. საერთო ბაზა და ძველი ვერსიები
 
-მაღაზია და პანელი ერთ ბაზას იყენებს: `tamishop_dev`. მასში ჩაწერა მხოლოდ `copy:staff` და `migrate:legacy` სკრიპტებს შეუძლია, `--confirm-db=tamishop_dev`-ით; დანარჩენი სკრიპტები იქ დაბლოკილია.
+მაღაზია და პანელი ერთ ბაზას იყენებს: `tamishop_dev`. მასში ჩაწერა მხოლოდ `copy:staff` და `migrate:legacy` სკრიპტებს შეუძლია, `--confirm-db=tamishop_dev`-ით; დანარჩენი სკრიპტები იქ დაბლოკილია. `copy:staff` დამატებით ითხოვს გადასატანი ჩანაწერების აშკარა სიას: `--ids=<_id>,<_id>`.
 
 **ძველი backend-ები (`main`, `develop`, `arigato`-ს წინა ვერსია) ამ ბაზასთან აღარ უნდა მუშაობდეს.** ისინი ადმინისტრატორს `users.role`-ით ცნობს, ამიტომ პანელში გათიშული ან იქ არარსებული ადმინისტრატორი მათგან მაინც მართავს მონაცემებს, აუდიტის გარეშე.
 
@@ -98,6 +98,7 @@ npm run migrate:legacy -- --rollback --confirm-db=tamishop_dev
    - ან New → Static Site: Branch `arigato`, Root Directory `admin-frontend`, Build `npm install && npm run build`, Publish `dist`; შემდეგ Redirects/Rewrites: `/*` → `/index.html`, **Rewrite**.
 
    `VITE_API_URL=https://arigato-backend.onrender.com/api`, `VITE_STORE_URL=https://arigato-frontend.onrender.com`
+   Node.js-ის ვერსია სამივე `package.json`-შია (`engines`: 20.19–24). თუ სერვისს `NODE_VERSION` ცვლადი აქვს, ის უპირატესია და ამ შუალედში უნდა იყოს.
 4. განათავსეთ backend, მაშინვე შემდეგ — frontend და პანელი. `VITE_*` ცვლადის შეცვლას ხელახალი build სჭირდება.
 5. **arigato-frontend → Redirects/Rewrites**: `/*` → `/index.html`, Rewrite. ამის გარეშე გვერდის განახლება და წერილებიდან გახსნილი ბმულები 404-ს აბრუნებს.
 6. თუ Render-მა პანელს სხვა მისამართი მისცა, `ADMIN_URL` ზუსტად მას უნდა ემთხვეოდეს.

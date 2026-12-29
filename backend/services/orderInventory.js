@@ -31,13 +31,13 @@ const changeStock = (line, delta) => {
       },
       { $set: { stockQuantity: { $sum: { $map: { input: { $filter: { input: '$variants', as: 'v', cond: '$$v.isActive' } }, as: 'v', in: '$$v.stockQuantity' } } } } },
       { $set: { inStock: { $gt: ['$stockQuantity', 0] } } },
-    ]);
+    ], { updatePipeline: true });
   }
   filter.stockQuantity = delta < 0 ? { $gte: -delta } : { $ne: null };
   return Product.findOneAndUpdate(filter, [
     { $set: { stockQuantity: { $add: ['$stockQuantity', delta] } } },
     { $set: { inStock: { $gt: ['$stockQuantity', 0] } } },
-  ]);
+  ], { updatePipeline: true });
 };
 
 const releaseStock = async (items) => {

@@ -1,7 +1,9 @@
-// ერთჯერადი ოპერაცია: ორი დამტკიცებული ადმინისტრატორის ასლი საერთო ბაზაში.
+// ერთჯერადი ოპერაცია: დამტკიცებული თანამშრომლების ასლი საერთო ბაზაში.
 //
-//   npm run copy:staff                                          — რა ჩაიწერება (არაფერი იწერება)
-//   npm run copy:staff -- --apply --confirm-db=tamishop_dev     — ჩაწერა
+//   npm run copy:staff -- --ids=<_id>,<_id>                                       — რა ჩაიწერება (არაფერი იწერება)
+//   npm run copy:staff -- --ids=<_id>,<_id> --apply --confirm-db=tamishop_dev     — ჩაწერა
+//
+// --ids სავალდებულოა: გადადის მხოლოდ ჩამოთვლილი ჩანაწერები, სხვა — წყაროში არსებობის შემთხვევაშიც არა.
 //
 // წყარო:       arigato_dev.staff_users — მხოლოდ იკითხება
 // დანიშნულება: tamishop_dev.staff_users — ერთადერთი კოლექცია, სადაც სკრიპტი წერს (მხოლოდ insert)
@@ -14,9 +16,14 @@ const { confirmWriteTarget } = require('./dbTarget');
 
 const SOURCE = { db: 'arigato_dev', collection: 'staff_users' };
 const TARGET = { db: 'tamishop_dev', collection: 'staff_users' };
-// ოპერაცია მხოლოდ ამ ანგარიშებზეა დამტკიცებული; სხვა ჩანაწერი წყაროში არსებობის შემთხვევაშიც არ გადადის
-const APPROVED_IDS = ['6a69ec3129d0e994e08c24c3', '6b2fe7b9ba253e79118cdd17'];
 const BCRYPT = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
+
+const assertIds = (ids) => {
+  if (!Array.isArray(ids) || !ids.length) throw new Error('მიუთითეთ დამტკიცებული ჩანაწერები: --ids=<_id>,<_id>');
+  const invalid = ids.filter((id) => !/^[0-9a-f]{24}$/.test(id));
+  if (invalid.length) throw new Error(`არასწორი ID: ${invalid.join(', ')}`);
+  if (new Set(ids).size !== ids.length) throw new Error('ID მეორდება');
+};
 
 const plan = async (client, approvedIds) => {
   const ids = approvedIds.map((id) => new mongoose.mongo.ObjectId(id));
@@ -29,9 +36,10 @@ const plan = async (client, approvedIds) => {
   const missing = approvedIds.filter((id) => !records.some((r) => String(r._id) === id));
   if (missing.length) throw new Error(`${SOURCE.db}.${SOURCE.collection}-ში ვერ მოიძებნა: ${missing.join(', ')}`);
 
-  const items = records.map((record) => {
+  const errors = await Promise.all(records.map((record) => new StaffUser(record).validate().then(() => null, (err) => err)));
+  const items = records.map((record, i) => {
     const problems = [];
-    const invalid = new StaffUser(record).validateSync();
+    const invalid = errors[i];
     if (invalid) problems.push(`არასწორი ველები: ${Object.keys(invalid.errors).join(', ')}`);
     if (record.password && !BCRYPT.test(record.password)) problems.push('შეუთავსებელი პაროლის ჰეში');
     if (existing.some((s) => s.email === record.email && String(s._id) !== String(record._id))) problems.push('ელ. ფოსტა სხვა თანამშრომელს უკავია');
@@ -45,7 +53,8 @@ const plan = async (client, approvedIds) => {
   return { items, unapproved: sourceTotal - records.length, targetTotal: existing.length };
 };
 
-const copyStaff = async (client, { dryRun = true, log = console.log, approvedIds = APPROVED_IDS } = {}) => {
+const copyStaff = async (client, { dryRun = true, log = console.log, approvedIds } = {}) => {
+  assertIds(approvedIds);
   const { items, unapproved, targetTotal } = await plan(client, approvedIds);
   const target = client.db(TARGET.db).collection(TARGET.collection);
   const uniqueEmail = await target.indexes().then((list) => list.some((i) => i.unique && Object.keys(i.key).join() === 'email'), () => false);
@@ -75,21 +84,25 @@ const copyStaff = async (client, { dryRun = true, log = console.log, approvedIds
 };
 
 const parseArgs = (args) => {
-  const unknown = args.filter((a) => a !== '--apply' && !a.startsWith('--confirm-db='));
+  const unknown = args.filter((a) => a !== '--apply' && !a.startsWith('--confirm-db=') && !a.startsWith('--ids='));
   if (unknown.length) throw new Error(`უცნობი პარამეტრი: ${unknown.join(' ')}`);
-  return { dryRun: !args.includes('--apply') };
+  const lists = args.filter((a) => a.startsWith('--ids='));
+  if (lists.length > 1) throw new Error('--ids მხოლოდ ერთხელ მიუთითეთ');
+  const approvedIds = (lists[0] || '').slice('--ids='.length).split(',').map((id) => id.trim().toLowerCase()).filter(Boolean);
+  assertIds(approvedIds);
+  return { dryRun: !args.includes('--apply'), approvedIds };
 };
 
 if (require.main === module) {
   const run = async () => {
-    const { dryRun } = parseArgs(process.argv.slice(2));
+    const { dryRun, approvedIds } = parseArgs(process.argv.slice(2));
     if (!process.env.MONGO_URI) throw new Error('MONGO_URI არ არის მითითებული');
     const client = new mongoose.mongo.MongoClient(process.env.MONGO_URI);
     try {
       if (!dryRun) confirmWriteTarget({ db: client.db(TARGET.db), host: client.options.srvHost }, process.argv, { authorizedDb: TARGET.db });
       await client.connect();
-      await copyStaff(client, { dryRun });
-      if (dryRun) console.log(`\nარაფერი ჩაწერილა. შესასრულებლად: npm run copy:staff -- --apply --confirm-db=${TARGET.db}`);
+      await copyStaff(client, { dryRun, approvedIds });
+      if (dryRun) console.log(`\nარაფერი ჩაწერილა. შესასრულებლად: npm run copy:staff -- --ids=${approvedIds.join(',')} --apply --confirm-db=${TARGET.db}`);
     } finally {
       await client.close();
     }
@@ -100,4 +113,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { copyStaff, SOURCE, TARGET, APPROVED_IDS };
+module.exports = { copyStaff, SOURCE, TARGET };
