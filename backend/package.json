@@ -18,6 +18,7 @@
     "staff:provision": "node utils/provisionStaff.js",
     "staff:mfa-reset": "node utils/resetStaffMfa.js",
     "access:hash": "node utils/securityKeys.js access-hash",
+    "email:test": "node utils/sendTestEmail.js",
     "mfa:key": "node utils/securityKeys.js mfa-key",
     "test": "node --test --test-concurrency=4 \"test/*.test.js\""
   },

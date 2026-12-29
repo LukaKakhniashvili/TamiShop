@@ -51,7 +51,7 @@ const sendOrderConfirmationEmail = async (order) => {
     { _id: order._id },
     result.sent
       ? { $set: { 'notifications.confirmationEmailSentAt': new Date() }, $unset: { 'notifications.confirmationEmailError': 1 } }
-      : { $set: { 'notifications.confirmationEmailError': result.error || (result.mock ? 'SMTP not configured' : 'unknown') } }
+      : { $set: { 'notifications.confirmationEmailError': result.error || (result.mock ? 'EMAIL_CONSOLE_ONLY' : 'unknown') } }
   );
 };
 

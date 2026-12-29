@@ -45,6 +45,8 @@ app.use(compression());
 app.use(express.json({ limit: '10mb' }));
 app.use(cookieParser());
 app.use(noSqlGuard);
+// მოთხოვნების ლოგში ელ. ფოსტა და ტოკენი არ იწერება
+morgan.token('url', (req) => (req.originalUrl || req.url).replace(/([?&](?:email|token)=)[^&]*/gi, '$1***'));
 if (!['production', 'test'].includes(process.env.NODE_ENV)) app.use(morgan('dev'));
 
 app.get('/api/health', (req, res) => res.json({ status: 'ok' }));

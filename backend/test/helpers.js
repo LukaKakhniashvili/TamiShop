@@ -1,4 +1,6 @@
 // ტესტები იყენებს დროებით, მეხსიერებაში გაშვებულ MongoDB-ს. .env არ იკითხება — რეალური ბაზა, SMTP და ბანკი არ გამოიყენება.
+// utils/-ის ბრძანებები .env-ს თვითონ კითხულობს — ტესტი დეველოპერის პარამეტრებზე არ უნდა იყოს დამოკიდებული
+require('dotenv').config = () => ({ parsed: {} });
 process.env.NODE_ENV = 'test';
 process.env.JWT_SECRET = 'test-secret';
 process.env.CLIENT_URL = 'http://shop.test';

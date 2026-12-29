@@ -73,7 +73,7 @@ npm run migrate
 - `NODE_ENV=production`, ძლიერი `JWT_SECRET`, `CLIENT_URL` და `PUBLIC_API_URL` რეალური HTTPS მისამართებით. პროქსის უკან — `TRUST_PROXY=1`.
 - **რეკომენდებულია `SERVE_FRONTEND=true`**: backend ემსახურება `frontend/dist`-ს და ყოველ გვერდს სერვერზევე უმატებს სათაურს, აღწერას, canonical-ს, Open Graph-სა და სტრუქტურირებულ მონაცემებს. ამ დროს frontend ააწყვეთ `VITE_API_URL=/api`-ით. ცალკე ჰოსტინგზე ეს მონაცემები მხოლოდ ბრაუზერში ემატება და სოციალური ქსელები მათ ვერ ხედავენ.
 - **ბარათით გადახდა**: `CARD_PAYMENTS_ENABLED=true` და ბანკის credentials. Callback მისამართი: `<PUBLIC_API_URL>/api/payments/callback/bog` (ან `tbc`). სატესტო გადახდის გვერდი მუშაობს მხოლოდ development-ში; production-ში ბანკი credentials-ის გარეშე მიუწვდომელია.
-- **ელ. ფოსტა**: SMTP-ის გარეშე წერილები მხოლოდ კონსოლში იბეჭდება — რეგისტრაცია და პაროლის აღდგენა SMTP-ს საჭიროებს.
+- **ელ. ფოსტა**: `EMAIL_PROVIDER=smtp` ან `resend` — [docs/resend-email-integration.md](docs/resend-email-integration.md). რეგისტრაციასა და პაროლის აღდგენას მომუშავე პროვაიდერი სჭირდება. Render Free SMTP-ს ბლოკავს — იქ საჭიროა `resend`.
 - **⚠ SMS პროვაიდერი აუცილებელია**: შეკვეთას დადასტურებული ტელეფონი სჭირდება. პროვაიდერის გარეშე production-ში ახალი ნომერი ვერ დადასტურდება, ანუ კლიენტი, რომელსაც ანგარიშზე ნომერი არ აქვს, ვერ შეუკვეთავს. დამატება: ფუნქცია `send({ to, text })` ფაილში `backend/services/sms/`, ჩანაწერი `PROVIDERS`-ში და `SMS_PROVIDER=<სახელი>`.
 - **წვდომის კოდი და პანელის ორეტაპიანი ავტორიზაცია**: [docs/access-and-mfa.md](docs/access-and-mfa.md). `STAFF_MFA_ENCRYPTION_KEY` სავალდებულოა — მის გარეშე პანელში შესვლა დაბლოკილია.
 - **სატესტო კოდი**: `OTP_TEST_MODE=true` — კოდი ყოველთვის `000000`, SMS არ იგზავნება. მოქმედებს მხოლოდ `NODE_ENV=development` ან `test`-ზე.

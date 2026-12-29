@@ -93,7 +93,8 @@ npm run migrate:legacy -- --rollback --confirm-db=tamishop_dev
    | `TRUST_PROXY` | `1` — ამის გარეშე შესვლის ლიმიტი ყველა მომხმარებელს საერთო ექნება |
    | `PUBLIC_API_URL` | `https://arigato-backend.onrender.com` |
    | `SMS_PROVIDER` | პროვაიდერის დამატების შემდეგ. მანამდე ახალი კლიენტი ტელეფონს ვერ დაადასტურებს და ვერ შეუკვეთავს |
-   | `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, SMTP, Google | უცვლელი |
+   | ელ. ფოსტა | [resend-email-integration.md](resend-email-integration.md) |
+   | `MONGO_URI`, `JWT_SECRET`, `CLIENT_URL`, Google | უცვლელი |
 
    `OTP_TEST_MODE` production-ში იგნორირდება.
 3. **arigato-admin** — ერთ-ერთი გზით:

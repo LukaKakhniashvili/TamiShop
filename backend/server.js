@@ -4,11 +4,13 @@ const app = require('./app');
 const { expireUnpaidOrders } = require('./services/orderPayments');
 const { warnGateConfig } = require('./services/accessGate');
 const { warnMfaConfig } = require('./services/staffMfa');
+const { warnEmailConfig } = require('./services/email/config');
 const { assertTokenConfig } = require('./services/tokens');
 
 assertTokenConfig();
 warnGateConfig();
 warnMfaConfig();
+warnEmailConfig();
 
 const EXPIRY_INTERVAL_MS = 5 * 60 * 1000;
 const PORT = process.env.PORT || 5000;

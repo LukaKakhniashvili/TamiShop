@@ -1,13 +1,10 @@
-const nodemailer = require('nodemailer');
-const { BRAND_NAME } = require('../../constants/brand');
+const { providerName, getProvider, isConsoleOnly, configErrors, canDeliver } = require('./config');
+const { EMAIL_ERRORS, EmailError } = require('./errors');
 
 /*
- * ერთადერთი ელ. ფოსტის სერვისი — ყველა წერილი (ვერიფიკაცია, შეკვეთის დადასტურება ...) იგზავნება
- * ერთი transporter-ით და ერთი გამგზავნით. განსხვავდება მხოლოდ თემა და შაბლონი (templates.js).
- *
- * გამგზავნი: "Arigato" <SMTP_USER> — მისამართი არასდროს იქმნება დინამიკურად. Gmail SMTP-ის
- * შემთხვევაში From უნდა იყოს იგივე ანგარიში, რომლითაც ავტორიზაცია ხდება (წინააღმდეგ შემთხვევაში
- * Gmail გადაწერს From-ს და DMARC-ის შესაბამისობა ირღვევა).
+ * ერთადერთი ელ. ფოსტის სერვისი — ყველა წერილი (ვერიფიკაცია, შეკვეთის დადასტურება ...) აქედან იგზავნება.
+ * პროვაიდერს (SMTP ან Resend) EMAIL_PROVIDER ირჩევს: config.js, providers/. დანარჩენი კოდი პროვაიდერს
+ * პირდაპირ არ იძახებს. განსხვავდება მხოლოდ თემა და შაბლონი (templates.js).
  */
 
 const decodeEntities = (s) =>
@@ -34,40 +31,22 @@ const htmlToText = (html) =>
     .trim();
 
 // ლოგში მხოლოდ მიმღების დომენი — სრული მისამართი პერსონალური მონაცემია
-const recipientDomain = (to) => `*@${String(to).split('@')[1] || '?'}`;
+const maskRecipient = (to) => `*@${String(to).split('@')[1] || '?'}`;
 
-const isLogOnly = () =>
-  process.env.EMAIL_DELIVERY === 'log' || !(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
+// ზუსტად ერთი მისამართი — სია, სახელი ან ჰედერის ჩამატება დაუშვებელია
+const ADDRESS_RE = /^[^\s@<>"(),;:[\]\\]+@[^\s@<>"(),;:[\]\\]+\.[^\s@<>"(),;:[\]\\]+$/;
 
-/** production-ში კოდი კონსოლში არ უნდა დაიბეჭდოს: SMTP-ის გარეშე წერილით დადასტურება მიუწვდომელია */
-const canDeliver = () => !isLogOnly() || process.env.NODE_ENV !== 'production';
-
-let transporter = null;
-const getTransporter = () => {
-  if (isLogOnly()) return null;
-  if (!transporter) {
-    transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT) || 587,
-      secure: process.env.SMTP_SECURE === 'true',
-      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-      connectionTimeout: 10000,
-      socketTimeout: 15000,
-    });
-  }
-  return transporter;
+/** სტრუქტურირებული ლოგი: თემა, ტექსტი, კოდები, ბმულები და პროვაიდერის შეტყობინება აქ არასდროს ხვდება */
+const logResult = (result, { type, to, code, providerCode, messageId }) => {
+  const line = JSON.stringify({ event: 'email', type, provider: providerName(), to: maskRecipient(to), result, code, providerCode, messageId, at: new Date().toISOString() });
+  if (result === 'accepted') console.log(line);
+  else console.error(line);
 };
-
-/** გამგზავნის იდენტობა — ყველა წერილისთვის ერთი და იგივე */
-const senderIdentity = () => ({
-  from: { name: BRAND_NAME, address: process.env.SMTP_USER },
-  // არასავალდებულო: პასუხები სხვა (მაგ. support@) მისამართზე
-  ...(process.env.EMAIL_REPLY_TO ? { replyTo: process.env.EMAIL_REPLY_TO } : {}),
-});
 
 /**
  * ელ. წერილის გაგზავნა. შეცდომას არ აგდებს — აბრუნებს { sent, mock?, messageId?, error? }.
- * თითოეულ გაგზავნაზე ერთი მცდელობა (ავტომატური განმეორება არ ხდება).
+ * sent: true ნიშნავს, რომ პროვაიდერმა წერილი მიიღო; error — EMAIL_ERRORS-ის კოდი.
+ * თითოეულ გაგზავნაზე ერთი მცდელობა: არც განმეორება ხდება, არც სხვა პროვაიდერზე გადართვა.
  *
  * @param {object} p
  * @param {string} p.type    — წერილის ტიპი ლოგისთვის ('verification', 'order_confirmation' ...)
@@ -75,39 +54,28 @@ const senderIdentity = () => ({
  * @param {string} p.subject
  * @param {string} p.html
  * @param {string} [p.text]  — plain-text ვერსია; თუ არ არის, იქმნება HTML-დან
+ * @param {string} [p.idempotencyKey] — ერთი მოვლენის წერილი მეორედ არ იგზავნება (Resend, 24 საათი)
  */
-/** საბოლოო წერილი (nodemailer-ის ფორმატით) — ყველა ტიპისთვის ერთნაირი ჰედერები და multipart/alternative */
-const buildMessage = ({ to, subject, html, text }) => ({
-  ...senderIdentity(),
-  to,
-  subject,
-  text: text || htmlToText(html),
-  html,
-});
+const sendEmail = async ({ type = 'generic', to, subject, html, text, idempotencyKey }) => {
+  const message = { to, subject, html, text: text || htmlToText(html), replyTo: process.env.EMAIL_REPLY_TO || undefined, idempotencyKey };
 
-const sendEmail = async ({ type = 'generic', ...content }) => {
-  const message = buildMessage(content);
-  const { to } = message;
-  const t = getTransporter();
-
-  if (!t) {
-    // SMTP-ის გარეშე (development / EMAIL_DELIVERY=log) კონსოლი არის „მიწოდების არხი" — სრული ტექსტი იბეჭდება
-    console.log(`\n======================================\n[MOCK EMAIL] type=${type}\nTo: ${to}\nSubject: ${message.subject}\n\n${message.text}\n======================================\n`);
+  if (isConsoleOnly()) {
+    // development / test: კონსოლი არის „მიწოდების არხი" — სრული ტექსტი იბეჭდება
+    console.log(`\n======================================\n[MOCK EMAIL] type=${type}\nTo: ${to}\nSubject: ${subject}\n\n${message.text}\n======================================\n`);
     return { sent: false, mock: true };
   }
 
   try {
-    const info = await t.sendMail(message);
-    console.log(
-      `[email] type=${type} to=${recipientDomain(to)} result=sent messageId=${info.messageId} response="${String(info.response || '').slice(0, 120)}"`
-    );
-    return { sent: true, messageId: info.messageId };
-  } catch (error) {
-    console.error(
-      `[email] type=${type} to=${recipientDomain(to)} result=failed code=${error.code || '-'} responseCode=${error.responseCode || '-'} error="${error.message}"`
-    );
-    return { sent: false, error: error.message };
+    if (configErrors().length) throw new EmailError(EMAIL_ERRORS.NOT_CONFIGURED);
+    if (typeof to !== 'string' || !ADDRESS_RE.test(to)) throw new EmailError(EMAIL_ERRORS.RECIPIENT);
+    const { messageId } = await getProvider().send(message);
+    logResult('accepted', { type, to, messageId });
+    return { sent: true, messageId };
+  } catch (err) {
+    const code = err instanceof EmailError ? err.code : EMAIL_ERRORS.PROVIDER;
+    logResult('failed', { type, to, code, providerCode: err instanceof EmailError ? err.providerCode : undefined });
+    return { sent: false, error: code };
   }
 };
 
-module.exports = { canDeliver, sendEmail, buildMessage, htmlToText };
+module.exports = { canDeliver, sendEmail, htmlToText };

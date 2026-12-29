@@ -285,4 +285,13 @@ const orderStatusEmail = ({ order, orderUrl }) =>
     footerNote: `ეს წერილი გამოგზავნილია თქვენი შეკვეთის შესახებ ${BRAND.name}-ზე.`,
   });
 
-module.exports = { staffIdentityEmail, passwordResetEmail, orderStatusEmail, verificationEmail, orderConfirmationEmail };
+/** npm run email:test */
+const testEmail = () =>
+  simpleEmail({
+    subject: `${BRAND.name} — საცდელი წერილი`,
+    heading: 'საცდელი წერილი',
+    paragraphs: ['ეს წერილი ამოწმებს ელ. ფოსტის კონფიგურაციას. პასუხი ან მოქმედება საჭირო არ არის.'],
+    footerNote: `გამოგზავნილია ${BRAND.name}-ის სერვერის საცდელი ბრძანებით.`,
+  });
+
+module.exports = { testEmail, staffIdentityEmail, passwordResetEmail, orderStatusEmail, verificationEmail, orderConfirmationEmail };

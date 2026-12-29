@@ -233,7 +233,7 @@ const sendOtp = asyncHandler(async (req, res) => {
     rejectCooldown(res, Math.max(1, secondsUntil(resendAt, now)));
   }
 
-  // წარმატება ბრუნდება მხოლოდ მას შემდეგ, რაც SMTP სერვერმა წერილი მიიღო
+  // წარმატება ბრუნდება მხოლოდ მას შემდეგ, რაც პროვაიდერმა წერილი მიიღო
   const result = await sendVerificationEmail({
     to: email,
     code,
@@ -243,7 +243,7 @@ const sendOtp = asyncHandler(async (req, res) => {
     // წერილი არ გაიგზავნა — კოდი უქმდება, რომ მომხმარებელმა ლოდინის გარეშე სცადოს თავიდან
     await Otp.deleteOne({ _id: otp._id });
     res.status(502);
-    throw new Error('ვერიფიკაციის კოდის გაგზავნა ვერ მოხერხდა. სცადეთ ცოტა ხანში.');
+    throw Object.assign(new Error('ვერიფიკაციის კოდის გაგზავნა ვერ მოხერხდა. სცადეთ ცოტა ხანში.'), { details: { code: 'EMAIL_FAILED' } });
   }
 
   res.json({ message: 'ვერიფიკაციის კოდი გაიგზავნა', ...codeTimers(otp) });
