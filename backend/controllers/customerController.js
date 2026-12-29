@@ -1,7 +1,8 @@
-/* კლიენტების მართვა პანელიდან (customers.manage). თანამშრომლები: staffController.js */
+/* კლიენტების მართვა პანელიდან (customers.* უფლებები). თანამშრომლები: staffController.js */
 const asyncHandler = require('express-async-handler');
 const User = require('../models/User');
 const Order = require('../models/Order');
+const { assertPermission, hasPermission } = require('../middleware/auth');
 const { sendCsv, csvDate, csvPhone } = require('../utils/csv');
 const { escapeRegex, httpError, isId, text } = require('../utils/helpers');
 
@@ -16,21 +17,23 @@ const findCustomer = async (id) => {
   return customer;
 };
 
-// @desc    კლიენტი და მისი ბოლო შეკვეთები
+// @desc    კლიენტი და (orders.view უფლებით) მისი ბოლო შეკვეთები
 // @route   GET /api/customer-details/:id
 const getCustomer = asyncHandler(async (req, res) => {
   const customer = await findCustomer(req.params.id);
+  if (!hasPermission(req, 'orders.view')) return res.json({ ...customer.toObject(), orders: null, orderCount: null });
   const [orders, orderCount] = await Promise.all([
     Order.find({ user: customer._id }).sort('-createdAt').limit(20).select('orderNumber status totalPrice createdAt').lean(),
     Order.countDocuments({ user: customer._id }),
   ]);
-  res.json({ ...customer.toObject(), orders, orderCount });
+  return res.json({ ...customer.toObject(), orders, orderCount });
 });
 
 // @desc    ანგარიშის გათიშვა/გააქტიურება. გათიშულის ტოკენი მაშინვე აღარ მოქმედებს (middleware/auth.js)
 // @route   PUT /api/customer-status-update/:id   body: { isActive: boolean }
 const updateCustomerStatus = asyncHandler(async (req, res) => {
   if (typeof req.body.isActive !== 'boolean') throw httpError(400, 'არასწორი სტატუსი');
+  assertPermission(req, req.body.isActive ? 'customers.activate' : 'customers.deactivate');
   const customer = await findCustomer(req.params.id);
   customer.isActive = req.body.isActive;
   await customer.save();
@@ -51,7 +54,7 @@ const CUSTOMER_COLUMNS = [
 
 // @desc    კლიენტების ექსპორტი CSV-ში — თანამშრომლები სხვა კოლექციაშია და აქ არასდროს ხვდება
 // @route   GET /api/customer-export?search=&status=active|inactive&from=YYYY-MM-DD&to=YYYY-MM-DD
-// @access  Private/Admin
+// @access  customers.export
 const exportCustomers = asyncHandler(async (req, res) => {
   const { status, from, to } = req.query;
   const filter = { ...User.CUSTOMERS };

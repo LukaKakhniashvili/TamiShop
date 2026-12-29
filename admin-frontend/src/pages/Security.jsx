@@ -1,35 +1,15 @@
 import { useState } from 'react';
 import api, { errorText } from '../api/axios';
+import { MfaConfirmation } from '../components/Confirmation';
 import Icon from '../components/Icon';
 import LoadError from '../components/LoadError';
-import { EXPIRED_TEXT, Enroll, RecoveryCodes, useSubmit } from '../components/mfa';
+import { EXPIRED_TEXT, Enroll, RecoveryCodes } from '../components/mfa';
 import Overlay from '../components/Overlay';
-import { Alert, Field, IconInput, Loader, PasswordInput, Submit } from '../components/ui';
+import { Alert, Loader } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
-import { useConfirm, useToast } from '../context/UIContext';
+import { useConfirmAction, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import { longDateTime } from '../utils/date';
-
-/** მგრძნობიარე მოქმედებამდე ხელახალი დადასტურება: პაროლი და კოდი. children — დამატებითი ველები */
-export const StepUp = ({ onConfirm, submitText = 'გაგრძელება', allowRecovery = false, children }) => {
-  const [form, setForm] = useState({ password: '', code: '' });
-  const set = (key) => (e) => setForm({ ...form, [key]: e.target.value });
-  const { error, busy, submit } = useSubmit(
-    () => onConfirm(form),
-    () => setForm((f) => ({ ...f, code: '' }))
-  );
-  return (
-    <form className="form-stack" onSubmit={submit} noValidate>
-      {children}
-      <Alert>{error}</Alert>
-      <Field label="თქვენი პაროლი"><PasswordInput value={form.password} onChange={set('password')} autoComplete="current-password" disabled={busy} /></Field>
-      <Field label={allowRecovery ? 'Authenticator-ის ან აღდგენის კოდი' : 'Authenticator-ის კოდი'} hint="ყოველი კოდი ერთხელ მიიღება; თუ ახლახან გამოიყენეთ, დაელოდეთ შემდეგს.">
-        <IconInput icon="shield" value={form.code} onChange={set('code')} inputMode={allowRecovery ? undefined : 'numeric'} autoComplete="one-time-code" maxLength={20} disabled={busy} />
-      </Field>
-      <Submit loading={busy} className="btn-primary" disabled={busy || !form.password || !form.code.trim()}>{submitText}</Submit>
-    </form>
-  );
-};
 
 const STATUS = { active: ['pill-success', 'აქტიური'], expired: ['pill-neutral', 'ვადაგასული'], revoked: ['pill-danger', 'გაუქმებული'] };
 
@@ -57,21 +37,17 @@ const Device = ({ device, onRevoke, busy }) => {
 const Security = () => {
   const { staff, startSession } = useAuth();
   const toast = useToast();
-  const confirm = useConfirm();
+  const confirmAction = useConfirmAction();
   const [dialog, setDialog] = useState(null); // { type: 'replace' | 'enroll' | 'recovery' | 'codes', ... }
   const [busy, setBusy] = useState(false);
   const { data, error, reload } = useRequest((signal) => api.get('/admin-auth-device-list', { signal }).then((r) => r.data), '', { keep: true });
   const close = () => setDialog(null);
   const revoke = async (path, title, message) => {
-    if (!(await confirm({ title, message, confirmText: 'გაუქმება' }))) return;
     setBusy(true);
-    try {
-      await api.delete(path);
-      toast({ title: 'წვდომა გაუქმდა', description: 'შემდეგ შესვლაზე კოდი მოითხოვება' });
-    } catch (err) {
-      toast({ type: 'error', title: errorText(err) });
-    }
+    const done = await confirmAction(() => api.delete(path), { title, message, confirmText: 'მოწყობილობის გაუქმება', cancelText: 'დახურვა' });
     setBusy(false);
+    if (!done) return;
+    toast({ title: 'წვდომა გაუქმდა', description: 'შემდეგ შესვლაზე კოდი მოითხოვება' });
     reload();
   };
   const active = data?.devices.filter((d) => d.status === 'active').length;
@@ -111,9 +87,9 @@ const Security = () => {
       )}
       <Overlay open={Boolean(dialog)} onClose={close} side="center" title={{ replace: 'Authenticator-ის შეცვლა', enroll: 'ორეტაპიანი ავტორიზაციის გააქტიურება' }[dialog?.type] || 'აღდგენის კოდები'}>
         {dialog?.type === 'replace' && (
-          <StepUp allowRecovery onConfirm={async (form) => setDialog({ type: 'enroll', challenge: (await api.post('/admin-auth-mfa-replace', form)).data.challenge })}>
+          <MfaConfirmation allowRecovery submitText="გაგრძელება" onCancel={close} onConfirm={async (form) => setDialog({ type: 'enroll', challenge: (await api.post('/admin-auth-mfa-replace', form)).data.challenge })}>
             <Alert type="info">მიმდინარე Authenticator მოქმედებს, სანამ ახალს არ დაადასტურებთ. შემდეგ სხვა სესიები და სანდო მოწყობილობები გაუქმდება.</Alert>
-          </StepUp>
+          </MfaConfirmation>
         )}
         {dialog?.type === 'enroll' && (
           <Enroll
@@ -132,9 +108,9 @@ const Security = () => {
           />
         )}
         {dialog?.type === 'recovery' && (
-          <StepUp submitText="ახალი კოდების შექმნა" onConfirm={async (form) => setDialog({ type: 'codes', codes: (await api.post('/admin-auth-mfa-recovery-codes', form)).data.recoveryCodes })}>
+          <MfaConfirmation submitText="ახალი კოდების შექმნა" onCancel={close} onConfirm={async (form) => setDialog({ type: 'codes', codes: (await api.post('/admin-auth-mfa-recovery-codes', form)).data.recoveryCodes })}>
             <Alert type="info">ძველი აღდგენის კოდები აღარ იმოქმედებს.</Alert>
-          </StepUp>
+          </MfaConfirmation>
         )}
         {dialog?.type === 'codes' && (
           <RecoveryCodes

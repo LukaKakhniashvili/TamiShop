@@ -30,7 +30,7 @@ const {
 } = require('../services/orderInventory');
 const { sendOrderStatusEmail } = require('../services/email/emailService');
 const { sendCsv, csvDate, csvPhone } = require('../utils/csv');
-const { staffName } = require('../middleware/auth');
+const { assertPermission, hasPermission, staffName } = require('../middleware/auth');
 const { text, httpError, escapeRegex, isId } = require('../utils/helpers');
 const { PHONE_RE, hasRegisteredPhone } = require('../utils/phone');
 
@@ -332,10 +332,13 @@ const notifyStatusChange = async (order) => {
 };
 
 // შეკვეთა ადმინისთვის: სრული ინფორმაცია, ისტორია და ამ სტატუსიდან დაშვებული მოქმედებები
-const adminOrder = async (order) => {
+/** თითო სტატუსს თავისი უფლება აქვს; გაუქმება დამოუკიდებელია */
+const statusPermission = (status) => (status === 'cancelled' ? 'orders.cancel' : `orders.status.${status}`);
+/** allowedTransitions: რა არის შესაძლებელი და რისი უფლება აქვს ამ თანამშრომელს */
+const adminOrder = async (req, order) => {
   await order.populate('user', 'firstName lastName email');
   const { idempotencyKey, salesCounted, stockReserved, __v, ...rest } = order.toObject();
-  return { ...rest, allowedTransitions: ORDER_TRANSITIONS[order.status] || [] };
+  return { ...rest, allowedTransitions: (ORDER_TRANSITIONS[order.status] || []).filter((s) => hasPermission(req, statusPermission(s))) };
 };
 const findOrder = async (id) => {
   const order = isId(id) ? await Order.findById(id) : null;
@@ -345,16 +348,17 @@ const findOrder = async (id) => {
 
 // @desc    ერთი შეკვეთის სრული დეტალები (ადმინი)
 // @route   GET /api/order-admin-details/:id
-// @access  Private/Admin, Manager
-const getOrderAdminDetails = asyncHandler(async (req, res) => res.json(await adminOrder(await findOrder(req.params.id))));
+// @access  orders.details.view
+const getOrderAdminDetails = asyncHandler(async (req, res) => res.json(await adminOrder(req, await findOrder(req.params.id))));
 
 // @desc    შეკვეთის სტატუსის განახლება — მხოლოდ ORDER_TRANSITIONS-ით დაშვებული გადასვლა
 // @route   PUT /api/order-status-update/:id   body: { status, currentStatus? }
 //          currentStatus — რას ხედავს ადმინი; თუ ამასობაში შეიცვალა — 409
-// @access  Private/Admin, Manager
+// @access  orders.status.<სტატუსი>; გაუქმება — orders.cancel
 const updateOrderStatus = asyncHandler(async (req, res) => {
   const { status, currentStatus } = req.body;
   if (!ORDER_STATUSES.includes(status)) throw httpError(400, 'არასწორი სტატუსი');
+  if (status !== 'pending') assertPermission(req, statusPermission(status)); // მოლოდინში დაბრუნება არავის შეუძლია — ქვემოთ უარყოფილია
   const order = await findOrder(req.params.id);
   const previous = order.status;
   const conflict = () => httpError(409, 'შეკვეთის სტატუსი უკვე შეიცვალა. განაახლეთ მონაცემები და სცადეთ თავიდან.', { code: 'ORDER_STATUS_CONFLICT' });
@@ -378,7 +382,8 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
   // მარაგი, პრომოკოდი და გაყიდვების მთვლელი ბრუნდება ზუსტად ერთხელ. გადახდის სტატუსი არ იცვლება
   if (status === 'cancelled') await releaseOrderResources(order._id);
   notifyStatusChange(updated).catch((err) => console.error('[email] order status failed:', err.message));
-  res.json(await adminOrder(await findOrder(req.params.id)));
+  res.locals.audit = { details: `${ORDER_STATUS_LABELS[previous]} → ${ORDER_STATUS_LABELS[status]}` };
+  res.json(await adminOrder(req, await findOrder(req.params.id)));
 });
 
 const money = (n) => Number((n || 0).toFixed(2));
@@ -408,7 +413,7 @@ const ORDER_COLUMNS = [
 
 // @desc    შეკვეთების ექსპორტი CSV-ში: ყველა გაფილტრული შეკვეთა, გვერდების გარეშე
 // @route   GET /api/order-export   (იგივე ფილტრები, რაც order-list)
-// @access  Private/Admin, Manager
+// @access  orders.export
 const exportOrders = asyncHandler(async (req, res) => {
   const cursor = Order.find(buildAdminOrderFilter(req.query)).populate('user', 'email').sort('-createdAt').lean().cursor();
   await sendCsv(res, { name: 'arigato_orders', columns: ORDER_COLUMNS, cursor });

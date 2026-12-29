@@ -14,7 +14,7 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
 const StaffUser = require('../models/StaffUser');
-const { STAFF_ROLES } = require('../constants/staff');
+const { LEGACY_ROLES } = require('../constants/staff');
 const { confirmWriteTarget } = require('./dbTarget');
 const { toStaffRecord } = require('./migrateStaff');
 
@@ -25,7 +25,7 @@ const BCRYPT = /^\$2[aby]\$\d{2}\$[./A-Za-z0-9]{53}$/;
 
 /** რა მოხდება თითოეულ ანგარიშთან: insert | exists | conflict | invalid | excluded. emails: null — სია მითითებული არ არის */
 const plan = async (client, emails) => {
-  const users = await client.db(SOURCE.db).collection(SOURCE.collection).find({ role: { $in: STAFF_ROLES } }, { projection: FIELDS }).sort({ createdAt: 1 }).toArray();
+  const users = await client.db(SOURCE.db).collection(SOURCE.collection).find({ role: { $in: LEGACY_ROLES } }, { projection: FIELDS }).sort({ createdAt: 1 }).toArray();
   const records = users.map((user) => {
     const record = toStaffRecord(user);
     // მოდელისთვის შეუთავსებელი ჰეშით შესვლა შეუძლებელია — ასეთი პაროლი არ გადადის

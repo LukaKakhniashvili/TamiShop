@@ -99,7 +99,7 @@ npm run migrate
 - **ფილტრები**: კატეგორიის ფილტრებს ადმინი განსაზღვრავს (პანელი → კატეგორიები), მნიშვნელობებს — პროდუქტის გვერდზე. ქვეკატეგორია მშობლის ფილტრებსაც იყენებს.
 - **გადაუხდელი ბარათის შეკვეთა** მარაგს დროებით იკავებს; გაუქმების ან ვადის ამოწურვისას მარაგი ბრუნდება.
 - **კალათის სინქრონიზაცია**: პირველი შესვლისას სტუმრის და ანგარიშის კალათები ერთიანდება, გასვლისას ბრაუზერის კალათა სუფთავდება.
-- **თარგმანი**: ტექსტი კოდში ქართულად იწერება — `t('კალათა')`; ინგლისური — `frontend/src/i18n/en.js`. პროდუქტების და კატეგორიების სახელები ბაზიდან მოდის და ერთ ენაზეა. პანელი მხოლოდ ქართულია.
+- **თარგმანი**: ტექსტი კოდში ქართულად იწერება — `t('კალათა')`; ინგლისური — `frontend/src/i18n/en.js`. პროდუქტების და კატეგორიების სახელები ბაზიდან მოდის და ერთ ენაზეა. პანელი ქართულია; ორენოვანია მხოლოდ როლების გვერდი.
 
 ## ტესტები
 
@@ -145,7 +145,9 @@ cd admin-frontend && npm run build
 
 `admin-auth-login` და `admin-auth-mfa-*` (შესვლის ეტაპები), `admin-auth-logout`, `admin-auth-profile`, `admin-auth-password-change`, `admin-auth-device-*` — სრული სია: [docs/access-and-mfa.md](docs/access-and-mfa.md#7-api). ქვემოთ ყველაფერს პანელის ტოკენი სჭირდება — კლიენტის ტოკენი არ მიიღება.
 
-### ადმინისტრატორი და მენეჯერი
+### პანელი
+
+ყოველ endpoint-ს თავისი უფლება აქვს; როლებს ადმინისტრატორი პანელიდან მართავს — [docs/dynamic-rbac.md](docs/dynamic-rbac.md#7-backend).
 
 - `product-create`, `product-update/:id`; `category-create`, `category-update/:id`, `category-delete/:id`, `category-reorder`
 - `brand-*`, `banner-*`, `campaign-*`, `promo-code-*`, `bundle-*`: `admin-list`, `create`, `update/:id`, `delete/:id`
@@ -153,12 +155,11 @@ cd admin-frontend && npm run build
 - `admin-dashboard`; `product-admin-list`, `product-admin-details/:id`, `category-admin-list` (გამორთულებიც)
 - `order-list`, `order-admin-details/:id`, `order-status-update/:id` `{ status, currentStatus? }`, `order-export` (CSV, `order-list`-ის ფილტრებით), `store-settings-full`, `image-upload`
 
-### მხოლოდ ადმინისტრატორი
-
-`product-delete/:id`, `store-settings-update`
-
+- `product-delete/:id`, `store-settings-update`
 - კლიენტები: `customer-list`, `customer-details/:id`, `customer-status-update/:id`, `customer-export` (CSV: `search`, `status`, `from`, `to`)
 - თანამშრომლები: `admin-user-list`, `admin-user-create`, `admin-user-details/:id`, `admin-user-update/:id`, `admin-user-role-update/:id`, `admin-user-status-update/:id`, `admin-user-password-reset/:id`, `admin-user-password-expire/:id`, `admin-user-sessions-revoke/:id`, `admin-user-mfa-reset/:id`, `admin-user-delete/:id`
+- როლები: `permission-list`, `role-list`, `role-details/:id`, `role-create`, `role-update/:id`, `role-status-update/:id`, `role-duplicate/:id`, `role-delete/:id`
+- აუდიტი: `audit-list`, `audit-details/:id`, `audit-export` (CSV)
 
 ბანკის callback (`/api/payments/callback/:bank`) უცვლელია.
 

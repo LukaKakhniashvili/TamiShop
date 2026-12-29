@@ -2,7 +2,8 @@ import { useState } from 'react';
 import api, { errorText } from '../api/axios';
 import Icon from '../components/Icon';
 import { Alert, Loader, Pagination, Submit } from '../components/ui';
-import { useConfirm, useToast } from '../context/UIContext';
+import { useAuth } from '../context/AuthContext';
+import { useConfirmAction, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import LoadError from '../components/LoadError';
 import { FormField } from './fields';
@@ -17,11 +18,13 @@ const scheduleState = (item) => {
 
 /**
  * სტანდარტული სია + ფორმა ერთი რესურსისთვის (/api/<resource>-admin-list, -create, -update, -delete).
+ * module — უფლებების მოდული: <module>.create, .update, .delete, .activate, .deactivate
  * fields: [{ name, label, type, required, hint, options, initial }], columns: [{ label, render(item) }]
  */
-const AdminCrud = ({ resource, title, text, nameOf, fields, columns, note }) => {
+const AdminCrud = ({ resource, module, title, text, nameOf, fields, columns, note }) => {
+  const { can, hasAnyPermission } = useAuth();
   const toast = useToast();
-  const confirm = useConfirm();
+  const confirmAction = useConfirmAction();
   const [page, setPage] = useState(1);
   const [form, setForm] = useState(null); // null — სია
   const [error, setError] = useState('');
@@ -29,16 +32,20 @@ const AdminCrud = ({ resource, title, text, nameOf, fields, columns, note }) => 
   const { data, error: loadError, reload } = useRequest((signal) => api.get(`/${resource}-admin-list`, { params: { page }, signal }).then((r) => r.data), `${resource}:${page}`, { keep: true });
   if (loadError) return <LoadError error={loadError} reload={reload} />;
 
+  const allowed = (operation) => can(`${module}.${operation}`);
+  const canOpen = hasAnyPermission(['update', 'activate', 'deactivate'].map((o) => `${module}.${o}`));
+  // სტატუსს და დანარჩენ ველებს სხვადასხვა უფლება აქვს; რისი უფლებაც არ არის, არ იგზავნება
+  const canEdit = (field) => (field.name !== 'isActive' ? allowed(form._id ? 'update' : 'create') : allowed(form._id && form.wasActive ? 'deactivate' : 'activate'));
   const open = (item) => {
     setError('');
-    setForm(item || Object.fromEntries(fields.map((f) => [f.name, f.initial ?? (f.type === 'products' ? [] : '')])));
+    setForm(item ? { ...item, wasActive: item.isActive } : Object.fromEntries(fields.map((f) => [f.name, f.name === 'isActive' ? allowed('activate') : f.initial ?? (f.type === 'products' ? [] : '')])));
   };
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
     setError('');
     try {
-      const payload = Object.fromEntries(fields.map((f) => [f.name, f.type === 'products' ? (form[f.name] || []).map((p) => p._id) : form[f.name]]));
+      const payload = Object.fromEntries(fields.filter(canEdit).map((f) => [f.name, f.type === 'products' ? (form[f.name] || []).map((p) => p._id) : form[f.name]]));
       await (form._id ? api.put(`/${resource}-update/${form._id}`, payload) : api.post(`/${resource}-create`, payload));
       toast({ title: 'შენახულია' });
       setForm(null);
@@ -50,14 +57,10 @@ const AdminCrud = ({ resource, title, text, nameOf, fields, columns, note }) => 
     }
   };
   const remove = async (item) => {
-    if (!(await confirm({ title: 'წაშლა', message: `ნამდვილად გსურთ „${nameOf(item)}"-ის წაშლა?` }))) return;
-    try {
-      await api.delete(`/${resource}-delete/${item._id}`);
-      toast({ title: 'წაიშალა' });
-      reload();
-    } catch (err) {
-      toast({ type: 'error', title: errorText(err) });
-    }
+    const done = await confirmAction(() => api.delete(`/${resource}-delete/${item._id}`), { title: `${title}: წაშლა`, message: `ნამდვილად გსურთ „${nameOf(item)}"-ის წაშლა? ეს მოქმედება შეუქცევადია.`, confirmText: 'წაშლა' });
+    if (!done) return;
+    toast({ title: 'წაიშალა', description: nameOf(item) });
+    reload();
   };
 
   return (
@@ -67,7 +70,7 @@ const AdminCrud = ({ resource, title, text, nameOf, fields, columns, note }) => 
           <h1>{title}</h1>
           <p>{text}</p>
         </div>
-        {!form && (
+        {!form && allowed('create') && (
           <button type="button" className="btn btn-primary" onClick={() => open()}>
             <Icon name="plus" size={18} /> დამატება
           </button>
@@ -78,7 +81,9 @@ const AdminCrud = ({ resource, title, text, nameOf, fields, columns, note }) => 
         <form className="card card-pad form-stack" onSubmit={submit}>
           <Alert>{error}</Alert>
           {fields.map((f) => (
-            <FormField key={f.name} field={f} value={form[f.name]} onChange={(v) => setForm((prev) => ({ ...prev, [f.name]: v }))} />
+            <fieldset key={f.name} disabled={!canEdit(f)} className="plain">
+              <FormField field={f} value={form[f.name]} onChange={(v) => setForm((prev) => ({ ...prev, [f.name]: v }))} />
+            </fieldset>
           ))}
           <div className="form-actions">
             <Submit loading={saving} className="btn-primary">შენახვა</Submit>
@@ -116,12 +121,16 @@ const AdminCrud = ({ resource, title, text, nameOf, fields, columns, note }) => 
                     </td>
                     <td>
                       <div className="row-actions">
-                        <button type="button" className="icon-btn" onClick={() => open(item)} aria-label={`${nameOf(item)} — რედაქტირება`}>
-                          <Icon name="edit" size={17} />
-                        </button>
-                        <button type="button" className="icon-btn danger" onClick={() => remove(item)} aria-label={`${nameOf(item)} — წაშლა`}>
-                          <Icon name="trash" size={17} />
-                        </button>
+                        {canOpen && (
+                          <button type="button" className="icon-btn" onClick={() => open(item)} aria-label={`${nameOf(item)} — რედაქტირება`}>
+                            <Icon name="edit" size={17} />
+                          </button>
+                        )}
+                        {allowed('delete') && (
+                          <button type="button" className="icon-btn danger" onClick={() => remove(item)} aria-label={`${nameOf(item)} — წაშლა`}>
+                            <Icon name="trash" size={17} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

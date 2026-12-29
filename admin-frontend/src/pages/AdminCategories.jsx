@@ -4,7 +4,8 @@ import Icon from '../components/Icon';
 import { inheritedFilters } from '../utils/categoryFilters';
 import { CATEGORY_ICONS, categoryIcon } from '../utils/categoryIcon';
 import { ImageField, RowsEditor, Toggle } from './fields';
-import { useConfirm, useToast } from '../context/UIContext';
+import { useAuth } from '../context/AuthContext';
+import { useConfirmAction, useToast } from '../context/UIContext';
 import { Alert, Field, Loader, Tabs } from '../components/ui';
 
 const emptyForm = { name: '', description: '', parentId: '', icon: '', image: '', isActive: true, isFeatured: false, filterConfiguration: [] };
@@ -16,14 +17,21 @@ const flatten = (all, parent = null, depth = 0) => {
 };
 
 const AdminCategories = () => {
+  const { can, hasAnyPermission } = useAuth();
+  const canOrder = can('categories.update');
+  const canOpen = hasAnyPermission(['categories.update', 'categories.activate', 'categories.deactivate']);
   const toast = useToast();
-  const confirm = useConfirm();
+  const confirmAction = useConfirmAction();
   const [categories, setCategories] = useState([]);
   const [activeTab, setActiveTab] = useState('list'); // 'list' or 'form'
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
+  const [wasActive, setWasActive] = useState(false);
+  // სტატუსს და დანარჩენ ველებს სხვადასხვა უფლება აქვს; რისი უფლებაც არ არის, არ იგზავნება
+  const canFields = can(editingId ? 'categories.update' : 'categories.create');
+  const canStatus = can(editingId && wasActive ? 'categories.deactivate' : 'categories.activate');
   const [error, setError] = useState('');
 
   const [draggedIndex, setDraggedIndex] = useState(null);
@@ -48,7 +56,7 @@ const AdminCategories = () => {
   const handleChange = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
   const resetForm = () => {
-    setForm(emptyForm);
+    setForm({ ...emptyForm, isActive: can('categories.activate') });
     setEditingId(null);
     setError('');
   };
@@ -57,12 +65,14 @@ const AdminCategories = () => {
     e.preventDefault();
     setError('');
     setSaving(true);
+    const { isActive, ...fields } = form;
+    const payload = { ...(canFields ? fields : {}), ...(canStatus ? { isActive } : {}) };
     try {
       if (editingId) {
-        await api.put(`/category-update/${editingId}`, form);
+        await api.put(`/category-update/${editingId}`, payload);
         toast({ title: 'კატეგორია განახლდა', description: form.name });
       } else {
-        await api.post('/category-create', form);
+        await api.post('/category-create', payload);
         toast({ title: 'კატეგორია დაემატა', description: form.name });
       }
       resetForm();
@@ -77,24 +87,21 @@ const AdminCategories = () => {
 
   const handleEdit = (category) => {
     setEditingId(category._id);
+    setWasActive(category.isActive);
     setError('');
     setForm({ ...emptyForm, ...Object.fromEntries(Object.keys(emptyForm).map((k) => [k, category[k] ?? emptyForm[k]])) });
     setActiveTab('form');
   };
 
   const handleDelete = async (category) => {
-    const ok = await confirm({
+    const done = await confirmAction(() => api.delete(`/category-delete/${category._id}`), {
       title: 'კატეგორიის წაშლა',
-      message: `ნამდვილად გსურთ „${category.name}"-ის წაშლა?`,
+      message: `ნამდვილად გსურთ „${category.name}"-ის წაშლა? ეს მოქმედება შეუქცევადია.`,
+      confirmText: 'წაშლა',
     });
-    if (!ok) return;
-    try {
-      await api.delete(`/category-delete/${category._id}`);
-      toast({ title: 'კატეგორია წაიშალა', description: category.name });
-      loadData();
-    } catch (err) {
-      toast({ type: 'error', title: 'კატეგორიის წაშლა ვერ მოხერხდა', description: err.response?.data?.message });
-    }
+    if (!done) return;
+    toast({ title: 'კატეგორია წაიშალა', description: category.name });
+    loadData();
   };
 
   // Drag and Drop handlers
@@ -151,7 +158,7 @@ const AdminCategories = () => {
           <h1>კატეგორიები</h1>
           <p>შექმენით და დაალაგეთ კატეგორიები</p>
         </div>
-        {activeTab === 'list' && (
+        {activeTab === 'list' && can('categories.create') && (
           <button className="btn btn-primary" onClick={() => { resetForm(); setActiveTab('form'); }}>
             <Icon name="plus" size={18} /> ახალი კატეგორია
           </button>
@@ -166,16 +173,18 @@ const AdminCategories = () => {
         }}
         tabs={[
           { id: 'list', label: 'სია', icon: 'grid', count: categories.length },
-          { id: 'form', label: editingId ? 'რედაქტირება' : 'დამატება', icon: editingId ? 'edit' : 'plus' },
+          ...(editingId || can('categories.create') ? [{ id: 'form', label: editingId ? 'რედაქტირება' : 'დამატება', icon: editingId ? 'edit' : 'plus' }] : []),
         ]}
       />
 
       {activeTab === 'list' ? (
         <div>
-          <div className="alert alert-info" style={{ marginBottom: 16 }}>
-            <Icon name="drag" size={18} />
-            <span>რიგითობის შესაცვლელად გადაათრიეთ ხაზი სასურველ ადგილას.</span>
-          </div>
+          {canOrder && (
+            <div className="alert alert-info" style={{ marginBottom: 16 }}>
+              <Icon name="drag" size={18} />
+              <span>რიგითობის შესაცვლელად გადაათრიეთ ხაზი სასურველ ადგილას.</span>
+            </div>
+          )}
           {loading ? (
             <Loader />
           ) : (
@@ -195,17 +204,19 @@ const AdminCategories = () => {
                   {categories.map((c, index) => (
                     <tr
                       key={c._id}
-                      draggable
+                      draggable={canOrder}
                       onDragStart={(e) => handleDragStart(e, index)}
                       onDragOver={(e) => handleDragOver(e, index)}
                       onDrop={(e) => handleDrop(e, index)}
                       onDragEnd={handleDragEnd}
-                      className={`drag-row ${draggedIndex === index ? 'dragging' : ''} ${overIndex === index && draggedIndex !== index ? 'drag-over' : ''}`}
+                      className={`${canOrder ? 'drag-row' : ''} ${draggedIndex === index ? 'dragging' : ''} ${overIndex === index && draggedIndex !== index ? 'drag-over' : ''}`}
                     >
                       <td>
-                        <span className="drag-handle">
-                          <Icon name="drag" size={18} />
-                        </span>
+                        {canOrder && (
+                          <span className="drag-handle">
+                            <Icon name="drag" size={18} />
+                          </span>
+                        )}
                       </td>
                       <td className="strong" style={{ paddingLeft: 16 + c.depth * 24 }}>
                         <Icon name={categoryIcon(c)} size={16} /> {c.name}
@@ -219,12 +230,16 @@ const AdminCategories = () => {
                       </td>
                       <td>
                         <div className="row-actions">
-                          <button className="icon-btn" onClick={() => handleEdit(c)} title="რედაქტირება" aria-label="რედაქტირება">
-                            <Icon name="edit" size={17} />
-                          </button>
-                          <button className="icon-btn" style={{ color: 'var(--danger)' }} onClick={() => handleDelete(c)} title="წაშლა" aria-label="წაშლა">
-                            <Icon name="trash" size={17} />
-                          </button>
+                          {canOpen && (
+                            <button className="icon-btn" onClick={() => handleEdit(c)} title="რედაქტირება" aria-label="რედაქტირება">
+                              <Icon name="edit" size={17} />
+                            </button>
+                          )}
+                          {can('categories.delete') && (
+                            <button className="icon-btn" style={{ color: 'var(--danger)' }} onClick={() => handleDelete(c)} title="წაშლა" aria-label="წაშლა">
+                              <Icon name="trash" size={17} />
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>
@@ -247,6 +262,7 @@ const AdminCategories = () => {
             {editingId ? 'კატეგორიის რედაქტირება' : 'ახალი კატეგორია'}
           </h2>
           <Alert>{error}</Alert>
+          <fieldset disabled={!canFields} className="plain form-stack">
           <Field label="სახელი" required>
             <input className="input" name="name" value={form.name} onChange={handleChange} required autoFocus />
           </Field>
@@ -285,8 +301,9 @@ const AdminCategories = () => {
               columns={[{ key: 'key', placeholder: 'გასაღები' }, { key: 'label', placeholder: 'დასახელება' }, { key: 'unit', placeholder: 'ერთეული' }]}
             />
           </div>
-          <Toggle checked={form.isActive} onChange={(isActive) => setForm((f) => ({ ...f, isActive }))}>აქტიური</Toggle>
           <Toggle checked={form.isFeatured} onChange={(isFeatured) => setForm((f) => ({ ...f, isFeatured }))}>პოპულარული (მთავარ გვერდზე)</Toggle>
+          </fieldset>
+          <Toggle checked={form.isActive} onChange={(isActive) => setForm((f) => ({ ...f, isActive }))} disabled={!canStatus}>აქტიური</Toggle>
 
           <div className="form-actions">
             <button className="btn btn-primary" type="submit" disabled={saving}>

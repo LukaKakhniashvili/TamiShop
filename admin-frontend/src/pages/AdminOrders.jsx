@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { shortDate } from '../utils/date';
 import api, { errorText } from '../api/axios';
 import Icon from '../components/Icon';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/UIContext';
 import { Field, Loader, Pagination, formatPrice } from '../components/ui';
 import {
@@ -32,6 +33,8 @@ const normalizeOrdersResponse = (res) => {
 };
 
 const AdminOrders = () => {
+  const { can } = useAuth();
+  const details = can('orders.details.view');
   const toast = useToast();
   const [data, setData] = useState({ orders: [], total: 0, pages: 1, stats: { total: 0, pending: 0, revenue: 0 } });
   const orders = data.orders;
@@ -99,9 +102,11 @@ const AdminOrders = () => {
           <p>თვალი ადევნეთ და მართეთ შემოსული შეკვეთები</p>
         </div>
         <div className="form-actions">
-          <button type="button" className="btn btn-sm" onClick={exportCsv} disabled={exporting}>
-            {exporting ? <span className="spinner" /> : <Icon name="download" size={16} />} CSV ექსპორტი
-          </button>
+          {can('orders.export') && (
+            <button type="button" className="btn btn-sm" onClick={exportCsv} disabled={exporting}>
+              {exporting ? <span className="spinner" /> : <Icon name="download" size={16} />} CSV ექსპორტი
+            </button>
+          )}
           <button type="button" className="btn btn-sm" onClick={() => loadData()} disabled={loading}>
             <Icon name="refresh" size={16} /> განახლება
           </button>
@@ -231,14 +236,18 @@ const AdminOrders = () => {
               {orders.map((o, i) => (
                 <tr
                   key={o._id}
-                  className="clickable"
+                  className={details ? 'clickable' : ''}
                   style={{ animationDelay: `${Math.min(i, 15) * 25}ms` }}
-                  onClick={(e) => !e.target.closest('a, button') && setSelected(o)}
+                  onClick={(e) => details && !e.target.closest('a, button') && setSelected(o)}
                 >
                   <td className="nowrap">
-                    <button type="button" className="row-link strong" onClick={() => setSelected(o)} aria-haspopup="dialog">
-                      {orderLabel(o)}
-                    </button>
+                    {details ? (
+                      <button type="button" className="row-link strong" onClick={() => setSelected(o)} aria-haspopup="dialog">
+                        {orderLabel(o)}
+                      </button>
+                    ) : (
+                      <strong>{orderLabel(o)}</strong>
+                    )}
                     <span className="sub">{shortDate(o.createdAt)}</span>
                   </td>
                   <td>

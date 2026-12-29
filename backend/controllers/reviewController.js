@@ -2,6 +2,7 @@ const asyncHandler = require('express-async-handler');
 const Review = require('../models/Review');
 const Product = require('../models/Product');
 const Order = require('../models/Order');
+const { assertPermission } = require('../middleware/auth');
 const { averageRating } = require('../services/productService');
 const { httpError, isId, text, toId } = require('../utils/helpers');
 
@@ -74,8 +75,11 @@ const listAll = asyncHandler(async (req, res) => {
   res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)), pending });
 });
 
+// მოსამოწმებელში დაბრუნება შეიძლება გამოქვეყნებულის მოხსნაც იყოს და უარყოფილის აღდგენაც — ორივე უფლება სჭირდება
+const MODERATION = { approved: ['reviews.approve'], rejected: ['reviews.reject'], pending: ['reviews.approve', 'reviews.reject'] };
 const moderate = asyncHandler(async (req, res) => {
-  if (!['approved', 'rejected', 'pending'].includes(req.body.status)) throw httpError(400, 'არასწორი სტატუსი');
+  if (!Object.hasOwn(MODERATION, req.body.status)) throw httpError(400, 'არასწორი სტატუსი');
+  assertPermission(req, ...MODERATION[req.body.status]);
   const review = await Review.findByIdAndUpdate(requireId(req.params.id), { status: req.body.status }, { returnDocument: 'after' });
   if (!review) throw httpError(404, 'შეფასება ვერ მოიძებნა');
   await recalcRating(review.product);

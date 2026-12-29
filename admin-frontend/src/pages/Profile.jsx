@@ -2,10 +2,10 @@ import { useState } from 'react';
 import { errorText } from '../api/axios';
 import Logo from '../components/Logo';
 import { Alert, Field, PasswordInput, Submit, getInitials } from '../components/ui';
-import { roleLabels } from '../constants';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/UIContext';
 import { longDateTime } from '../utils/date';
+import { roleName } from '../utils/i18n';
 import { PASSWORD_HINT, isStrongPassword } from '../utils/password';
 import Security from './Security';
 
@@ -81,7 +81,7 @@ const Profile = () => {
               </div>
             </div>
             <dl className="summary-details">
-              <div><dt>როლი</dt><dd>{roleLabels[staff.role]}</dd></div>
+              <div><dt>როლი</dt><dd>{roleName(staff.role)}</dd></div>
               <div><dt>ბოლო შესვლა</dt><dd>{staff.lastLoginAt ? longDateTime(staff.lastLoginAt) : '—'}</dd></div>
               <div><dt>ანგარიში შექმნილია</dt><dd>{longDateTime(staff.createdAt)}</dd></div>
             </dl>

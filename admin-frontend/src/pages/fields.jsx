@@ -24,9 +24,9 @@ export const useUpload = () => {
   return [uploading, upload];
 };
 
-export const Toggle = ({ checked, onChange, children }) => (
+export const Toggle = ({ checked, onChange, disabled = false, children }) => (
   <label className="switch">
-    <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onChange(e.target.checked)} />
+    <input type="checkbox" checked={Boolean(checked)} onChange={(e) => onChange(e.target.checked)} disabled={disabled} />
     <span className="track" />
     {children}
   </label>

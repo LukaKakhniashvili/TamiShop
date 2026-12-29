@@ -5,7 +5,8 @@ import LoadError from '../components/LoadError';
 import Overlay from '../components/Overlay';
 import { Field, Loader, Pagination, formatPrice, getInitials } from '../components/ui';
 import { statusLabels, statusPill } from '../constants';
-import { useConfirm, useToast } from '../context/UIContext';
+import { useAuth } from '../context/AuthContext';
+import { useConfirmAction, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import { longDateTime, shortDate } from '../utils/date';
 import { downloadCsv } from '../utils/download';
@@ -15,26 +16,27 @@ const emptyFilters = { search: '', status: '', from: '', to: '' };
 const AccountStatus = ({ active }) => <span className={`pill ${active ? 'pill-success' : 'pill-danger'}`}>{active ? 'აქტიური' : 'გამორთული'}</span>;
 
 const CustomerModal = ({ id, onClose, onChanged }) => {
+  const { can } = useAuth();
   const toast = useToast();
-  const confirm = useConfirm();
+  const confirmAction = useConfirmAction();
   const [saving, setSaving] = useState(false);
   const { data: c, error, reload, setData } = useRequest((signal) => api.get(`/customer-details/${id}`, { signal }).then((r) => r.data), id);
   const toggle = async () => {
     const isActive = c.isActive === false;
-    if (!isActive && !(await confirm({ title: 'ანგარიშის გათიშვა', message: `${c.email} ვეღარ შევა მაღაზიაში და ვერ შეუკვეთავს.`, confirmText: 'გათიშვა' }))) return;
     setSaving(true);
     try {
-      await api.put(`/customer-status-update/${id}`, { isActive });
+      const done = await confirmAction(() => api.put(`/customer-status-update/${id}`, { isActive }), { level: isActive ? 'none' : 'confirmation', title: 'ანგარიშის გათიშვა', message: `${c.email} ვეღარ შევა მაღაზიაში და ვერ შეუკვეთავს.`, confirmText: 'გათიშვა' });
+      if (!done) return setSaving(false);
       setData({ ...c, isActive });
       onChanged(id, { isActive });
       toast({ title: isActive ? 'ანგარიში გააქტიურდა' : 'ანგარიში გაითიშა' });
     } catch (err) {
       toast({ type: 'error', title: errorText(err) });
     }
-    setSaving(false);
+    return setSaving(false);
   };
   const active = c?.isActive !== false;
-  const footer = c && (
+  const footer = c && can(active ? 'customers.deactivate' : 'customers.activate') && (
     <button type="button" className={`btn ${active ? 'btn-danger' : 'btn-primary'}`} onClick={toggle} disabled={saving}>
       {saving && <span className="spinner" />} {active ? 'ანგარიშის გათიშვა' : 'გააქტიურება'}
     </button>
@@ -57,8 +59,8 @@ const CustomerModal = ({ id, onClose, onChanged }) => {
               <div key={a._id}><dt>{a.label || 'მისამართი'}</dt><dd>{[a.city, a.street, a.details].filter(Boolean).join(', ')}</dd></div>
             ))}
           </dl>
-          <h3 className="card-title">შეკვეთები ({c.orderCount})</h3>
-          <ul className="recent-orders">
+          {c.orders && <h3 className="card-title">შეკვეთები ({c.orderCount})</h3>}
+          {c.orders && <ul className="recent-orders">
             {c.orders.map((o) => (
               <li key={o._id}>
                 <div>
@@ -70,7 +72,7 @@ const CustomerModal = ({ id, onClose, onChanged }) => {
               </li>
             ))}
             {!c.orders.length && <li className="muted">შეკვეთები ჯერ არ არის</li>}
-          </ul>
+          </ul>}
         </div>
       )}
     </Overlay>
@@ -79,6 +81,8 @@ const CustomerModal = ({ id, onClose, onChanged }) => {
 
 /** მაღაზიის კლიენტები. თანამშრომლები ცალკე კოლექციაშია — pages/Users.jsx */
 const Customers = () => {
+  const { can } = useAuth();
+  const details = can('customers.details.view');
   const toast = useToast();
   const [filters, setFilters] = useState(emptyFilters);
   const [page, setPage] = useState(1);
@@ -124,9 +128,11 @@ const Customers = () => {
           <h1>კლიენტები</h1>
           <p>მაღაზიაში რეგისტრირებული მომხმარებლები{data ? ` — ${data.length}` : ''}</p>
         </div>
-        <button type="button" className="btn" onClick={exportCustomers} disabled={exporting}>
-          {exporting ? <span className="spinner" /> : <Icon name="download" size={18} />} კლიენტების ექსპორტი (CSV)
-        </button>
+        {can('customers.export') && (
+          <button type="button" className="btn" onClick={exportCustomers} disabled={exporting}>
+            {exporting ? <span className="spinner" /> : <Icon name="download" size={18} />} კლიენტების ექსპორტი (CSV)
+          </button>
+        )}
       </div>
       <div className="card filters">
         <div className="filters-grid">
@@ -164,12 +170,12 @@ const Customers = () => {
             </thead>
             <tbody>
               {customers.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((u) => (
-                <tr key={u._id} className="clickable" onClick={(e) => !e.target.closest('button') && setSelected(u._id)}>
+                <tr key={u._id} className={details ? 'clickable' : ''} onClick={(e) => details && !e.target.closest('button') && setSelected(u._id)}>
                   <td>
                     <div className="person">
                       <span className="avatar">{getInitials(u)}</span>
                       <div>
-                        <button type="button" className="row-link" onClick={() => setSelected(u._id)} aria-haspopup="dialog">{u.firstName} {u.lastName}</button>
+                        {details ? <button type="button" className="row-link" onClick={() => setSelected(u._id)} aria-haspopup="dialog">{u.firstName} {u.lastName}</button> : <strong>{u.firstName} {u.lastName}</strong>}
                         <span className="sub">{u.email}</span>
                       </div>
                     </div>

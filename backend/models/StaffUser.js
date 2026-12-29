@@ -1,6 +1,5 @@
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
-const { STAFF_ROLES } = require('../constants/staff');
 
 /*
  * თანამშრომელი (ადმინისტრატორი, მენეჯერი). კლიენტისგან (User) სრულიად დამოუკიდებელი ანგარიშია:
@@ -12,7 +11,10 @@ const staffSchema = new mongoose.Schema(
     lastName: { type: String, default: '', trim: true, maxlength: 100 },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     password: { type: String, select: false },
-    role: { type: String, enum: STAFF_ROLES, required: true },
+    // მინიჭებული როლი — წვდომის ერთადერთი წყარო (services/staffAccess.js). ცარიელი: წვდომა არ აქვს
+    roleId: { type: mongoose.Schema.Types.ObjectId, ref: 'Role', default: null },
+    // როლის გასაღების ასლი მხოლოდ წინა ვერსიაზე დასაბრუნებლად; ახალი კოდი მას წვდომისთვის არ კითხულობს
+    role: { type: String },
     isActive: { type: Boolean, default: true },
     // დროებითი პაროლი: სანამ არ შეიცვლება, სხვა არცერთი მოქმედება არ სრულდება (middleware/auth.js)
     mustChangePassword: { type: Boolean, default: false },
@@ -26,6 +28,7 @@ const staffSchema = new mongoose.Schema(
     mfaRecoveryCodeHashes: { type: [String], default: undefined, select: false },
     mfaEnrollmentCode: { type: new mongoose.Schema({ hash: String, expiresAt: Date }, { _id: false }), select: false },
     mfaThrottle: { type: new mongoose.Schema({ count: Number, until: Date }, { _id: false }), select: false },
+    passwordThrottle: { type: new mongoose.Schema({ count: Number, until: Date }, { _id: false }), select: false }, // services/confirmation.js
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'StaffUser', default: null },
     // გადმოტანილია ძველი User კოლექციიდან (utils/migrateStaff.js); _id იგივეა, რომ აუდიტის ჩანაწერები არ გაწყდეს
     migratedAt: { type: Date },
@@ -41,7 +44,7 @@ staffSchema.pre('save', async function () {
 const DUMMY_HASH = bcrypt.hashSync('no-such-account', 10);
 staffSchema.statics.passwordMatches = (staff, password) => bcrypt.compare(password, staff?.password || DUMMY_HASH).then((ok) => ok && Boolean(staff?.password));
 
-const MFA_PRIVATE = ['mfaSecretEncrypted', 'mfaLastCounter', 'mfaRecoveryCodeHashes', 'mfaEnrollmentCode', 'mfaThrottle'];
+const MFA_PRIVATE = ['mfaSecretEncrypted', 'mfaLastCounter', 'mfaRecoveryCodeHashes', 'mfaEnrollmentCode', 'mfaThrottle', 'passwordThrottle'];
 staffSchema.set('toJSON', {
   transform: (doc, ret) => {
     for (const field of ['password', '__v', ...MFA_PRIVATE]) delete ret[field];

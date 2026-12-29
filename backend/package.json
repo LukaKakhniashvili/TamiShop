@@ -11,6 +11,7 @@
     "seed:catalog": "node utils/seedCatalog.js",
     "migrate": "node utils/migrate.js",
     "migrate:staff": "node utils/migrateStaff.js",
+    "migrate:roles": "node utils/migrateRoles.js",
     "import:staff": "node utils/importStaff.js",
     "db:backup": "node utils/backupDb.js",
     "migrate:legacy": "node utils/migrateLegacy.js",

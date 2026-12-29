@@ -4,6 +4,7 @@ const Product = require('../models/Product');
 const { loadCategoryTree } = require('../services/categoryTree');
 const { reindexProducts } = require('../services/productService');
 const { safeImage } = require('../utils/sanitize');
+const { assertPermission, authorizeActivation } = require('../middleware/auth');
 const { httpError, isId, text, uniqueSlug } = require('../utils/helpers');
 
 // @desc    კატეგორიები (ბრტყელი სია parentId-ით; ხეს კლიენტი აგებს), სორტირება order-ით
@@ -87,22 +88,26 @@ const applyInput = async (category, body) => {
 
 // @desc    კატეგორიის შექმნა
 // @route   POST /api/category-create
-// @access  Private/Admin, Manager
+// @access  categories.create
 const createCategory = asyncHandler(async (req, res) => {
   if (!text(req.body.name)) throw httpError(400, 'კატეგორიის სახელი სავალდებულოა');
   const last = await Category.findOne({}).sort('-order');
   const category = new Category({ slug: await uniqueSlug(Category, req.body.name), order: (last?.order ?? -1) + 1 });
   await applyInput(category, req.body);
+  category.isActive = authorizeActivation(req, 'categories', undefined, category.isActive, req.body.isActive);
   res.status(201).json(await category.save());
 });
 
 // @desc    კატეგორიის განახლება. slug უცვლელია, რომ არსებული ბმულები (SEO) არ გაფუჭდეს
 // @route   PUT /api/category-update/:id
-// @access  Private/Admin, Manager
+// @access  categories.update; სტატუსი — categories.activate / categories.deactivate
 const updateCategory = asyncHandler(async (req, res) => {
   const category = isId(req.params.id) ? await Category.findById(req.params.id) : null;
   if (!category) throw httpError(404, 'კატეგორია ვერ მოიძებნა');
+  const wasActive = category.isActive;
   await applyInput(category, req.body);
+  authorizeActivation(req, 'categories', wasActive, category.isActive);
+  if (category.modifiedPaths().some((p) => p !== 'isActive')) assertPermission(req, 'categories.update');
   // საძიებო ტექსტი შეიცავს კატეგორიის (და მშობლების) სახელებს
   const reindex = category.isModified('name') || category.isModified('parentId');
   const updated = await category.save();
@@ -112,7 +117,7 @@ const updateCategory = asyncHandler(async (req, res) => {
 
 // @desc    კატეგორიების სორტირება (ერთი დონის ფარგლებში)
 // @route   PUT /api/category-reorder
-// @access  Private/Admin, Manager
+// @access  categories.update
 const reorderCategories = asyncHandler(async (req, res) => {
   const { ids } = req.body;
   if (!Array.isArray(ids) || !ids.every((id) => isId(id))) throw httpError(400, 'კატეგორიების ID-ები არასწორია');
@@ -122,7 +127,7 @@ const reorderCategories = asyncHandler(async (req, res) => {
 
 // @desc    კატეგორიის წაშლა — მხოლოდ ცარიელის (პროდუქტები და ქვეკატეგორიები უპატრონოდ არ უნდა დარჩეს)
 // @route   DELETE /api/category-delete/:id
-// @access  Private/Admin, Manager
+// @access  categories.delete
 const deleteCategory = asyncHandler(async (req, res) => {
   const category = isId(req.params.id) ? await Category.findById(req.params.id) : null;
   if (!category) throw httpError(404, 'კატეგორია ვერ მოიძებნა');

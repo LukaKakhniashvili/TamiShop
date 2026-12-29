@@ -1,47 +1,60 @@
 import { useState } from 'react';
 import api, { errorText } from '../api/axios';
+import { MfaConfirmation, strongest } from '../components/Confirmation';
 import Icon from '../components/Icon';
 import LoadError from '../components/LoadError';
 import Overlay from '../components/Overlay';
 import { Alert, Field, Loader, PasswordInput, Submit, getInitials } from '../components/ui';
-import { roleLabels } from '../constants';
 import { useAuth } from '../context/AuthContext';
-import { useConfirm, useToast } from '../context/UIContext';
+import { useConfirmAction, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
+import { actionLabel } from '../utils/auditLabels';
 import { longDateTime } from '../utils/date';
+import { roleName } from '../utils/i18n';
 import { PASSWORD_HINT, generatePassword, isStrongPassword } from '../utils/password';
 import { Toggle } from './fields';
-import { StepUp } from './Security';
 
-const EMPTY = { firstName: '', lastName: '', email: '', password: '', role: 'manager', isActive: true };
-const SUBJECTS = {
-  'admin-auth': 'ავტორიზაცია', 'admin-user': 'თანამშრომელი', customer: 'კლიენტი', order: 'შეკვეთა', product: 'პროდუქტი', category: 'კატეგორია', brand: 'ბრენდი', banner: 'ბანერი',
-  campaign: 'კამპანია', 'promo-code': 'პრომოკოდი', bundle: 'კომპლექტი', review: 'შეფასება', 'store-settings': 'პარამეტრები', image: 'სურათი',
-};
-const VERBS = {
-  login: 'შესვლა', 'login-failed': 'წარუმატებელი შესვლა', 'password-change': 'პაროლის შეცვლა', create: 'დამატება', update: 'რედაქტირება', delete: 'წაშლა', export: 'ექსპორტი', reorder: 'გადალაგება',
-  upload: 'ატვირთვა', moderate: 'მოდერაცია', 'status-update': 'სტატუსის შეცვლა', 'role-update': 'როლის შეცვლა', 'password-reset': 'პაროლის განულება', 'password-expire': 'პაროლის შეცვლის მოთხოვნა', 'sessions-revoke': 'სესიების დასრულება',
-  'mfa-enroll-started': '2FA-ს ჩართვა დაიწყო', 'mfa-enable': '2FA ჩაირთო', 'mfa-verify': 'კოდი დადასტურდა', 'mfa-failed': 'არასწორი კოდი', 'mfa-recovery': 'აღდგენის კოდი გამოყენებულია', 'mfa-recovery-codes': 'ახალი აღდგენის კოდები',
-  'mfa-reset-requested': '2FA-ს განულების მოთხოვნა', 'mfa-reset': '2FA-ს განულება', 'device-created': 'მოწყობილობა დამახსოვრდა', 'device-used': 'სანდო მოწყობილობა გამოყენებულია', 'device-revoke': 'მოწყობილობა გაუქმდა', 'device-revoke-all': 'ყველა მოწყობილობა გაუქმდა',
-};
-/** product-update → „პროდუქტი: რედაქტირება" */
-const actionLabel = (action) => {
-  const subject = Object.keys(SUBJECTS).find((s) => action.startsWith(`${s}-`));
-  return subject ? `${SUBJECTS[subject]}: ${VERBS[action.slice(subject.length + 1)] || action}` : action;
-};
+const EMPTY = { firstName: '', lastName: '', email: '', password: '', roleId: '', isActive: true };
+const ADMIN_WARNING = 'ადმინისტრატორს ყველა უფლება აქვს: თანამშრომლების, როლებისა და უსაფრთხოების მართვის ჩათვლით. მიანიჭეთ მხოლოდ სანდო პირს.';
+const SECURITY_WARNING = 'როლი მგრძნობიარე უფლებებს შეიცავს: მონაცემების ექსპორტი, აუდიტი ან ანგარიშების მართვა.';
+const warningFor = (role) => (role?.isProtected ? ADMIN_WARNING : role?.confirmations?.assign === 'password' ? SECURITY_WARNING : '');
 
-const StaffForm = ({ staff, onSaved, onClose }) => {
-  const [form, setForm] = useState(staff ? { firstName: staff.firstName, lastName: staff.lastName, email: staff.email } : EMPTY);
+const RolePill = ({ role }) => (
+  <>
+    <span className={`pill no-dot ${!role ? 'pill-neutral' : role.isProtected ? 'pill-accent' : 'pill-info'}`}>{role ? roleName(role) : 'როლი არ აქვს'}</span>
+    {role && (role.isDeleted || !role.isActive) && <span className="sub">{role.isDeleted ? 'როლი წაშლილია' : 'როლი არააქტიურია'} — წვდომა არ აქვს</span>}
+  </>
+);
+/** მინიჭება მხოლოდ აქტიურ როლზეა შესაძლებელი; მიმდინარე გათიშული როლი ჩანს, მაგრამ ხელახლა ვერ აირჩევა */
+const RoleSelect = ({ roles, current, value, ...props }) => (
+  <select className="select" value={value} {...props}>
+    {!value && <option value="" disabled>აირჩიეთ როლი</option>}
+    {current && !roles.some((r) => r._id === current._id) && <option value={current._id} disabled>{roleName(current)} (არააქტიური)</option>}
+    {roles.map((r) => <option key={r._id} value={r._id}>{roleName(r)}</option>)}
+  </select>
+);
+
+const StaffForm = ({ staff, roles, onSaved, onClose }) => {
+  const { can } = useAuth();
+  const confirmAction = useConfirmAction();
+  const [form, setForm] = useState(staff ? { firstName: staff.firstName, lastName: staff.lastName, email: staff.email } : { ...EMPTY, isActive: can('staff.activate') });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const input = (name, props) => <input className="input" value={form[name]} onChange={(e) => setForm({ ...form, [name]: e.target.value })} {...props} />;
+  const role = roles.find((r) => r._id === form.roleId);
   const submit = async (e) => {
     e.preventDefault();
     if (!staff && !isStrongPassword(form.password)) return setError(PASSWORD_HINT);
     setSaving(true);
     setError('');
     try {
-      await (staff ? api.put(`/admin-user-update/${staff._id}`, form) : api.post('/admin-user-create', form));
+      const saved = await confirmAction((stepUp) => (staff ? api.put(`/admin-user-update/${staff._id}`, { ...form, stepUp }) : api.post('/admin-user-create', { ...form, stepUp })), {
+        level: 'none',
+        danger: false,
+        title: staff ? 'ელ. ფოსტის შეცვლა' : 'თანამშრომლის დამატება',
+        message: staff ? `${staff.email} → ${form.email}. ახალი მისამართით შედიან და მასზე მიდის 2FA-ს ჩართვის კოდი.` : `${form.email} — ${roleName(role)}. ${warningFor(role)}`,
+      });
+      if (!saved) return setSaving(false);
       onSaved(staff ? 'თანამშრომელი განახლდა' : 'თანამშრომელი დაემატა', form.email);
     } catch (err) {
       setError(errorText(err));
@@ -67,11 +80,10 @@ const StaffForm = ({ staff, onSaved, onClose }) => {
               </div>
             </Field>
             <Field label="როლი" required>
-              <select className="select" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
-                {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
+              <RoleSelect roles={roles} value={form.roleId} onChange={(e) => setForm({ ...form, roleId: e.target.value })} required />
             </Field>
-            <Toggle checked={form.isActive} onChange={(isActive) => setForm({ ...form, isActive })}>ანგარიში აქტიურია</Toggle>
+            {role?.isProtected && <Alert type="warning">{ADMIN_WARNING}</Alert>}
+            <Toggle checked={form.isActive} onChange={(isActive) => setForm({ ...form, isActive })} disabled={!can('staff.activate')}>ანგარიში აქტიურია</Toggle>
           </>
         )}
         <Submit loading={saving} className="btn-primary">{staff ? 'შენახვა' : 'დამატება'}</Submit>
@@ -102,30 +114,32 @@ const ResetMfa = ({ staff, onReset, onClose }) => {
   const [reason, setReason] = useState('');
   return (
     <Overlay open onClose={onClose} side="center" title="ორეტაპიანი ავტორიზაციის განულება">
-      <StepUp submitText="განულება" onConfirm={async (form) => onReset((await api.post(`/admin-user-mfa-reset/${staff._id}`, { ...form, reason })).data.enrollmentCode)}>
+      <MfaConfirmation submitText="განულება" onCancel={onClose} onConfirm={async (form) => onReset((await api.post(`/admin-user-mfa-reset/${staff._id}`, { ...form, reason })).data.enrollmentCode)}>
         <Alert type="warning">ჯერ დარწმუნდით, რომ მოთხოვნა ნამდვილად {staff.email}-ისგანაა. მისი სესიები, სანდო მოწყობილობები და აღდგენის კოდები გაუქმდება.</Alert>
         <Field label="მიზეზი" required hint="ინახება აუდიტში"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
-      </StepUp>
+      </MfaConfirmation>
     </Overlay>
   );
 };
 
-const StaffModal = ({ id, onClose, onChanged, onEdit }) => {
+const StaffModal = ({ id, roles, onClose, onChanged, onEdit }) => {
   const { staff: me, can } = useAuth();
   const toast = useToast();
-  const confirm = useConfirm();
+  const confirmAction = useConfirmAction();
   const [busy, setBusy] = useState(false);
   const [secret, setSecret] = useState(null); // { title, hint, value } — ერთხელ ნაჩვენები
   const [resettingMfa, setResettingMfa] = useState(false);
   const { data: s, error, reload } = useRequest((signal) => api.get(`/admin-user-details/${id}`, { signal }).then((r) => r.data), id, { keep: true });
   const own = me._id === id;
 
-  const run = async (request, title, question) => {
-    if (question && !(await confirm(question))) return null;
+  /** level სერვერიდან მოდის (s.confirmations) */
+  const run = async (request, title, options) => {
     setBusy(true);
     try {
-      const { data } = await request();
-      if (title) toast({ title });
+      const response = await confirmAction(request, options);
+      if (!response) return null; // გაუქმდა
+      const { data } = response;
+      if (title) toast({ title, description: s.email });
       reload();
       onChanged();
       return data;
@@ -136,16 +150,31 @@ const StaffModal = ({ id, onClose, onChanged, onEdit }) => {
       setBusy(false);
     }
   };
+  const { confirmations: level } = s || {};
   const setRole = (role) =>
-    run(() => api.put(`/admin-user-role-update/${id}`, { role }), 'როლი შეიცვალა', { title: 'როლის შეცვლა', message: `${s.email}: ${roleLabels[s.role]} → ${roleLabels[role]}`, confirmText: 'შეცვლა', danger: false });
+    run((stepUp) => api.put(`/admin-user-role-update/${id}`, { roleId: role._id, stepUp }), 'როლი შეიცვალა', {
+      level: strongest(level.roleChange, role.confirmations.assign),
+      title: 'როლის შეცვლა',
+      message: `${s.email}: ${roleName(s.role)} → ${roleName(role)}. ცვლილება მაშინვე ამოქმედდება. ${s.role?.isProtected ? 'თანამშრომელი ადმინისტრატორის ყველა უფლებას დაკარგავს.' : warningFor(role)}`,
+      confirmText: 'შეცვლა',
+      danger: Boolean(role.isProtected || s.role?.isProtected),
+    });
   const setActive = (isActive) =>
-    run(() => api.put(`/admin-user-status-update/${id}`, { isActive }), isActive ? 'ანგარიში გააქტიურდა' : 'ანგარიში გაითიშა', !isActive && { title: 'ანგარიშის გათიშვა', message: `${s.email} მაშინვე დაკარგავს წვდომას.`, confirmText: 'გათიშვა' });
+    run((stepUp) => api.put(`/admin-user-status-update/${id}`, { isActive, stepUp }), isActive ? 'ანგარიში გააქტიურდა' : 'ანგარიში გაითიშა', {
+      level: isActive ? level.activate : level.deactivate,
+      title: isActive ? 'ანგარიშის გააქტიურება' : 'ანგარიშის გათიშვა',
+      message: isActive ? `${s.email} კვლავ მიიღებს როლის ყველა უფლებას: ${roleName(s.role)}.` : `${s.email} მაშინვე დაკარგავს წვდომას. სესიები და სანდო მოწყობილობები გაუქმდება.`,
+      confirmText: isActive ? 'გააქტიურება' : 'გათიშვა',
+      danger: !isActive,
+    });
   const reset = async () => {
-    const data = await run(() => api.post(`/admin-user-password-reset/${id}`), '', { title: 'პაროლის განულება', message: 'მიმდინარე პაროლი, სესიები და სანდო მოწყობილობები გაუქმდება; მიიღებთ დროებით პაროლს.', confirmText: 'განულება' });
+    const data = await run((stepUp) => api.post(`/admin-user-password-reset/${id}`, { stepUp }), '', { level: level.passwordReset, title: 'პაროლის განულება', message: `${s.email}: მიმდინარე პაროლი, სესიები და სანდო მოწყობილობები გაუქმდება; მიიღებთ დროებით პაროლს.`, confirmText: 'განულება' });
     if (data) setSecret({ title: 'დროებითი პაროლი', hint: 'პაროლი მხოლოდ ახლა ჩანს. გადაეცით თანამშრომელს უსაფრთხო გზით — პირველი შესვლისას შეცვლის.', value: data.temporaryPassword });
   };
+  const expire = () => run(() => api.put(`/admin-user-password-expire/${id}`), 'პაროლის შეცვლა მოეთხოვება', { level: level.passwordExpire, title: 'პაროლის შეცვლის მოთხოვნა', message: `${s.email} პანელს ვეღარ გამოიყენებს, სანამ პაროლს არ შეცვლის.`, confirmText: 'მოთხოვნა', danger: false });
+  const revokeSessions = () => run((stepUp) => api.post(`/admin-user-sessions-revoke/${id}`, { stepUp }), 'სესიები დასრულდა', { level: level.sessionsRevoke, title: 'სესიების დასრულება', message: `${s.email} ყველა მოწყობილობაზე გამოვა სისტემიდან.`, confirmText: 'დასრულება' });
   const remove = async () => {
-    const done = await run(() => api.delete(`/admin-user-delete/${id}`), 'თანამშრომელი წაიშალა', { title: 'თანამშრომლის წაშლა', message: `ნამდვილად გსურთ ${s.email}-ის წაშლა? დროებით შესაზღუდად საკმარისია გათიშვა.` });
+    const done = await run((stepUp) => api.delete(`/admin-user-delete/${id}`, { data: { stepUp } }), 'თანამშრომელი წაიშალა', { level: level.delete, title: 'თანამშრომლის წაშლა', message: `ნამდვილად გსურთ ${s.email}-ის წაშლა? დროებით შესაზღუდად საკმარისია გათიშვა.`, confirmText: 'წაშლა' });
     if (done) onClose();
   };
   if (secret) return <OneTimeSecret {...secret} email={s.email} onClose={() => setSecret(null)} />;
@@ -175,33 +204,34 @@ const StaffModal = ({ id, onClose, onChanged, onEdit }) => {
             <div><dt>აქტიური სესიები</dt><dd>{s.sessions.length}</dd></div>
             <div><dt>ორეტაპიანი ავტორიზაცია</dt><dd>{s.mfaEnabled ? `ჩართულია · სანდო მოწყობილობა: ${s.trustedDevices}` : 'ჩაირთვება მომდევნო შესვლისას'}</dd></div>
           </dl>
+          {!own && s.role && (s.role.isDeleted || !s.role.isActive) && <Alert type="warning">როლი არააქტიურია: თანამშრომელს პანელზე წვდომა არ აქვს, სანამ როლი არ გააქტიურდება ან არ შეიცვლება.</Alert>}
           {s.mustChangePassword && <Alert type="info">მომდევნო შესვლისას პაროლის შეცვლა მოეთხოვება.</Alert>}
           {own ? (
             <Alert type="info">ეს თქვენი ანგარიშია: როლს, სტატუსს და წაშლას სხვა ადმინისტრატორი მართავს, პაროლს — თქვენი პროფილიდან ცვლით.</Alert>
           ) : (
             <div className="staff-controls">
+              {can('staff.role.assign') && roles ? (
               <Field label="როლი">
-                <select className="select input-sm" value={s.role} onChange={(e) => setRole(e.target.value)} disabled={busy}>
-                  {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                </select>
+                <RoleSelect roles={roles} current={s.role} value={s.role?._id || ''} onChange={(e) => setRole(roles.find((r) => r._id === e.target.value))} disabled={busy} />
               </Field>
-              <Toggle checked={s.isActive} onChange={setActive}>ანგარიში აქტიურია</Toggle>
+              ) : <div><RolePill role={s.role} /></div>}
+              <Toggle checked={s.isActive} onChange={setActive} disabled={busy || !can(s.isActive ? 'staff.deactivate' : 'staff.activate')}>ანგარიში აქტიურია</Toggle>
             </div>
           )}
           <div className="form-actions">
-            <button type="button" className="btn btn-sm" onClick={() => onEdit(s)}><Icon name="edit" size={15} /> რედაქტირება</button>
+            {can('staff.update') && <button type="button" className="btn btn-sm" onClick={() => onEdit(s)}><Icon name="edit" size={15} /> რედაქტირება</button>}
             {!own && (
               <>
-                <button type="button" className="btn btn-sm" onClick={reset} disabled={busy}><Icon name="lock" size={15} /> პაროლის განულება</button>
-                {can('staff.mfa-reset') && <button type="button" className="btn btn-sm" onClick={() => setResettingMfa(true)} disabled={busy}><Icon name="shield" size={15} /> 2FA-ს განულება</button>}
-                {!s.mustChangePassword && <button type="button" className="btn btn-sm" onClick={() => run(() => api.put(`/admin-user-password-expire/${id}`), 'პაროლის შეცვლა მოეთხოვება')} disabled={busy}>პაროლის შეცვლის მოთხოვნა</button>}
-                <button type="button" className="btn btn-sm" onClick={() => run(() => api.post(`/admin-user-sessions-revoke/${id}`), 'სესიები დასრულდა')} disabled={busy || !s.sessions.length}><Icon name="logout" size={15} /> სესიების დასრულება</button>
-                <button type="button" className="btn btn-sm btn-danger" onClick={remove} disabled={busy}><Icon name="trash" size={15} /> წაშლა</button>
+                {can('staff.password.reset') && <button type="button" className="btn btn-sm" onClick={reset} disabled={busy}><Icon name="lock" size={15} /> პაროლის განულება</button>}
+                {can('staff.mfa.reset') && <button type="button" className="btn btn-sm" onClick={() => setResettingMfa(true)} disabled={busy}><Icon name="shield" size={15} /> 2FA-ს განულება</button>}
+                {can('staff.password.reset') && !s.mustChangePassword && <button type="button" className="btn btn-sm" onClick={expire} disabled={busy}>პაროლის შეცვლის მოთხოვნა</button>}
+                {can('staff.sessions.revoke') && <button type="button" className="btn btn-sm" onClick={revokeSessions} disabled={busy || !s.sessions.length}><Icon name="logout" size={15} /> სესიების დასრულება</button>}
+                {can('staff.delete') && <button type="button" className="btn btn-sm btn-danger" onClick={remove} disabled={busy}><Icon name="trash" size={15} /> წაშლა</button>}
               </>
             )}
           </div>
-          <h3 className="card-title">ბოლო მოქმედებები</h3>
-          <ul className="activity">
+          {s.activity && <h3 className="card-title">ბოლო მოქმედებები</h3>}
+          {s.activity && <ul className="activity">
             {s.activity.map((a) => (
               <li key={a._id}>
                 <span>{actionLabel(a.action)}</span>
@@ -209,7 +239,7 @@ const StaffModal = ({ id, onClose, onChanged, onEdit }) => {
               </li>
             ))}
             {!s.activity.length && <li className="muted">ჩანაწერი ჯერ არ არის</li>}
-          </ul>
+          </ul>}
         </div>
       )}
     </Overlay>
@@ -218,16 +248,22 @@ const StaffModal = ({ id, onClose, onChanged, onEdit }) => {
 
 /** პანელის თანამშრომლები (staff_users). მაღაზიის კლიენტები — pages/Customers.jsx */
 const Users = () => {
+  const { can, hasAllPermissions } = useAuth();
+  const details = can('staff.details.view');
+  const assign = can('staff.role.assign');
   const toast = useToast();
   const [filters, setFilters] = useState({ search: '', role: '', status: '' });
   const [selected, setSelected] = useState(null);
   const [editing, setEditing] = useState(null); // null | {} (ახალი) | თანამშრომელი
   const { data, error, reload } = useRequest((signal) => api.get('/admin-user-list', { signal }).then((r) => r.data), '', { keep: true });
-  if (error) return <LoadError error={error} reload={reload} />;
+  const active = useRequest((signal) => (assign ? api.get('/role-list', { params: { status: 'active', limit: 100 }, signal }).then((r) => r.data.items) : Promise.resolve(null)), String(assign), { keep: true });
+  if (error || active.error) return <LoadError error={error || active.error} reload={error ? reload : active.reload} />;
+  const roles = active.data;
+  const used = [...new Map((data || []).filter((u) => u.role).map((u) => [u.role._id, u.role])).values()];
   const setFilter = (key) => (e) => setFilters({ ...filters, [key]: e.target.value });
   const q = filters.search.trim().toLowerCase();
   const list = (data || []).filter(
-    (u) => (!q || `${u.firstName} ${u.lastName} ${u.email}`.toLowerCase().includes(q)) && (!filters.role || u.role === filters.role) && (!filters.status || u.isActive === (filters.status === 'active'))
+    (u) => (!q || `${u.firstName} ${u.lastName} ${u.email}`.toLowerCase().includes(q)) && (!filters.role || u.role?._id === filters.role) && (!filters.status || u.isActive === (filters.status === 'active'))
   );
   return (
     <div>
@@ -236,9 +272,11 @@ const Users = () => {
           <h1>თანამშრომლები</h1>
           <p>ვის აქვს სამართავ პანელზე წვდომა</p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => setEditing({})}>
-          <Icon name="plus" size={18} /> თანამშრომლის დამატება
-        </button>
+        {hasAllPermissions(['staff.create', 'staff.role.assign']) && (
+          <button type="button" className="btn btn-primary" onClick={() => setEditing({})} disabled={!roles}>
+            <Icon name="plus" size={18} /> თანამშრომლის დამატება
+          </button>
+        )}
       </div>
       <div className="card filters">
         <div className="filters-grid">
@@ -246,7 +284,7 @@ const Users = () => {
           <Field label="როლი">
             <select className="select input-sm" value={filters.role} onChange={setFilter('role')}>
               <option value="">ყველა</option>
-              {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+              {used.map((r) => <option key={r._id} value={r._id}>{roleName(r)}</option>)}
             </select>
           </Field>
           <Field label="სტატუსი">
@@ -275,17 +313,17 @@ const Users = () => {
             </thead>
             <tbody>
               {list.map((u) => (
-                <tr key={u._id} className="clickable" onClick={(e) => !e.target.closest('button') && setSelected(u._id)}>
+                <tr key={u._id} className={details ? 'clickable' : ''} onClick={(e) => details && !e.target.closest('button') && setSelected(u._id)}>
                   <td>
                     <div className="person">
                       <span className="avatar">{getInitials(u)}</span>
                       <div>
-                        <button type="button" className="row-link" onClick={() => setSelected(u._id)} aria-haspopup="dialog">{u.firstName} {u.lastName}</button>
+                        {details ? <button type="button" className="row-link" onClick={() => setSelected(u._id)} aria-haspopup="dialog">{u.firstName} {u.lastName}</button> : <strong>{u.firstName} {u.lastName}</strong>}
                         <span className="sub">{u.email}</span>
                       </div>
                     </div>
                   </td>
-                  <td><span className={`pill no-dot ${u.role === 'admin' ? 'pill-accent' : 'pill-info'}`}>{roleLabels[u.role]}</span></td>
+                  <td><RolePill role={u.role} /></td>
                   <td><span className={`pill ${u.isActive ? 'pill-success' : 'pill-danger'}`}>{u.isActive ? 'აქტიური' : 'გამორთული'}</span></td>
                   <td><span className={`pill ${u.mfaEnabled ? 'pill-success' : 'pill-warning'}`}>{u.mfaEnabled ? 'ჩართული' : 'არ არის'}</span></td>
                   <td className="nowrap muted">{u.lastLoginAt ? longDateTime(u.lastLoginAt) : '—'}</td>
@@ -301,10 +339,11 @@ const Users = () => {
           </table>
         </div>
       )}
-      {selected && !editing && <StaffModal id={selected} onClose={() => setSelected(null)} onChanged={reload} onEdit={setEditing} />}
+      {selected && !editing && <StaffModal id={selected} roles={roles} onClose={() => setSelected(null)} onChanged={reload} onEdit={setEditing} />}
       {editing && (
         <StaffForm
           staff={editing._id ? editing : null}
+          roles={roles || []}
           onClose={() => setEditing(null)}
           onSaved={(title, description) => {
             setEditing(null);

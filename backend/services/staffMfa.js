@@ -113,16 +113,16 @@ const setupPayload = (staff, secret) => {
 const locked = (until) =>
   httpError(429, 'ძალიან ბევრი მცდელობა. სცადეთ მოგვიანებით.', { code: 'MFA_LOCKED', retryAfterSeconds: Math.max(1, Math.ceil((until - Date.now()) / 1000)) });
 /** მცდელობა შემოწმებამდე ითვლება, რომ პარალელურმა მოთხოვნებმა ლიმიტი არ გადააჭარბოს */
-const reserveAttempt = async (staffId) => {
+const reserveAttempt = async (staffId, field = 'mfaThrottle') => {
   const now = new Date();
   const opts = { timestamps: false };
-  await StaffUser.updateOne({ _id: staffId, $or: [{ 'mfaThrottle.until': null }, { 'mfaThrottle.until': { $lte: now } }] }, { $set: { mfaThrottle: { count: 0, until: new Date(+now + THROTTLE.minutes * MINUTE) } } }, opts);
-  const { modifiedCount } = await StaffUser.updateOne({ _id: staffId, 'mfaThrottle.count': { $lt: THROTTLE.limit } }, { $inc: { 'mfaThrottle.count': 1 } }, opts);
+  await StaffUser.updateOne({ _id: staffId, $or: [{ [`${field}.until`]: null }, { [`${field}.until`]: { $lte: now } }] }, { $set: { [field]: { count: 0, until: new Date(+now + THROTTLE.minutes * MINUTE) } } }, opts);
+  const { modifiedCount } = await StaffUser.updateOne({ _id: staffId, [`${field}.count`]: { $lt: THROTTLE.limit } }, { $inc: { [`${field}.count`]: 1 } }, opts);
   if (modifiedCount) return;
-  const staff = await StaffUser.findById(staffId).select('+mfaThrottle').lean();
-  throw locked(staff?.mfaThrottle?.until || +now + THROTTLE.minutes * MINUTE);
+  const staff = await StaffUser.findById(staffId).select(`+${field}`).lean();
+  throw locked(staff?.[field]?.until || +now + THROTTLE.minutes * MINUTE);
 };
-const clearAttempts = (staffId) => StaffUser.updateOne({ _id: staffId }, { $unset: { mfaThrottle: 1 } }, { timestamps: false });
+const clearAttempts = (staffId, field = 'mfaThrottle') => StaffUser.updateOne({ _id: staffId }, { $unset: { [field]: 1 } }, { timestamps: false });
 
 // ---------------------------------------------------------------- შეზღუდული ეტაპი (challenge)
 

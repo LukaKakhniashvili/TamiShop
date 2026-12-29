@@ -75,7 +75,7 @@ test('ძველი ვერსიის ავტორიზაცია (u
   const legacy = (await h.makeUser({ role: 'admin' })).user; // ძველი აპის user-create / role-update / makeAdmin
   const token = jwt.sign({ id: legacy._id }, process.env.JWT_SECRET, { expiresIn: '7d' });
   // იგივე _id staff_users-შიც არსებობს, როგორც მიგრაციის შემდეგ
-  await h.StaffUser.create({ _id: legacy._id, firstName: 'ა', email: legacy.email, password: 'Passw0rd1', role: 'admin' });
+  await h.StaffUser.create({ _id: legacy._id, firstName: 'ა', email: legacy.email, password: 'Passw0rd1', role: 'admin', roleId: await h.roleId('admin') });
   for (const p of ['admin-auth-profile', 'admin-user-list', 'order-list', 'customer-list', 'product-admin-list']) assert.equal((await h.get(p, { token })).status, 401, p);
   assert.equal((await h.get('auth-profile', { token })).status, 401);
   // ძველ აპში users-ის პაროლის ან როლის შეცვლა თანამშრომლის ანგარიშს არ ეხება

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import api, { errorText } from '../api/axios';
 import { useToast } from '../context/UIContext';
+import { useSubmit } from '../hooks/useSubmit';
 import Icon from './Icon';
 import OtpInput, { EMPTY_OTP, isFullOtp } from './OtpInput';
 import { Alert, Field, IconInput, Submit } from './ui';
@@ -9,26 +10,7 @@ export const EXPIRED_TEXT = 'ავტორიზაციის სესი�
 export const isExpired = (err) => err.response?.data?.code === 'MFA_CHALLENGE_EXPIRED';
 
 /** ფორმის გაგზავნა: ერთდროულად ერთი მოთხოვნა, შეცდომის ტექსტი */
-export const useSubmit = (action, onFail) => {
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const sending = useRef(false); // state შემდეგ დახატვამდე არ იცვლება — ორმაგ გაგზავნას ref აჩერებს
-  const submit = async (e) => {
-    e?.preventDefault();
-    if (sending.current) return;
-    sending.current = true;
-    setBusy(true);
-    setError('');
-    try {
-      await action();
-    } catch (err) {
-      if (!onFail?.(err)) setError(errorText(err));
-    }
-    sending.current = false;
-    setBusy(false);
-  };
-  return { error, setError, busy, submit };
-};
+export { useSubmit };
 
 export const useCopy = () => {
   const toast = useToast();

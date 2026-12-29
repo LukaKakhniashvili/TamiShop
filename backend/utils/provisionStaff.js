@@ -8,12 +8,15 @@
 //
 // პაროლი იკითხება დამალული შეყვანით (ან STAFF_ADMIN_PASSWORD-დან) და დროებითია. არსებულ პაროლს ეს რეჟიმი არ ცვლის.
 //
+// ადმინისტრატორის როლი უკვე უნდა არსებობდეს: npm run migrate:roles -- --apply --confirm-db=<ბაზა>
+//
 // თუ აქტიური ადმინისტრატორი პაროლით უკვე არსებობს, სკრიპტი არაფერს აკეთებს. თუ მითითებული ელ. ფოსტით არსებობს
 // ადმინისტრატორი პაროლის გარეშე (Google-ით შედიოდა), მას დროებითი პაროლი ენიჭება.
 require('dotenv').config();
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const StaffUser = require('../models/StaffUser');
+const { administratorRole } = require('../services/staffAccess');
 const { askHidden } = require('./askHidden');
 const { confirmWriteTarget } = require('./dbTarget');
 const { PASSWORD_MESSAGE, isStrongPassword } = require('./password');
@@ -23,11 +26,13 @@ const provision = async (env = process.env) => {
   const password = env.STAFF_ADMIN_PASSWORD;
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('მიუთითეთ STAFF_ADMIN_EMAIL');
   if (!isStrongPassword(password)) throw new Error(`STAFF_ADMIN_PASSWORD: ${PASSWORD_MESSAGE}`);
-  if (await StaffUser.exists({ role: 'admin', isActive: true, password: { $exists: true } })) throw new Error('აქტიური ადმინისტრატორი უკვე არსებობს — ახალი თანამშრომელი დაამატეთ პანელიდან');
+  const admin = await administratorRole();
+  if (!admin) throw new Error('ადმინისტრატორის როლი არ არსებობს — ჯერ გაუშვით: npm run migrate:roles');
+  if (await StaffUser.exists({ roleId: admin._id, isActive: true, password: { $exists: true } })) throw new Error('აქტიური ადმინისტრატორი უკვე არსებობს — ახალი თანამშრომელი დაამატეთ პანელიდან');
 
   const existing = await StaffUser.findOne({ email });
-  if (existing && (existing.role !== 'admin' || !existing.isActive)) throw new Error('ამ ელ. ფოსტით არსებობს სხვა თანამშრომელი');
-  const staff = existing || new StaffUser({ email, role: 'admin', firstName: env.STAFF_ADMIN_FIRST_NAME || 'ადმინისტრატორი', lastName: env.STAFF_ADMIN_LAST_NAME || '' });
+  if (existing && (String(existing.roleId) !== String(admin._id) || !existing.isActive)) throw new Error('ამ ელ. ფოსტით არსებობს სხვა თანამშრომელი');
+  const staff = existing || new StaffUser({ email, roleId: admin._id, role: admin.key, firstName: env.STAFF_ADMIN_FIRST_NAME || 'ადმინისტრატორი', lastName: env.STAFF_ADMIN_LAST_NAME || '' });
   staff.password = password;
   staff.mustChangePassword = true;
   await staff.save();

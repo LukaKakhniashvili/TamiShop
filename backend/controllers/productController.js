@@ -14,6 +14,7 @@ const {
 const { getBestSellers, getRecommendations } = require('../services/recommendationService');
 const { loadCategoryTree } = require('../services/categoryTree');
 const { activeNow } = require('../services/schedule');
+const { authorizeProductChange, snapshot } = require('../services/productAccess');
 const { refreshDerived, publicFilter, CARD_POPULATE, LIST_EXCLUDE } = require('../services/productService');
 const { cleanHtml, safeImage } = require('../utils/sanitize');
 const { escapeRegex, httpError, isId, slugify, text, toId } = require('../utils/helpers');
@@ -454,16 +455,21 @@ const applyProductInput = (product, body) => {
   }
   if (Array.isArray(body.variants)) {
     const existing = new Map((product.variants || []).map((v) => [String(v._id), v]));
-    product.variants = body.variants.map((v) => ({
-      ...(isId(String(v._id)) ? { _id: v._id } : {}),
-      sku: text(v.sku, 80),
-      options: pairs(v.options),
-      price: Number(v.price),
-      oldPrice: price(v.oldPrice),
-      stockQuantity: editedStock(v.stockQuantity, v.stockQuantityBefore, existing.get(String(v._id))?.stockQuantity) ?? 0,
-      images: imageList(v.images),
-      isActive: v.isActive !== false,
-    }));
+    // არსებულ ვარიანტს გამოტოვებული ველი უცვლელი რჩება — პანელი არ აგზავნის იმას, რისი შეცვლის უფლებაც არ აქვს
+    product.variants = body.variants.map((v) => {
+      const old = existing.get(String(v._id));
+      const field = (name, convert) => (v[name] === undefined && old ? old[name] : convert(v[name]));
+      return {
+        ...(isId(String(v._id)) ? { _id: v._id } : {}),
+        sku: field('sku', (x) => text(x, 80)),
+        options: field('options', pairs),
+        price: field('price', Number),
+        oldPrice: field('oldPrice', price),
+        stockQuantity: field('stockQuantity', (x) => editedStock(x, v.stockQuantityBefore, old?.stockQuantity) ?? 0),
+        images: field('images', imageList),
+        isActive: field('isActive', (x) => x !== false),
+      };
+    });
     const keys = product.variants.map((v) => v.options.map((o) => `${o.key}=${o.value}`).sort().join('|'));
     if (keys.some((k) => !k)) throw httpError(400, 'თითოეულ ვარიანტს უნდა ჰქონდეს მინიმუმ ერთი მახასიათებელი');
     if (new Set(keys).size !== keys.length) throw httpError(400, 'ვარიანტები მეორდება');
@@ -481,31 +487,33 @@ const saveProduct = async (product) => {
 };
 
 // @desc    პროდუქტის შექმნა
-// @route   POST /api/product-create
-// @access  Private/Admin, Manager
+// @route   POST /api/product-create — products.create; მარაგი, სურათები, ვარიანტები და გამოქვეყნება ცალკე უფლებებია
 const createProduct = asyncHandler(async (req, res) => {
   const { name, category, variants } = req.body;
   if (!name || (req.body.price === undefined && !variants?.length) || !category) {
     throw httpError(400, 'სახელი, ფასი და კატეგორია სავალდებულოა');
   }
   const product = new Product({ slug: `${slugify(name, 'product')}-${Date.now().toString(36)}` });
+  const before = snapshot(product);
   applyProductInput(product, req.body);
+  authorizeProductChange(req, product, before);
   res.status(201).json(await saveProduct(product));
 });
 
 // @desc    პროდუქტის განახლება
-// @route   PUT /api/product-update/:id
-// @access  Private/Admin, Manager
+// @route   PUT /api/product-update/:id — თითო ველის ჯგუფს თავისი უფლება აქვს (services/productAccess.js)
 const updateProduct = asyncHandler(async (req, res) => {
   const product = isId(req.params.id) ? await Product.findById(req.params.id) : null;
   if (!product) throw httpError(404, 'პროდუქტი ვერ მოიძებნა');
+  const before = snapshot(product);
   applyProductInput(product, req.body);
+  authorizeProductChange(req, product, before);
   res.json(await saveProduct(product));
 });
 
 // @desc    პროდუქტის წაშლა
 // @route   DELETE /api/product-delete/:id
-// @access  Private/Admin
+// @access  products.delete
 const deleteProduct = asyncHandler(async (req, res) => {
   const product = isId(req.params.id) ? await Product.findById(req.params.id) : null;
   if (!product) throw httpError(404, 'პროდუქტი ვერ მოიძებნა');

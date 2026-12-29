@@ -5,11 +5,13 @@ const bcrypt = require('bcryptjs');
 const h = require('./helpers');
 const auth = require('../middleware/auth');
 const router = require('../routes/apiRoutes');
+const { keepLastAdmin } = require('../services/staffGuard');
 const { signCustomerToken, signStaffToken, assertTokenConfig } = require('../services/tokens');
 const { orderBody, line } = h;
 
 let admin, buyer;
 const PASSWORD = 'Passw0rd1';
+const stepUp = { password: PASSWORD };
 before(async () => {
   await h.start();
   admin = await h.makeStaff();
@@ -19,6 +21,7 @@ after(h.stop);
 const login = h.staffLogin;
 // შესვლის ეტაპები: სესია ჯერ არ არსებობს, სანაცვლოდ პაროლი ან შეზღუდული challenge მოწმდება
 const PRE_SESSION = /^\/api\/admin-auth-(login|mfa-(verify|recovery|identity-send|setup|enable))$/;
+const OWN_ACCOUNT = /^\/api\/admin-auth-(mfa-replace|mfa-recovery-codes|device-(list|revoke|revoke-all)|logout|profile|password-change)(\/|$)/;
 const as = (token) => ({ token });
 
 test('ყველა endpoint: კლიენტის ტოკენი პანელში და თანამშრომლის ტოკენი მაღაზიაში უარყოფილია', async () => {
@@ -33,11 +36,13 @@ test('ყველა endpoint: კლიენტის ტოკენი პ�
     assert.ok(!(isStaff && isCustomer), path);
     // პანელის სახელით არცერთი endpoint არ უნდა დარჩეს დაუცველი
     if (/admin-|-(create|update|delete|export|reorder|moderate|upload)(\/|$)/.test(path) && !PRE_SESSION.test(path)) assert.ok(isStaff || isCustomer, `${path} დაუცველია`);
+    // თითო პანელის endpoint-ს აქვს უფლება რეესტრიდან; გამონაკლისია მხოლოდ საკუთარი სესიისა და უსაფრთხოების მოქმედებები
+    if (isStaff && !OWN_ACCOUNT.test(path)) assert.ok(handlers.some((f) => f.permissions?.length), `${path}: უფლება არ არის მითითებული`);
     if (!isStaff && !isCustomer) continue;
     counts[isStaff ? 'staff' : 'customer'] += 1;
     for (const token of [undefined, 'x.y.z', isStaff ? buyer.token : admin.token]) assert.equal((await h.call(method, path, { token, body: method === 'GET' ? undefined : {} })).status, 401, `${method} ${path}`);
   }
-  assert.ok(counts.staff > 45 && counts.customer > 15, JSON.stringify(counts));
+  assert.ok(counts.staff > 65 && counts.customer > 15, JSON.stringify(counts));
   for (const path of ['/api/users', '/api/user-create', '/api/user-list']) assert.equal((await h.post(path, { role: 'admin' }, as(admin.token))).status, 404);
 });
 
@@ -71,7 +76,7 @@ test('ერთი ელ. ფოსტა ორივე დომენში
   assert.equal((await h.post('auth-login', { email, password: 'Customer1' })).status, 200);
   const { data } = await login(email, 'Employee1');
   assert.equal(data.staff.password, undefined);
-  assert.ok(data.staff.permissions.includes('staff.manage'));
+  assert.ok(data.staff.permissions.includes('staff.role.assign'));
   assert.equal((await login(admin.user.email, { $ne: null })).status, 400);
   // თანამშრომელი ვერ ყიდულობს
   const p = await h.makeProduct({ category: (await h.makeCategory())._id });
@@ -88,8 +93,8 @@ test('ძველი admin ჩანაწერი users-ში კლიე�
 });
 
 test('თანამშრომლის შექმნა, პირველი შესვლა დროებითი პაროლით, გასვლა', async () => {
-  const body = { firstName: 'ლია', email: 'lia@example.com', password: 'Temp0rary', role: 'manager' };
-  assert.equal((await h.post('admin-user-create', { ...body, role: 'customer' }, as(admin.token))).status, 400);
+  const body = { firstName: 'ლია', email: 'lia@example.com', password: 'Temp0rary', roleId: await h.roleId('manager'), stepUp };
+  assert.equal((await h.post('admin-user-create', { ...body, roleId: 'customer' }, as(admin.token))).status, 400);
   assert.equal((await h.post('admin-user-create', { ...body, password: 'weak' }, as(admin.token))).status, 400);
   const created = await h.post('admin-user-create', body, as(admin.token));
   assert.deepEqual([created.status, created.data.password, created.data.mustChangePassword, created.data.createdBy], [201, undefined, true, String(admin.user._id)]);
@@ -108,7 +113,7 @@ test('თანამშრომლის შექმნა, პირვე�
   // მენეჯერის უფლებები
   for (const path of ['admin-user-list', 'customer-list', 'customer-export']) assert.equal((await h.get(path, as(token))).status, 403, path);
   assert.equal((await h.post('admin-user-create', { ...body, email: 'x@example.com' }, as(token))).status, 403);
-  assert.equal((await h.put(`admin-user-role-update/${created.data._id}`, { role: 'admin' }, as(token))).status, 403);
+  assert.equal((await h.put(`admin-user-role-update/${created.data._id}`, { roleId: await h.roleId('admin') }, as(token))).status, 403);
 
   const second = (await login(body.email, 'NewPassw0rd')).data.token;
   assert.equal((await h.post('admin-auth-logout', {}, as(second))).status, 200);
@@ -121,8 +126,9 @@ test('როლი, სტატუსი, პაროლის განახ
   const lia = await h.makeStaff({ role: 'manager' });
   const path = (action) => `admin-user-${action}/${lia.user._id}`;
   assert.equal((await h.put(path('role-update'), { role: 'customer' }, as(admin.token))).status, 400);
-  assert.equal((await h.put(path('role-update'), { role: 'admin' }, as(admin.token))).data.role, 'admin');
-  assert.equal((await h.put(path('role-update'), { role: 'manager' }, as(admin.token))).data.role, 'manager');
+  const role = await h.makeRole(['orders.view']);
+  assert.equal((await h.put(path('role-update'), { roleId: role._id, stepUp }, as(admin.token))).data.role.key, role.key);
+  assert.equal((await h.put(path('role-update'), { roleId: await h.roleId('manager'), stepUp }, as(admin.token))).data.role.key, 'manager');
   assert.equal((await h.get('admin-auth-profile', as(lia.token))).status, 200);
   assert.equal((await h.put(path('status-update'), { isActive: false }, as(admin.token))).status, 200);
   assert.equal((await h.get('admin-auth-profile', as(lia.token))).status, 401);
@@ -133,7 +139,7 @@ test('როლი, სტატუსი, პაროლის განახ
   const session = (await login(lia.user.email)).data.token;
   assert.equal((await h.post(path('sessions-revoke'), {}, as(admin.token))).data.revoked, 1);
   assert.equal((await h.get('admin-auth-profile', as(session))).status, 401);
-  const { temporaryPassword } = (await h.post(path('password-reset'), {}, as(admin.token))).data;
+  const { temporaryPassword } = (await h.post(path('password-reset'), { stepUp }, as(admin.token))).data;
   assert.equal((await login(lia.user.email)).status, 401);
   assert.equal((await login(lia.user.email, temporaryPassword)).data.staff.mustChangePassword, true);
 
@@ -150,12 +156,24 @@ test('ბოლო ადმინისტრატორი დაცული
   await h.StaffUser.deleteMany({ role: 'admin' });
   const [a, b] = [await h.makeStaff(), await h.makeStaff()];
   assert.equal((await h.put(`admin-user-status-update/${a.user._id}`, { isActive: false }, as(a.token))).data.code, 'OWN_ACCOUNT');
-  const results = await Promise.all([h.put(`admin-user-status-update/${b.user._id}`, { isActive: false }, as(a.token)), h.put(`admin-user-role-update/${a.user._id}`, { role: 'manager' }, as(b.token))]);
+  const results = await Promise.all([h.put(`admin-user-status-update/${b.user._id}`, { isActive: false, stepUp }, as(a.token)), h.put(`admin-user-role-update/${a.user._id}`, { roleId: await h.roleId('manager'), stepUp }, as(b.token))]);
   assert.ok(await h.StaffUser.countDocuments({ role: 'admin', isActive: true }) >= 1, JSON.stringify(results.map((r) => r.status)));
   await h.StaffUser.deleteMany({ role: 'admin' });
   admin = await h.makeStaff();
   const noPassword = await h.makeStaff({ password: undefined });
-  assert.equal((await h.del(`admin-user-delete/${admin.user._id}`, as(noPassword.token))).data.code, 'LAST_ADMIN');
+  const other = await h.makeStaff();
+  const both = await Promise.all([[admin, other], [other, admin]].map(([by, target]) => h.del(`admin-user-delete/${target.user._id}`, { ...as(by.token), body: { stepUp } })));
+  assert.ok(await h.StaffUser.exists({ roleId: await h.roleId('admin'), isActive: true, password: { $exists: true } }), JSON.stringify(both.map((r) => r.status)));
+  await h.StaffUser.deleteMany({ role: 'admin', _id: { $ne: noPassword.user._id } });
+  admin = await h.makeStaff();
+  // ბოლო მცველი: ცვლილება უკან ბრუნდება
+  const raw = await h.StaffUser.collection.findOne({ _id: admin.user._id });
+  for (const change of [{ $set: { isActive: false } }, { $set: { roleId: await h.roleId('manager') } }, null]) {
+    await assert.rejects(keepLastAdmin(raw, () => (change ? h.StaffUser.updateOne({ _id: raw._id }, change) : h.StaffUser.deleteOne({ _id: raw._id }))), (e) => e.details.code === 'LAST_ADMIN');
+    assert.deepEqual(await h.StaffUser.collection.findOne({ _id: raw._id }), raw);
+  }
+  // პაროლის გარეშე ანგარიში კრიტიკულ მოქმედებას ვერ ადასტურებს
+  assert.equal((await h.del(`admin-user-delete/${admin.user._id}`, { ...as(noPassword.token), body: { stepUp } })).data.code, 'PASSWORD_INVALID');
   assert.ok(await h.StaffUser.exists({ _id: admin.user._id }));
   assert.equal((await h.get('admin-auth-profile', as(admin.token))).status, 200);
 });
@@ -183,6 +201,7 @@ test('CORS ორივე საიტისთვის; შესვლის
 
 test('მიგრაცია: dry-run, გადატანა, განმეორება, შემოწმება, არქივი, rollback; პირველი ადმინისტრატორი', async () => {
   const quiet = { log: () => {} };
+  const roles = require('../utils/migrateRoles');
   const { apply, verify, archive, rollback } = require('../utils/migrateStaff');
   const { provision } = require('../utils/provisionStaff');
   const { confirmWriteTarget } = require('../utils/dbTarget');
@@ -205,6 +224,8 @@ test('მიგრაცია: dry-run, გადატანა, განმ�
   assert.deepEqual(await verify(quiet), []);
   const copy = await h.StaffUser.findById(off._id);
   assert.deepEqual([copy.role, copy.isActive], ['manager', false]);
+  assert.equal((await login('boss@example.com')).data.code, 'ROLE_INACTIVE'); // როლების მიგრაციამდე წვდომა არ აქვს
+  await roles.apply(quiet);
   const { data } = await login('boss@example.com');
   assert.equal(data.staff._id, String(boss._id));
 

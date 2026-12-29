@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon';
 import Img from '../components/Img';
-import { useModal } from '../components/Overlay';
+import { ConfirmDialog, requestedLevel } from '../components/Confirmation';
 
 const UIContext = createContext(null);
 
@@ -65,36 +65,6 @@ const Toast = ({ toast, onClose }) => {
   );
 };
 
-const ConfirmDialog = ({ options, onResult }) => {
-  const ref = useRef(null);
-  useModal(ref, () => onResult(false));
-
-  return (
-    <div className="dialog-backdrop" onMouseDown={() => onResult(false)}>
-      <div className="dialog" role="alertdialog" aria-modal="true" aria-label={options.title} tabIndex={-1} ref={ref} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="dialog-icon">
-          <Icon name={options.danger === false ? 'info' : 'trash'} size={22} />
-        </div>
-        <h3>{options.title}</h3>
-        {options.message && <p>{options.message}</p>}
-        <div className="dialog-actions">
-          {/* დესტრუქციულ დიალოგში ფოკუსი უსაფრთხო ღილაკზეა — Enter-ით შემთხვევით არაფერი წაიშლება */}
-          <button className="btn" onClick={() => onResult(false)} data-autofocus={options.danger !== false || undefined}>
-            {options.cancelText || 'გაუქმება'}
-          </button>
-          <button
-            className={`btn ${options.danger === false ? 'btn-primary' : 'btn-danger'}`}
-            onClick={() => onResult(true)}
-            data-autofocus={options.danger === false || undefined}
-          >
-            {options.confirmText || 'წაშლა'}
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-};
-
 export const UIProvider = ({ children }) => {
   const [toasts, setToasts] = useState([]);
   const [confirmState, setConfirmState] = useState(null);
@@ -116,6 +86,25 @@ export const UIProvider = ({ children }) => {
     []
   );
 
+  /**
+   * მოქმედება დადასტურებით. options.level — მოსალოდნელი დონე (სერვერის მონაცემიდან); 'none' ფანჯრის გარეშე იგზავნება და
+   * ფანჯარა მხოლოდ მაშინ იხსნება, თუ სერვერმა დადასტურება მოითხოვა. აბრუნებს პასუხს ან null-ს, თუ გაუქმდა.
+   */
+  const confirmAction = useCallback(async (request, options) => {
+    let level = options.level || 'confirmation';
+    if (level === 'none') {
+      try {
+        return await request();
+      } catch (err) {
+        level = requestedLevel(err);
+        if (!level) throw err;
+      }
+    }
+    return new Promise((resolve) => {
+      setConfirmState({ options: { ...options, level, request }, resolve });
+    });
+  }, []);
+
   const handleConfirmResult = useCallback(
     (result) => {
       confirmState?.resolve(result);
@@ -125,7 +114,7 @@ export const UIProvider = ({ children }) => {
   );
 
   return (
-    <UIContext.Provider value={{ toast, confirm }}>
+    <UIContext.Provider value={{ toast, confirm, confirmAction }}>
       {children}
       <div className="toasts" aria-live="polite">
         {toasts.map((t) => (
@@ -138,4 +127,6 @@ export const UIProvider = ({ children }) => {
 };
 
 export const useToast = () => useContext(UIContext).toast;
+/** კითხვა: true ან false/null */
 export const useConfirm = () => useContext(UIContext).confirm;
+export const useConfirmAction = () => useContext(UIContext).confirmAction;

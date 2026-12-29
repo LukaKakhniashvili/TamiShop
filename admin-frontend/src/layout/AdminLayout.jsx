@@ -4,10 +4,10 @@ import Icon from '../components/Icon';
 import Logo from '../components/Logo';
 import Overlay, { useDismiss } from '../components/Overlay';
 import { Loader, getInitials } from '../components/ui';
-import { roleLabels } from '../constants';
 import { useAuth } from '../context/AuthContext';
 import useTheme from '../hooks/useTheme';
 import { MODULES } from '../modules';
+import { roleName } from '../utils/i18n';
 
 const Navigation = () => {
   const { can } = useAuth();
@@ -46,7 +46,7 @@ const ProfileMenu = () => {
         <span className="avatar">{getInitials(staff)}</span>
         <span className="staff-name">
           <strong>{staff.firstName} {staff.lastName}</strong>
-          <small>{roleLabels[staff.role]}</small>
+          <small>{roleName(staff.role)}</small>
         </span>
         <Icon name="chevronDown" size={16} />
       </button>
@@ -73,13 +73,15 @@ const ProfileMenu = () => {
 
 const AdminLayout = () => {
   const { pathname } = useLocation();
+  const { refresh } = useAuth();
   const [menu, setMenu] = useState(false);
   const [theme, toggleTheme] = useTheme();
   const closeMenu = useCallback(() => setMenu(false), []);
   useEffect(() => {
     closeMenu();
     window.scrollTo({ top: 0 });
-  }, [pathname, closeMenu]);
+    refresh();
+  }, [pathname, closeMenu, refresh]);
   const module = MODULES.find((m) => m.path === pathname);
   const title = module?.label || (pathname === '/profile' ? 'პროფილი' : '');
   const themeLabel = theme === 'light' ? 'მუქი თემა' : 'ღია თემა';

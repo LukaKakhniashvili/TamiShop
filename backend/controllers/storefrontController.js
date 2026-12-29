@@ -22,6 +22,7 @@ const ids = (v) => [...new Set((Array.isArray(v) ? v : []).map((x) => String(x?.
 const PRODUCT_REF = { path: 'products', select: 'name slug image price' };
 
 const brandAdmin = crud(Brand, {
+  module: 'brands',
   fields: ['name', 'logo', 'description', 'order', 'isFeatured', 'isActive'],
   clean: { logo: safeImage, description: (v) => text(v, 2000), isFeatured: bool, isActive: bool },
   slugFrom: 'name',
@@ -37,12 +38,14 @@ const brandAdmin = crud(Brand, {
 });
 
 const bannerAdmin = crud(Banner, {
+  module: 'banners',
   fields: ['title', 'subtitle', 'imageDesktop', 'imageMobile', 'ctaText', 'targetUrl', 'order', 'showCountdown', 'isActive', 'startsAt', 'endsAt'],
   clean: { imageDesktop: safeImage, imageMobile: safeImage, targetUrl: safeUrl, showCountdown: bool, isActive: bool },
   sort: 'order -createdAt',
 });
 
 const promotionAdmin = crud(Promotion, {
+  module: 'campaigns',
   fields: ['title', 'type', 'description', 'image', 'products', 'order', 'isActive', 'startsAt', 'endsAt'],
   clean: { image: safeImage, products: ids, isActive: bool },
   slugFrom: 'title',
@@ -51,12 +54,14 @@ const promotionAdmin = crud(Promotion, {
 });
 
 const promoCodeAdmin = crud(PromoCode, {
+  module: 'promo-codes',
   fields: ['code', 'description', 'type', 'value', 'minOrderTotal', 'maxDiscount', 'usageLimit', 'usageLimitPerCustomer', 'isActive', 'startsAt', 'endsAt'],
   clean: { isActive: bool, minOrderTotal: (v) => Number(v) || 0 },
   searchField: 'code',
 });
 
 const bundleAdmin = crud(Bundle, {
+  module: 'bundles',
   fields: ['title', 'products', 'discountPercent', 'isActive', 'startsAt', 'endsAt'],
   clean: { products: ids, isActive: bool },
   populate: PRODUCT_REF,

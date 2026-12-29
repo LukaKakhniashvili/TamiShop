@@ -4,9 +4,11 @@ const StaffUser = require('../models/StaffUser');
 const { recordAudit } = require('../middleware/auth');
 const { canDeliver } = require('../services/email/mailer');
 const { sendStaffIdentityEmail } = require('../services/email/emailService');
+const { confirmOperation } = require('../services/confirmation');
 const mfa = require('../services/staffMfa');
 const devices = require('../services/trustedDevices');
 const { httpError, isId, text } = require('../utils/helpers');
+const { assertManageable } = require('../services/staffGuard');
 const { finishLogin } = require('./staffAuthController');
 
 /*
@@ -101,24 +103,10 @@ const enable = asyncHandler(async (req, res) => {
   res.json({ ...(await finishLogin(req, res, staff._id, 'enroll')), recoveryCodes });
 });
 
-/** მგრძნობიარე მოქმედება სესიიდან: ხელახლა პაროლი და ახალი კოდი */
-const stepUp = async (req, { allowRecovery = false } = {}) => {
-  mfa.assertConfigured();
-  const { password, code } = req.body;
-  await mfa.reserveAttempt(req.staff._id);
-  const staff = await StaffUser.findById(req.staff._id).select('+password');
-  if (typeof password !== 'string' || !(await StaffUser.passwordMatches(staff, password))) throw httpError(400, 'პაროლი არასწორია', { code: 'PASSWORD_INVALID' });
-  const viaTotp = await mfa.consumeTotp(staff._id, code);
-  const viaRecovery = !viaTotp && allowRecovery && (await mfa.consumeRecoveryCode(staff._id, code));
-  if (!viaTotp && !viaRecovery) await failed(req, req.staff, 'reauth');
-  if (viaRecovery) await recordAudit(req, req.staff, 'admin-auth-mfa-recovery');
-  await mfa.clearAttempts(staff._id);
-};
-
 // @desc    authenticator-ის შეცვლის დაწყება. მოქმედი authenticator ძალაში რჩება, სანამ ახალი არ დადასტურდება
 // @route   POST /api/admin-auth-mfa-replace   body: { password, code } — code: Authenticator-ის ან აღდგენის კოდი
 const replace = asyncHandler(async (req, res) => {
-  await stepUp(req, { allowRecovery: true });
+  await confirmOperation(req, 'admin-auth-mfa-replace', {}, { credentials: req.body, allowRecovery: true });
   await StaffMfaChallenge.deleteMany({ staff: req.staff._id, purpose: 'enroll' });
   res.set('Cache-Control', 'no-store').json(await mfa.createChallenge(req.staff, 'enroll', { replace: true, identityVerified: true }));
 });
@@ -126,7 +114,7 @@ const replace = asyncHandler(async (req, res) => {
 // @desc    ახალი აღდგენის კოდები; ძველები უქმდება
 // @route   POST /api/admin-auth-mfa-recovery-codes   body: { password, code }
 const regenerateRecoveryCodes = asyncHandler(async (req, res) => {
-  await stepUp(req);
+  await confirmOperation(req, 'admin-auth-mfa-recovery-codes', {}, { credentials: req.body });
   const { codes, hashes } = mfa.newRecoveryCodes(req.staff._id);
   await StaffUser.updateOne({ _id: req.staff._id, mfaEnabled: true }, { $set: { mfaRecoveryCodeHashes: hashes } });
   await recordAudit(req, req.staff, 'admin-auth-mfa-recovery-codes');
@@ -164,10 +152,11 @@ const resetStaffMfa = asyncHandler(async (req, res) => {
   const staff = isId(req.params.id) ? await StaffUser.findById(req.params.id) : null;
   if (!staff) throw httpError(404, 'თანამშრომელი ვერ მოიძებნა');
   if (String(staff._id) === String(req.staff._id)) throw httpError(409, 'საკუთარი authenticator შეცვალეთ პროფილიდან', { code: 'OWN_ACCOUNT' });
+  await assertManageable(req, staff);
   await recordAudit(req, req.staff, 'admin-user-mfa-reset-requested', staff._id, reason);
-  await stepUp(req);
+  await confirmOperation(req, 'admin-user-mfa-reset', {}, { credentials: req.body });
   const result = await mfa.reset(staff._id);
-  res.locals.auditDetails = reason;
+  res.locals.audit = { details: reason };
   res.set('Cache-Control', 'no-store').json(result);
 });
 

@@ -10,7 +10,7 @@
 // უცვლელად გადადის. ხელახალი გაშვება უსაფრთხოა — უკვე გადატანილი ანგარიში აღარ იცვლება.
 require('dotenv').config();
 const mongoose = require('mongoose');
-const { STAFF_ROLES } = require('../constants/staff');
+const { LEGACY_ROLES } = require('../constants/staff');
 const { confirmWriteTarget } = require('./dbTarget');
 require('../models/StaffUser');
 
@@ -41,7 +41,7 @@ const toStaffRecord = (user, now = new Date()) => ({
 const apply = async ({ dryRun = true, log = console.log } = {}) => {
   const report = { migrated: 0, already: 0, conflicts: [], unknownRoles: [], withoutPassword: [] };
   for (const user of await legacyStaff()) {
-    if (!STAFF_ROLES.includes(user.role)) {
+    if (!LEGACY_ROLES.includes(user.role)) {
       report.unknownRoles.push(`${user.email} (${user.role})`);
       continue;
     }

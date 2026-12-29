@@ -8,6 +8,9 @@ export const TOKEN_KEY = 'arigato_admin_token';
 /** სერვერმა სესია უარყო (ვადა, გათიშვა, გაუქმება) — AuthContext მომხმარებელს შესვლის გვერდზე აბრუნებს */
 export const SESSION_ENDED = 'arigato-admin:session-ended';
 
+/** უფლება აღარ არის (როლი შეიცვალა) — AuthContext უფლებებს ხელახლა კითხულობს */
+export const FORBIDDEN = 'arigato-admin:forbidden';
+
 /** წვდომის კოდი საჭიროა ან მისი შემოწმება მიუწვდომელია — ეკრანს AccessGate აჩვენებს */
 export const GATE_CLOSED = 'arigato:gate-closed';
 const GATE_CODES = ['ACCESS_GATE_REQUIRED', 'ACCESS_GATE_UNAVAILABLE'];
@@ -39,6 +42,7 @@ api.interceptors.request.use((config) => {
 });
 api.interceptors.response.use(undefined, (err) => {
   if (err.response?.status === 401 && err.config?.headers?.Authorization) window.dispatchEvent(new Event(SESSION_ENDED));
+  if (err.response?.status === 403 && (err.response.data?.code === 'FORBIDDEN' || err.response.data instanceof Blob)) window.dispatchEvent(new Event(FORBIDDEN));
   if (isGateError(err)) window.dispatchEvent(new CustomEvent(GATE_CLOSED, { detail: err.response.data.code }));
   return Promise.reject(err);
 });

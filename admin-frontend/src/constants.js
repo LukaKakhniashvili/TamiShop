@@ -7,7 +7,6 @@ export const paymentStatusLabels = { pending: 'გადასახდელი
 export const paymentStatusPill = { pending: 'pill-warning', paid: 'pill-success', pay_on_delivery: 'pill-info', failed: 'pill-danger', cancelled: 'pill-neutral', refunded: 'pill-neutral' };
 
 export const conditionLabels = { new: 'ახალი', refurbished: 'განახლებული', used: 'მეორადი' };
-export const roleLabels = { admin: 'ადმინისტრატორი', manager: 'მენეჯერი' };
 
 // საინფორმაციო გვერდები: key — store-settings.pages-ის ველი
 export const INFO_PAGES = {

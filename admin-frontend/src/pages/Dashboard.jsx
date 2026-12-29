@@ -29,16 +29,16 @@ const Dashboard = () => {
       <div className="admin-head">
         <div>
           <h1>გამარჯობა, {staff.firstName}</h1>
-          <p>დღეს შემოვიდა {orders.today} შეკვეთა</p>
+          {orders && <p>დღეს შემოვიდა {orders.today} შეკვეთა</p>}
         </div>
       </div>
       <div className="stats">
-        <Stat icon="alert" tone="warn" label="შეკვეთა მოლოდინში" value={orders.pending} to="/orders" />
-        <Stat icon="star" label="მოსამოწმებელი შეფასება" value={pendingReviews} to="/reviews" />
-        <Stat icon="box" label="ამოწურული პროდუქტი" value={`${products.outOfStock} / ${products.active}`} to="/products" />
-        <Stat icon="card" tone="ok" label="შემოსავალი სულ" value={formatPrice(orders.revenue)} to="/orders" />
+        {orders && <Stat icon="alert" tone="warn" label="შეკვეთა მოლოდინში" value={orders.pending} to="/orders" />}
+        {pendingReviews !== null && <Stat icon="star" label="მოსამოწმებელი შეფასება" value={pendingReviews} to="/reviews" />}
+        {products && <Stat icon="box" label="ამოწურული პროდუქტი" value={`${products.outOfStock} / ${products.active}`} to="/products" />}
+        {orders && <Stat icon="card" tone="ok" label="შემოსავალი სულ" value={formatPrice(orders.revenue)} to="/orders" />}
       </div>
-      <div className="dashboard-grid">
+      {orders && <div className="dashboard-grid">
         <section className="card card-pad">
           <h2 className="card-title">ბოლო შეკვეთები</h2>
           <ul className="recent-orders">
@@ -64,7 +64,8 @@ const Dashboard = () => {
             ))}
           </dl>
         </section>
-      </div>
+      </div>}
+      {!orders && !products && pendingReviews === null && <p className="muted">აქ გამოჩნდება შეკვეთების, პროდუქტებისა და შეფასებების მონაცემები, როცა მათი ნახვის უფლება გექნებათ.</p>}
     </div>
   );
 };

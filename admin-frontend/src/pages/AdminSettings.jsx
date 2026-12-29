@@ -82,7 +82,7 @@ const SettingsForm = ({ initial, readOnly }) => {
     ));
   return (
     <form className="form-stack" onSubmit={submit}>
-      {readOnly && <Alert type="info">პარამეტრების შეცვლა მხოლოდ ადმინისტრატორს შეუძლია.</Alert>}
+      {readOnly && <Alert type="info">პარამეტრების შეცვლის უფლება არ გაქვთ.</Alert>}
       <Tabs
         active={tab}
         onChange={setTab}
@@ -147,7 +147,7 @@ const AdminSettings = () => {
           <p>კონტაქტი, მიწოდება, პოლიტიკა და ხშირი კითხვები</p>
         </div>
       </div>
-      {data ? <SettingsForm initial={data} readOnly={!can('settings.manage')} /> : <Loader />}
+      {data ? <SettingsForm initial={data} readOnly={!can('settings.update')} /> : <Loader />}
     </div>
   );
 };

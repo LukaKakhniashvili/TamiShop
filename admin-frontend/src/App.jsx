@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import AccessDenied from './components/AccessDenied';
 import LoadError from './components/LoadError';
 import { EmptyState, Loader } from './components/ui';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -18,8 +19,16 @@ const RequireStaff = ({ children }) => {
   return staff.mustChangePassword ? <ForcedPasswordChange /> : children;
 };
 
-const Guarded = ({ permission, children }) =>
-  useAuth().can(permission) ? children : <EmptyState icon="lock" title="წვდომა შეზღუდულია" text="ამ განყოფილებისთვის საკმარისი უფლება არ გაქვთ. მიმართეთ ადმინისტრატორს." />;
+/** პირდაპირ გახსნილი აკრძალული გვერდი — „წვდომა შეზღუდულია“; თუ უფლება მუშაობისას გაქრა — ხელმისაწვდომ გვერდზე გადასვლა */
+const Guarded = ({ permission, children }) => {
+  const allowed = useAuth().can(permission);
+  const had = useRef(false);
+  if (allowed) {
+    had.current = true;
+    return children;
+  }
+  return had.current ? <Navigate to="/" replace /> : <AccessDenied />;
+};
 
 /** პირველი განყოფილება, რომელზეც თანამშრომელს უფლება აქვს */
 const Start = () => {
@@ -51,7 +60,7 @@ const App = () => (
         >
           <Route index element={<Start />} />
           {MODULES.map(({ path, permission, Page }) => (
-            <Route key={path} path={path} element={<Guarded permission={permission}><Page /></Guarded>} />
+            <Route key={path} path={path} element={<Guarded key={path} permission={permission}><Page /></Guarded>} />
           ))}
           <Route path="/profile" element={<Profile />} />
           <Route path="*" element={<EmptyState icon="search" title="გვერდი ვერ მოიძებნა" />} />

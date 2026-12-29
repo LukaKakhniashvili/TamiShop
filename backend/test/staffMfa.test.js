@@ -53,7 +53,7 @@ test('გამოქვეყნებული ვექტორი (RFC 6238
 });
 
 test('პირველი შესვლა: პაროლი საკმარისი არ არის; ვინაობა, QR, პირველი კოდი, აღდგენის კოდები', async () => {
-  const user = await h.StaffUser.create({ firstName: 'ნია', email: 'nia@example.com', password: PASSWORD, role: 'manager' });
+  const user = await h.StaffUser.create({ firstName: 'ნია', email: 'nia@example.com', password: PASSWORD, roleId: await h.roleId('manager') });
   const { data, status } = await login(user.email);
   assert.deepEqual([status, data.token, data.staff, data.mfa.step, data.mfa.emailAvailable], [200, undefined, undefined, 'enroll', true]);
   const { challenge } = data.mfa;
@@ -96,7 +96,7 @@ test('პირველი შესვლა: პაროლი საკმ�
 });
 
 test('ჩართული 2FA პაროლით ვერ ჩანაცვლდება: ადრე დაწყებული ეტაპიც უარყოფილია', async () => {
-  const user = await h.StaffUser.create({ firstName: 'ა', email: 'race@example.com', password: PASSWORD, role: 'manager' });
+  const user = await h.StaffUser.create({ firstName: 'ა', email: 'race@example.com', password: PASSWORD, roleId: await h.roleId('manager') });
   const start = async () => {
     const { challenge } = (await login(user.email)).data.mfa;
     await h.post('admin-auth-mfa-identity-send', { challenge });
@@ -234,14 +234,15 @@ test('სანდო მოწყობილობა უქმდება: �
   assert.equal((await h.post('admin-auth-password-change', { currentPassword: PASSWORD, newPassword: 'Changed0ne' }, as(d.token))).status, 200);
   assert.equal((await h.get('admin-auth-profile', as(d.token))).status, 200);
   assert.equal((await login(s.user.email, d.cookie, 'Changed0ne')).data.mfa.step, 'verify');
-  const { temporaryPassword } = (await h.post(path('password-reset'), {}, as(admin.token))).data;
+  const stepUp = { password: PASSWORD };
+  const { temporaryPassword } = (await h.post(path('password-reset'), { stepUp }, as(admin.token))).data;
   assert.equal((await login(s.user.email, d.cookie, temporaryPassword)).data.mfa.step, 'verify');
 
   await h.StaffUser.findById(s.user._id).then((u) => Object.assign(u, { password: PASSWORD, mustChangePassword: false }).save());
   d = await remember(s);
-  await h.put(path('status-update'), { isActive: false }, as(admin.token));
+  await h.put(path('status-update'), { isActive: false, stepUp }, as(admin.token));
   assert.equal((await login(s.user.email, d.cookie)).status, 403);
-  await h.put(path('status-update'), { isActive: true }, as(admin.token));
+  await h.put(path('status-update'), { isActive: true, stepUp }, as(admin.token));
   assert.equal(await stepOf(s, d.cookie), 'verify');
 
   const target = await h.makeStaff();
@@ -254,7 +255,7 @@ test('authenticator-ის შეცვლა: პაროლი და კო�
   const s = await h.makeStaff();
   const d = await remember(s);
   await fresh(s);
-  assert.equal((await h.post('admin-auth-mfa-replace', { password: PASSWORD }, as(d.token))).status, 400);
+  assert.equal((await h.post('admin-auth-mfa-replace', { password: PASSWORD }, as(d.token))).data.level, 'password_mfa');
   assert.equal((await h.post('admin-auth-mfa-replace', { password: PASSWORD, code: otp() })).status, 401);
   const { challenge } = (await h.post('admin-auth-mfa-replace', { password: PASSWORD, code: otp() }, as(d.token))).data;
   const { secret } = (await h.post('admin-auth-mfa-setup', { challenge })).data;
@@ -291,7 +292,7 @@ test('ადმინისტრატორის განულება: �
   assert.equal((await h.post('admin-auth-mfa-enable', { challenge: step.challenge, code: otp(secret) })).status, 200);
   assert.equal((await h.StaffUser.findById(s.user._id).select(private_).lean()).mfaEnrollmentCode, undefined); // ერთჯერადია
   const audit = await h.waitFor(async () => {
-    const list = await h.StaffAudit.find({ target: String(s.user._id) }).lean();
+    const list = await h.StaffAudit.find({ target: String(s.user._id), action: /^admin-user-mfa-reset/ }).lean();
     return list.some((a) => a.action === 'admin-user-mfa-reset') && list;
   });
   assert.ok(audit.some((a) => a.action === 'admin-user-mfa-reset-requested') && audit.every((a) => a.details === reason));

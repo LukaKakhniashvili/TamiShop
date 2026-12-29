@@ -12,8 +12,10 @@ const { Secret, TOTP } = require('otpauth');
 const { MongoMemoryServer } = require('mongodb-memory-server');
 const app = require('../app');
 const { signCustomerToken, signStaffToken } = require('../services/tokens');
-const models = Object.fromEntries(['User', 'Product', 'Category', 'Brand', 'Order', 'Review', 'Bundle', 'PromoCode', 'Banner', 'Promotion', 'StoreSettings', 'Image', 'Otp', 'StaffUser', 'StaffSession', 'StaffAudit', 'StaffMfaChallenge', 'StaffTrustedDevice', 'PhoneVerification', 'Wishlist'].map((m) => [m, require(`../models/${m}`)]));
+const models = Object.fromEntries(['User', 'Product', 'Category', 'Brand', 'Order', 'Review', 'Bundle', 'PromoCode', 'Banner', 'Promotion', 'StoreSettings', 'Image', 'Otp', 'StaffUser', 'StaffSession', 'StaffAudit', 'StaffMfaChallenge', 'StaffTrustedDevice', 'PhoneVerification', 'Wishlist', 'Role'].map((m) => [m, require(`../models/${m}`)]));
+const { withDependencies } = require('../constants/permissions');
 const { encrypt } = require('../services/staffMfa');
+const migrateRoles = require('../utils/migrateRoles');
 const { reindexProducts } = require('../services/productService');
 
 // წერილები (EMAIL_DELIVERY=log) კონსოლში იბეჭდება — ტესტი აქედან კითხულობს კოდსა და ბმულს
@@ -29,6 +31,7 @@ const start = async () => {
   mongo = await MongoMemoryServer.create();
   await mongoose.connect(mongo.getUri('shop'));
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
+  await migrateRoles.apply({ log: () => {} }); // საწყისი როლები
   server = await new Promise((resolve) => {
     const s = app.listen(0, () => resolve(s));
   });
@@ -72,14 +75,21 @@ const makeUser = async (fields = {}) => {
 /** Authenticator აპლიკაციის კოდი; offset — რამდენი 30-წამიანი ინტერვალით გვიან */
 const SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 const otp = (secret = SECRET, offset = 0) => new TOTP({ secret: Secret.fromBase32(secret.replace(/ /g, '')) }).generate({ timestamp: Date.now() + offset * 30000 });
-/** თანამშრომელი ჩართული 2FA-თი (SECRET) და აქტიური სესიით; token — პანელის ტოკენი */
-const makeStaff = async (fields = {}) => {
+/** როლი გასაღებით (admin, manager) ან ახალი როლი უფლებების სიით; დამოკიდებულებები თვითონ ემატება */
+const roleId = async (key) => (await models.Role.findOne({ key }))._id;
+const makeRole = async (permissions = [], fields = {}) => {
+  const name = `როლი ${++n}`;
+  return models.Role.create({ key: `role-${n}`, name, nameKey: name, permissions: withDependencies(permissions), isActive: true, ...fields });
+};
+/** თანამშრომელი ჩართული 2FA-თი (SECRET) და აქტიური სესიით; token — პანელის ტოკენი. role: გასაღები ან Role; permissions — ახალი როლით */
+const makeStaff = async ({ role = 'admin', permissions, ...fields } = {}) => {
+  const assigned = permissions ? await makeRole(permissions) : role?._id ? role : await models.Role.findOne({ key: role });
   const _id = new mongoose.Types.ObjectId();
   const mfa = { mfaEnabled: true, mfaSecretEncrypted: encrypt(_id, SECRET), mfaLastCounter: 0 };
-  const user = await models.StaffUser.create({ _id, ...mfa, firstName: 'გია', email: `staff${++n}@example.com`, password: 'Passw0rd1', role: 'admin', ...fields });
+  const user = await models.StaffUser.create({ _id, ...mfa, firstName: 'გია', email: `staff${++n}@example.com`, password: 'Passw0rd1', roleId: assigned._id, role: assigned.key, ...fields });
   const sid = `session-${n}`;
   await models.StaffSession.create({ _id: sid, staff: user._id, mfaVerifiedAt: new Date(), mfaMethod: 'totp', expiresAt: new Date(Date.now() + 1e7) });
-  return { user, token: signStaffToken(user._id, sid) };
+  return { user, role: assigned, token: signStaffToken(user._id, sid) };
 };
 /** სრული შესვლა: პაროლი და მეორე ეტაპი; პირველად შესვლისას — ჩართვა წერილით მიღებული კოდით */
 const enrolled = new Map();
@@ -120,4 +130,4 @@ const waitFor = async (check) => {
   throw new Error('დრო ამოიწურა');
 };
 
-module.exports = { ...models, start, stop, call, get, post, put, del, emails, waitFor, SECRET, otp, staffLogin, makeUser, makeStaff, makeBuyer, makeCategory, makeProduct, customer, orderBody, line };
+module.exports = { ...models, start, stop, call, get, post, put, del, emails, waitFor, SECRET, otp, staffLogin, makeUser, roleId, makeRole, makeStaff, makeBuyer, makeCategory, makeProduct, customer, orderBody, line };

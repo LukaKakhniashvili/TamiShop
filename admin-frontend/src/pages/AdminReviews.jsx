@@ -3,15 +3,17 @@ import api, { errorText } from '../api/axios';
 import Icon from '../components/Icon';
 import StoreLink from '../components/StoreLink';
 import { EmptyState, Loader, Pagination, Stars, Tabs } from '../components/ui';
-import { useConfirm, useToast } from '../context/UIContext';
+import { useAuth } from '../context/AuthContext';
+import { useConfirmAction, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import LoadError from '../components/LoadError';
 
 const STATUS = { pending: 'მოსამოწმებელი', approved: 'გამოქვეყნებული', rejected: 'უარყოფილი' };
 
 const AdminReviews = () => {
+  const { can } = useAuth();
   const toast = useToast();
-  const confirm = useConfirm();
+  const confirmAction = useConfirmAction();
   const [status, setStatus] = useState('pending');
   const [page, setPage] = useState(1);
   const { data, error, reload } = useRequest((signal) => api.get('/review-admin-list', { params: { status, page }, signal }).then((r) => r.data), `${status}:${page}`);
@@ -27,7 +29,10 @@ const AdminReviews = () => {
   };
   const moderate = (r, next) => run(() => api.put(`/review-moderate/${r._id}`, { status: next }), next === 'approved' ? 'გამოქვეყნდა' : 'უარყოფილია');
   const remove = async (r) => {
-    if (await confirm({ title: 'შეფასების წაშლა', message: 'მოქმედება შეუქცევადია.' })) run(() => api.delete(`/review-delete/${r._id}`), 'წაიშალა');
+    const done = await confirmAction(() => api.delete(`/review-delete/${r._id}`), { title: 'შეფასების წაშლა', message: `შეფასება სამუდამოდ წაიშლება: „${(r.text || '').slice(0, 80) || `${r.rating} ★`}"`, confirmText: 'წაშლა' });
+    if (!done) return;
+    toast({ title: 'წაიშალა' });
+    reload();
   };
   return (
     <div>
@@ -61,19 +66,21 @@ const AdminReviews = () => {
               <Stars value={r.rating} />
               {r.text && <p>{r.text}</p>}
               <div className="form-actions">
-                {r.status !== 'approved' && (
+                {r.status !== 'approved' && can('reviews.approve') && (
                   <button type="button" className="btn btn-primary btn-sm" onClick={() => moderate(r, 'approved')}>
                     <Icon name="check" size={16} /> გამოქვეყნება
                   </button>
                 )}
-                {r.status !== 'rejected' && (
+                {r.status !== 'rejected' && can('reviews.reject') && (
                   <button type="button" className="btn btn-sm" onClick={() => moderate(r, 'rejected')}>
                     უარყოფა
                   </button>
                 )}
-                <button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(r)}>
-                  <Icon name="trash" size={16} /> წაშლა
-                </button>
+                {can('reviews.delete') && (
+                  <button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(r)}>
+                    <Icon name="trash" size={16} /> წაშლა
+                  </button>
+                )}
               </div>
             </li>
           ))}

@@ -17,6 +17,8 @@ const images = require('../controllers/imageController');
 const phone = require('../controllers/phoneController');
 const accessGate = require('../controllers/accessGateController');
 const staffMfa = require('../controllers/staffMfaController');
+const roles = require('../controllers/roleController');
+const audit = require('../controllers/auditController');
 const { limits, trustedOrigin } = require('../middleware/security');
 const { customerGate, adminGate, sharedGate } = require('../middleware/accessGate');
 const { authenticateCustomer, optionalCustomer, authenticateStaffSession, staff } = require('../middleware/auth');
@@ -25,7 +27,8 @@ const { authenticateCustomer, optionalCustomer, authenticateStaffSession, staff 
  * API — სახელები ფორმატით /api/<რესურსი>-<მოქმედება>, რომ endpoint-იდან ჩანდეს რას აკეთებს.
  *
  * ორი დამოუკიდებელი დომენი: კლიენტი (authenticateCustomer → req.user) და თანამშრომელი (staff(უფლება) → req.staff).
- * ტოკენები ურთიერთშენაცვლებადი არ არის. staff() ამოწმებს სესიას, უფლებას და ცვლილებას აუდიტში წერს.
+ * ტოკენები ურთიერთშენაცვლებადი არ არის. staff() ამოწმებს სესიას, როლს, უფლებას და ცვლილებას აუდიტში წერს.
+ * staff.any(...) — საკმარისია ერთ-ერთი; ზუსტ უფლებას controller ამოწმებს (სტატუსი, ველები). რეესტრი: constants/permissions.js
  *
  * სატესტო გარემოს წვდომის კოდი (middleware/accessGate.js) ყველა endpoint-ის პირველი შემოწმებაა: site — მაღაზია,
  * panel — პანელი, shared — საჯარო კატალოგი, რომელსაც პანელიც იყენებს. პირდაპირ router-ზე მხოლოდ ღია endpoint-ებია.
@@ -81,17 +84,17 @@ site.post('/phone-verification-cancel', authenticateCustomer, phone.cancelCode);
 
 // ---- კატეგორიები
 site.get('/category-list', categories.getCategories);
-panel.get('/category-admin-list', ...staff('categories.manage'), categories.getCategories); // გამორთულებიც
+panel.get('/category-admin-list', ...staff.any('categories.view', 'products.view'), categories.getCategories); // გამორთულებიც
 site.get('/category-details/:id', categories.getCategoryById);
-panel.post('/category-create', ...staff('categories.manage'), categories.createCategory);
-panel.put('/category-reorder', ...staff('categories.manage'), categories.reorderCategories);
-panel.put('/category-update/:id', ...staff('categories.manage'), categories.updateCategory);
-panel.delete('/category-delete/:id', ...staff('categories.manage'), categories.deleteCategory);
+panel.post('/category-create', ...staff('categories.create'), categories.createCategory);
+panel.put('/category-reorder', ...staff('categories.update'), categories.reorderCategories);
+panel.put('/category-update/:id', ...staff.any('categories.update', 'categories.activate', 'categories.deactivate'), categories.updateCategory);
+panel.delete('/category-delete/:id', ...staff('categories.delete'), categories.deleteCategory);
 
 // ---- პროდუქტები
 site.get('/product-list', products.getProducts);
-panel.get('/product-admin-list', ...staff('products.manage'), products.getProducts); // გამორთულებიც
-panel.get('/product-admin-details/:id', ...staff('products.manage'), products.getProductById);
+panel.get('/product-admin-list', ...staff('products.view'), products.getProducts); // გამორთულებიც
+panel.get('/product-admin-details/:id', ...staff('products.view'), products.getProductById);
 shared.get('/product-facets', products.getProductFacets); // ხელმისაწვდომი ფილტრები
 site.get('/product-suggestions', products.getSuggestions); // ძიების მინიშნებები
 shared.get('/product-by-ids', products.getProductsByIds);
@@ -99,8 +102,8 @@ site.get('/product-related/:id', products.getRelated);
 site.get('/product-best-sellers', products.getBestSellersHandler);
 site.get('/product-recommended', optionalCustomer, products.getRecommendedHandler);
 site.get('/product-details/:id', products.getProductById);
-panel.post('/product-create', ...staff('products.manage'), products.createProduct);
-panel.put('/product-update/:id', ...staff('products.manage'), products.updateProduct);
+panel.post('/product-create', ...staff('products.create'), products.createProduct);
+panel.put('/product-update/:id', ...staff.any('products.update', 'products.price.update', 'products.stock.update', 'products.images.manage', 'products.variants.manage', 'products.activate', 'products.deactivate'), products.updateProduct);
 panel.delete('/product-delete/:id', ...staff('products.delete'), products.deleteProduct);
 
 // ---- კალათა
@@ -116,29 +119,44 @@ site.post('/order-create', limits.order, authenticateCustomer, orders.createOrde
 site.get('/order-details/:id', optionalCustomer, orders.getOrderDetails);
 site.get('/order-my-list', authenticateCustomer, orders.getMyOrders);
 site.post('/order-cancel/:id', optionalCustomer, orders.cancelMyOrder);
-panel.get('/order-list', ...staff('orders.manage'), orders.getOrders);
-panel.get('/order-export', ...staff('orders.manage'), limits.export, orders.exportOrders); // CSV; იგივე ფილტრები, რაც order-list
-panel.get('/order-admin-details/:id', ...staff('orders.manage'), orders.getOrderAdminDetails);
-panel.put('/order-status-update/:id', ...staff('orders.manage'), orders.updateOrderStatus);
+panel.get('/order-list', ...staff('orders.view'), orders.getOrders);
+panel.get('/order-export', ...staff('orders.export'), limits.export, orders.exportOrders); // CSV; იგივე ფილტრები, რაც order-list
+panel.get('/order-admin-details/:id', ...staff('orders.details.view'), orders.getOrderAdminDetails);
+panel.put('/order-status-update/:id', ...staff.any('orders.status.processing', 'orders.status.shipped', 'orders.status.completed', 'orders.cancel'), orders.updateOrderStatus);
 
 // ---- კლიენტები (პანელი)
-panel.get('/customer-list', ...staff('customers.manage'), customers.listCustomers);
-panel.get('/customer-export', ...staff('customers.manage'), limits.export, customers.exportCustomers); // CSV
-panel.get('/customer-details/:id', ...staff('customers.manage'), customers.getCustomer);
-panel.put('/customer-status-update/:id', ...staff('customers.manage'), customers.updateCustomerStatus);
+panel.get('/customer-list', ...staff('customers.view'), customers.listCustomers);
+panel.get('/customer-export', ...staff('customers.export'), limits.export, customers.exportCustomers); // CSV
+panel.get('/customer-details/:id', ...staff('customers.details.view'), customers.getCustomer);
+panel.put('/customer-status-update/:id', ...staff.any('customers.activate', 'customers.deactivate'), customers.updateCustomerStatus);
 
 // ---- თანამშრომლები (პანელი)
-panel.get('/admin-user-list', ...staff('staff.manage'), staffUsers.listStaff);
-panel.get('/admin-user-details/:id', ...staff('staff.manage'), staffUsers.getStaff);
-panel.post('/admin-user-create', ...staff('staff.manage'), staffUsers.createStaff);
-panel.put('/admin-user-update/:id', ...staff('staff.manage'), staffUsers.updateStaff);
-panel.put('/admin-user-role-update/:id', ...staff('staff.manage'), staffUsers.updateStaffRole);
-panel.put('/admin-user-status-update/:id', ...staff('staff.manage'), staffUsers.updateStaffStatus);
-panel.post('/admin-user-password-reset/:id', ...staff('staff.manage'), staffUsers.resetStaffPassword);
-panel.put('/admin-user-password-expire/:id', ...staff('staff.manage'), staffUsers.expireStaffPassword);
-panel.post('/admin-user-sessions-revoke/:id', ...staff('staff.manage'), staffUsers.revokeStaffSessions);
-panel.post('/admin-user-mfa-reset/:id', ...staff('staff.manage', 'staff.mfa-reset'), limits.staffPassword, staffMfa.resetStaffMfa);
-panel.delete('/admin-user-delete/:id', ...staff('staff.manage'), staffUsers.deleteStaff);
+panel.get('/admin-user-list', ...staff('staff.view'), staffUsers.listStaff);
+panel.get('/admin-user-details/:id', ...staff('staff.details.view'), staffUsers.getStaff);
+panel.post('/admin-user-create', ...staff('staff.create', 'staff.role.assign'), limits.staffAccess, staffUsers.createStaff);
+panel.put('/admin-user-update/:id', ...staff('staff.update'), limits.staffAccess, staffUsers.updateStaff);
+panel.put('/admin-user-role-update/:id', ...staff('staff.role.assign'), limits.staffAccess, staffUsers.updateStaffRole);
+panel.put('/admin-user-status-update/:id', ...staff.any('staff.activate', 'staff.deactivate'), limits.staffAccess, staffUsers.updateStaffStatus);
+panel.post('/admin-user-password-reset/:id', ...staff('staff.password.reset'), limits.staffAccess, staffUsers.resetStaffPassword);
+panel.put('/admin-user-password-expire/:id', ...staff('staff.password.reset'), limits.staffAccess, staffUsers.expireStaffPassword);
+panel.post('/admin-user-sessions-revoke/:id', ...staff('staff.sessions.revoke'), limits.staffAccess, staffUsers.revokeStaffSessions);
+panel.post('/admin-user-mfa-reset/:id', ...staff('staff.mfa.reset'), limits.staffPassword, staffMfa.resetStaffMfa);
+panel.delete('/admin-user-delete/:id', ...staff('staff.delete'), limits.staffAccess, staffUsers.deleteStaff);
+
+// ---- როლები და უფლებები
+panel.get('/permission-list', ...staff('roles.view'), roles.listPermissions);
+panel.get('/role-list', ...staff('roles.view'), roles.listRoles);
+panel.get('/role-details/:id', ...staff('roles.view'), roles.getRole);
+panel.post('/role-create', ...staff('roles.create'), limits.staffAccess, roles.createRole);
+panel.put('/role-update/:id', ...staff('roles.update'), limits.staffAccess, roles.updateRole);
+panel.put('/role-status-update/:id', ...staff.any('roles.activate', 'roles.deactivate'), limits.staffAccess, roles.updateRoleStatus);
+panel.post('/role-duplicate/:id', ...staff('roles.create'), limits.staffAccess, roles.duplicateRole);
+panel.delete('/role-delete/:id', ...staff('roles.delete'), limits.staffAccess, roles.deleteRole);
+
+// ---- აუდიტი: მხოლოდ ნახვა
+panel.get('/audit-list', ...staff('audit.view'), audit.listAudit);
+panel.get('/audit-export', ...staff('audit.export'), limits.export, audit.exportAudit); // CSV
+panel.get('/audit-details/:id', ...staff('audit.details.view'), audit.getAudit);
 
 // ---- ბარათით გადახდა (ბანკის callback და სატესტო გვერდი რჩება /api/payments/... — ეს მისამართები ბანკებთანაა რეგისტრირებული)
 site.post('/payment-init/:orderId', limits.order, authenticateCustomer, payments.initPayment);
@@ -147,9 +165,9 @@ site.get('/payment-status/:orderId', optionalCustomer, payments.getPaymentStatus
 // ---- შეფასებები
 site.get('/review-list/:productId', optionalCustomer, reviews.getReviews);
 site.post('/review-create/:productId', authenticateCustomer, limits.review, reviews.createReview);
-panel.get('/review-admin-list', ...staff('reviews.manage'), reviews.listAll);
-panel.put('/review-moderate/:id', ...staff('reviews.manage'), reviews.moderate);
-panel.delete('/review-delete/:id', ...staff('reviews.manage'), reviews.remove);
+panel.get('/review-admin-list', ...staff('reviews.view'), reviews.listAll);
+panel.put('/review-moderate/:id', ...staff.any('reviews.approve', 'reviews.reject'), reviews.moderate);
+panel.delete('/review-delete/:id', ...staff('reviews.delete'), reviews.remove);
 
 // ---- მომხმარებლის მონაცემები
 site.get('/wishlist-list', authenticateCustomer, account.getWishlist);
@@ -169,24 +187,27 @@ site.get('/campaign-list', store.getCampaigns);
 site.get('/store-settings', store.getSettings);
 site.get('/store-page/:page', store.getPage);
 panel.get('/store-settings-full', ...staff('settings.view'), store.getSettingsFull);
-panel.put('/store-settings-update', ...staff('settings.manage'), store.updateSettings);
+panel.put('/store-settings-update', ...staff('settings.update'), store.updateSettings);
 
 // ადმინის CRUD: /<რესურსი>-admin-list, -create, -update/:id, -delete/:id
-Object.entries({
-  brand: store.brandAdmin,
-  banner: store.bannerAdmin,
-  campaign: store.promotionAdmin,
-  'promo-code': store.promoCodeAdmin,
-  bundle: store.bundleAdmin,
-}).forEach(([name, handlers]) => {
-  panel.get(`/${name}-admin-list`, ...staff('marketing.manage'), handlers.list);
-  panel.post(`/${name}-create`, ...staff('marketing.manage'), handlers.create);
-  panel.put(`/${name}-update/:id`, ...staff('marketing.manage'), handlers.update);
-  panel.delete(`/${name}-delete/:id`, ...staff('marketing.manage'), handlers.remove);
+[
+  ['brand', 'brands', store.brandAdmin],
+  ['banner', 'banners', store.bannerAdmin],
+  ['campaign', 'campaigns', store.promotionAdmin],
+  ['promo-code', 'promo-codes', store.promoCodeAdmin],
+  ['bundle', 'bundles', store.bundleAdmin],
+].forEach(([name, module, handlers]) => {
+  // ბრენდების სია პროდუქტის გვერდსაც სჭირდება
+  panel.get(`/${name}-admin-list`, ...staff.any(`${module}.view`, ...(name === 'brand' ? ['products.view'] : [])), handlers.list);
+  panel.post(`/${name}-create`, ...staff(`${module}.create`), handlers.create);
+  panel.put(`/${name}-update/:id`, ...staff.any(`${module}.update`, `${module}.activate`, `${module}.deactivate`), handlers.update);
+  panel.delete(`/${name}-delete/:id`, ...staff(`${module}.delete`), handlers.remove);
 });
 
 // ---- სურათები
-panel.post('/image-upload', ...staff('products.manage'), express.raw({ type: 'image/*', limit: '12mb' }), images.uploadImage);
+// ატვირთვა მხოლოდ მისამართს აბრუნებს; ჩანაწერში ჩაწერისას მოწმდება იმ ჩანაწერის უფლება
+const IMAGE_MODULES = ['categories', 'brands', 'banners', 'campaigns'];
+panel.post('/image-upload', ...staff.any('products.images.manage', ...IMAGE_MODULES.flatMap((m) => [`${m}.create`, `${m}.update`])), express.raw({ type: 'image/*', limit: '12mb' }), images.uploadImage);
 router.get('/image/:id', images.getImage);
 
 module.exports = router;

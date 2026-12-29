@@ -1,9 +1,11 @@
 const asyncHandler = require('express-async-handler');
+const { assertPermission, authorizeActivation } = require('../middleware/auth');
 const { httpError, isId, uniqueSlug, escapeRegex } = require('./helpers');
 
 /**
  * ადმინის სტანდარტული CRUD მოდელისთვის. ჩაიწერება მხოლოდ `fields`-ში ჩამოთვლილი ველები.
  * @param {object} p
+ * @param {string} p.module უფლებების მოდული: <module>.update — ველები, .activate/.deactivate — isActive
  * @param {string[]} p.fields
  * @param {object}  [p.clean]     field -> (value) => value (სანიტიზაცია)
  * @param {string}  [p.slugFrom]  ამ ველიდან იქმნება slug (შექმნისას; შემდეგ უცვლელია, რომ ბმულები არ გაფუჭდეს)
@@ -11,7 +13,7 @@ const { httpError, isId, uniqueSlug, escapeRegex } = require('./helpers');
  * @param {Function}[p.beforeDelete] (doc) => Promise
  * @param {Function}[p.afterChange] (doc, previous|null) => Promise
  */
-const crud = (Model, { fields, clean = {}, slugFrom, sort = '-createdAt', populate, searchField, beforeDelete, afterChange }) => {
+const crud = (Model, { module, fields, clean = {}, slugFrom, sort = '-createdAt', populate, searchField, beforeDelete, afterChange }) => {
   const pick = (body) => {
     const data = {};
     for (const f of fields) {
@@ -43,6 +45,7 @@ const crud = (Model, { fields, clean = {}, slugFrom, sort = '-createdAt', popula
     }),
     create: asyncHandler(async (req, res) => {
       const data = pick(req.body);
+      data.isActive = authorizeActivation(req, module, undefined, data.isActive ?? true, req.body.isActive);
       if (slugFrom && data[slugFrom]) data.slug = await uniqueSlug(Model, data[slugFrom]);
       const doc = await Model.create(data);
       if (afterChange) await afterChange(doc, null);
@@ -52,6 +55,8 @@ const crud = (Model, { fields, clean = {}, slugFrom, sort = '-createdAt', popula
       const doc = await load(req.params.id);
       const previous = doc.toObject();
       doc.set(pick(req.body));
+      authorizeActivation(req, module, previous.isActive, doc.isActive);
+      if (doc.modifiedPaths().some((p) => p !== 'isActive')) assertPermission(req, `${module}.update`);
       await doc.save();
       if (afterChange) await afterChange(doc, previous);
       res.json(doc);

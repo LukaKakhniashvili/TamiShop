@@ -5,7 +5,7 @@ import Img from '../components/Img';
 import RichTextEditor from '../components/RichTextEditor';
 import Icon from '../components/Icon';
 import { useAuth } from '../context/AuthContext';
-import { useConfirm, useToast } from '../context/UIContext';
+import { useConfirmAction, useToast } from '../context/UIContext';
 import { Alert, Field, Loader, Pagination, Tabs, formatPrice } from '../components/ui';
 import { conditionLabels } from '../constants';
 import { ProductPicker, RowsEditor, Toggle, useUpload } from './fields';
@@ -20,9 +20,9 @@ const PAGE_SIZE = 30;
 const emptyFilters = { search: '', category: '', inStock: '' };
 
 const AdminProducts = () => {
-  const { can } = useAuth();
+  const { can, hasAnyPermission } = useAuth();
   const toast = useToast();
-  const confirm = useConfirm();
+  const confirmAction = useConfirmAction();
   const [products, setProducts] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -35,6 +35,17 @@ const AdminProducts = () => {
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState(null);
+  const [wasActive, setWasActive] = useState(false);
+  // ველების თითო ჯგუფს თავისი უფლება აქვს: აკრძალული გათიშულია და არ იგზავნება (backend/services/productAccess.js)
+  const access = {
+    general: can(editingId ? 'products.update' : 'products.create'),
+    price: can(editingId ? 'products.price.update' : 'products.create'), // ახალ პროდუქტს ფასი აუცილებლად სჭირდება
+    stock: can('products.stock.update'),
+    images: can('products.images.manage'),
+    variants: can('products.variants.manage'),
+    status: can(editingId && wasActive ? 'products.deactivate' : 'products.activate'),
+  };
+  const canOpen = hasAnyPermission(['products.update', 'products.price.update', 'products.stock.update', 'products.images.manage', 'products.variants.manage', 'products.activate', 'products.deactivate']);
   const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
 
@@ -111,7 +122,7 @@ const AdminProducts = () => {
   };
 
   const resetForm = () => {
-    setForm(emptyForm);
+    setForm({ ...emptyForm, isActive: can('products.activate') });
     setEditingId(null);
     setError('');
   };
@@ -121,15 +132,14 @@ const AdminProducts = () => {
     setError('');
     setSaving(true);
     try {
+      const { price, oldPrice, onSale, inStock, stockQuantity, stockQuantityBefore, image, images, variants, isActive, relatedProducts, compatibleProducts, ...general } = form;
       const payload = {
-        ...form,
-        price: Number(form.price),
-        oldPrice: form.onSale ? Number(form.oldPrice) : null,
-        onSale: form.onSale,
-        specifications: form.specifications,
-        variants: fromVariantForm(form.variants),
-        relatedProducts: form.relatedProducts.map((p) => p._id),
-        compatibleProducts: form.compatibleProducts.map((p) => p._id),
+        ...(access.general ? { ...general, relatedProducts: relatedProducts.map((p) => p._id), compatibleProducts: compatibleProducts.map((p) => p._id) } : {}),
+        ...(access.price ? { price: Number(price), oldPrice: onSale ? Number(oldPrice) : null, onSale } : {}),
+        ...(access.stock ? { inStock, stockQuantity, stockQuantityBefore } : {}),
+        ...(access.images ? { image, images } : {}),
+        ...(access.status ? { isActive } : {}),
+        ...(access.variants || (hasVariants && (access.price || access.stock || access.images)) ? { variants: fromVariantForm(variants, access) } : {}),
       };
       if (editingId) {
         await api.put(`/product-update/${editingId}`, payload);
@@ -155,6 +165,7 @@ const AdminProducts = () => {
       const byId = new Map(linked.length ? (await api.get('/product-by-ids', { params: { ids: linked.join(',') } })).data.map((p) => [p._id, p]) : []);
       const pick = (list) => (list || []).map((p) => byId.get(p._id || p)).filter(Boolean).map(({ _id, name, image }) => ({ _id, name, image }));
       setEditingId(product._id);
+      setWasActive(product.isActive !== false);
       setError('');
       setForm({
         ...emptyForm,
@@ -178,18 +189,14 @@ const AdminProducts = () => {
   };
 
   const handleDelete = async (product) => {
-    const ok = await confirm({
+    const done = await confirmAction(() => api.delete(`/product-delete/${product._id}`), {
       title: 'პროდუქტის წაშლა',
-      message: `ნამდვილად გსურთ „${product.name}"-ის წაშლა? ეს მოქმედება შეუქცევადია.`,
+      message: `ნამდვილად გსურთ „${product.name}"-ის წაშლა? წაიშლება მისი შეფასებებიც. ეს მოქმედება შეუქცევადია.`,
+      confirmText: 'წაშლა',
     });
-    if (!ok) return;
-    try {
-      await api.delete(`/product-delete/${product._id}`);
-      toast({ title: 'პროდუქტი წაიშალა', description: product.name });
-      loadProducts();
-    } catch (err) {
-      toast({ type: 'error', title: 'წაშლა ვერ მოხერხდა', description: errorText(err) });
-    }
+    if (!done) return;
+    toast({ title: 'პროდუქტი წაიშალა', description: product.name });
+    loadProducts();
   };
 
   const set = (name) => (value) => setForm((prev) => ({ ...prev, [name]: value }));
@@ -207,7 +214,7 @@ const AdminProducts = () => {
           <h1>პროდუქტები</h1>
           <p>მართეთ კატალოგი, ფასები და მარაგი</p>
         </div>
-        {activeTab === 'list' && (
+        {activeTab === 'list' && can('products.create') && (
           <button className="btn btn-primary" onClick={() => { resetForm(); setActiveTab('form'); }}>
             <Icon name="plus" size={18} /> ახალი პროდუქტი
           </button>
@@ -222,7 +229,7 @@ const AdminProducts = () => {
         }}
         tabs={[
           { id: 'list', label: 'სია', icon: 'grid', count: total },
-          { id: 'form', label: editingId ? 'რედაქტირება' : 'დამატება', icon: editingId ? 'edit' : 'plus' },
+          ...(editingId || can('products.create') ? [{ id: 'form', label: editingId ? 'რედაქტირება' : 'დამატება', icon: editingId ? 'edit' : 'plus' }] : []),
         ]}
       />
 
@@ -305,9 +312,11 @@ const AdminProducts = () => {
                       </td>
                       <td>
                         <div className="row-actions">
-                          <button className="icon-btn" onClick={() => handleEdit(p)} title="რედაქტირება" aria-label="რედაქტირება">
-                            <Icon name="edit" size={17} />
-                          </button>
+                          {canOpen && (
+                            <button className="icon-btn" onClick={() => handleEdit(p)} title="რედაქტირება" aria-label="რედაქტირება">
+                              <Icon name="edit" size={17} />
+                            </button>
+                          )}
                           {can('products.delete') && (
                             <button className="icon-btn" style={{ color: 'var(--danger)' }} onClick={() => handleDelete(p)} title="წაშლა" aria-label="წაშლა">
                               <Icon name="trash" size={17} />
@@ -336,7 +345,7 @@ const AdminProducts = () => {
 
           <section className="card card-pad">
             <h2 className="card-title">ძირითადი ინფორმაცია</h2>
-            <div className="form-grid">
+            <fieldset disabled={!access.general} className="plain form-grid">
               <Field label="სახელი" required>
                 <input className="input" name="name" value={form.name} onChange={handleChange} required />
               </Field>
@@ -375,14 +384,14 @@ const AdminProducts = () => {
               <Field label="გარანტია">
                 <input className="input" name="warranty" value={form.warranty} onChange={handleChange} placeholder="მაგ. 1 წელი" />
               </Field>
-              <Toggle checked={form.isActive} onChange={set('isActive')}>ჩანს საიტზე</Toggle>
               <Toggle checked={form.isFeatured} onChange={set('isFeatured')}>რჩეული (მთავარ გვერდზე)</Toggle>
-            </div>
+            </fieldset>
+            <div className="status-toggle"><Toggle checked={form.isActive} onChange={set('isActive')} disabled={!access.status}>ჩანს საიტზე</Toggle></div>
           </section>
 
           <section className="card card-pad">
             <h2 className="card-title">ვარიანტები</h2>
-            <VariantsEditor value={form.variants} onChange={set('variants')} basePrice={form.price} />
+            <VariantsEditor value={form.variants} onChange={set('variants')} basePrice={form.price} access={access} />
           </section>
 
           {!hasVariants && (
@@ -390,7 +399,7 @@ const AdminProducts = () => {
             <h2 className="card-title">ფასი და მარაგი</h2>
             <div className="form-grid">
               <Field label="მიმდინარე ფასი (₾)" required>
-                <input className="input" name="price" type="number" step="0.01" min="0" value={form.price} onChange={handleChange} required />
+                <input className="input" name="price" type="number" step="0.01" min="0" value={form.price} onChange={handleChange} disabled={!access.price} required />
               </Field>
               <Field label="ძველი ფასი (₾)" required={form.onSale} hint={!form.onSale ? 'ჩართეთ ფასდაკლება ძველი ფასის მისათითებლად' : undefined}>
                 <input
@@ -401,7 +410,7 @@ const AdminProducts = () => {
                   min="0"
                   value={form.oldPrice}
                   onChange={handleChange}
-                  disabled={!form.onSale}
+                  disabled={!form.onSale || !access.price}
                   required={form.onSale}
                 />
               </Field>
@@ -409,18 +418,19 @@ const AdminProducts = () => {
                 <input
                   type="checkbox"
                   checked={form.onSale}
+                  disabled={!access.price}
                   onChange={(e) => setForm({ ...form, onSale: e.target.checked, oldPrice: e.target.checked ? form.oldPrice : '' })}
                 />
                 <span className="track" />
                 ფასდაკლებაშია
               </label>
               <label className="switch">
-                <input type="checkbox" checked={form.inStock} onChange={(e) => setForm({ ...form, inStock: e.target.checked })} disabled={form.stockQuantity !== ''} />
+                <input type="checkbox" checked={form.inStock} onChange={(e) => setForm({ ...form, inStock: e.target.checked })} disabled={form.stockQuantity !== '' || !access.stock} />
                 <span className="track" />
                 მარაგშია
               </label>
               <Field label="რაოდენობა მარაგში" hint="ცარიელი — რაოდენობა არ აღირიცხება, მოქმედებს გადამრთველი">
-                <input className="input" name="stockQuantity" type="number" min="0" step="1" value={form.stockQuantity} onChange={handleChange} />
+                <input className="input" name="stockQuantity" type="number" min="0" step="1" value={form.stockQuantity} onChange={handleChange} disabled={!access.stock} />
               </Field>
             </div>
           </section>
@@ -428,6 +438,7 @@ const AdminProducts = () => {
 
           <section className="card card-pad">
             <h2 className="card-title">სურათები</h2>
+            <fieldset disabled={!access.images} className="plain">
             <input type="file" accept="image/*" multiple onChange={(e) => { addImageFiles(e.target.files); e.target.value = ''; }} className="sr-only" id="product-image-upload" />
             <label
               htmlFor="product-image-upload"
@@ -440,7 +451,7 @@ const AdminProducts = () => {
               onDrop={(e) => {
                 e.preventDefault();
                 setDragOver(false);
-                addImageFiles(e.dataTransfer.files);
+                if (access.images) addImageFiles(e.dataTransfer.files);
               }}
             >
               <Icon name="upload" size={28} />
@@ -479,8 +490,10 @@ const AdminProducts = () => {
                 })}
               </div>
             )}
+            </fieldset>
           </section>
 
+          <fieldset disabled={!access.general} className="plain form-stack">
           <section className="card card-pad">
             <h2 className="card-title">მახასიათებლები</h2>
             <RowsEditor rows={form.specifications} onChange={set('specifications')} addLabel="მახასიათებლის დამატება" columns={[{ key: 'key', placeholder: 'მახასიათებელი (მაგ. ოპერატიული მეხსიერება)' }, { key: 'value', placeholder: 'მნიშვნელობა (მაგ. 12 GB)' }]} />
@@ -508,8 +521,9 @@ const AdminProducts = () => {
 
           <section className="card card-pad">
             <h2 className="card-title">აღწერა</h2>
-            <RichTextEditor key={editingId || 'new'} defaultValue={form.description} onChange={(val) => setForm((prev) => ({ ...prev, description: val }))} />
+            {access.general ? <RichTextEditor key={editingId || 'new'} defaultValue={form.description} onChange={(val) => setForm((prev) => ({ ...prev, description: val }))} /> : <p className="muted">აღწერის შეცვლის უფლება არ გაქვთ.</p>}
           </section>
+          </fieldset>
 
           <div className="form-actions">
             <button className="btn btn-primary btn-lg" type="submit" disabled={saving || uploading}>

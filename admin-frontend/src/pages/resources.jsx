@@ -14,7 +14,7 @@ const period = { label: 'ვადა', render: (i) => (i.startsAt || i.endsAt ?
 
 export const AdminBrands = () => (
   <AdminCrud
-    resource="brand"
+    resource="brand" module="brands"
     title="ბრენდები"
     text="ბრენდის გვერდი, ლოგო და ფილტრი"
     nameOf={(i) => i.name}
@@ -35,7 +35,7 @@ export const AdminBrands = () => (
 
 export const AdminBanners = () => (
   <AdminCrud
-    resource="banner"
+    resource="banner" module="banners"
     title="ბანერები"
     text="მთავარი გვერდის ბანერები განრიგით"
     nameOf={(i) => i.title}
@@ -57,7 +57,7 @@ export const AdminBanners = () => (
 
 export const AdminCampaigns = () => (
   <AdminCrud
-    resource="campaign"
+    resource="campaign" module="campaigns"
     title="კამპანიები"
     text="ელვისებური და სეზონური შეთავაზებები"
     nameOf={(i) => i.title}
@@ -78,7 +78,7 @@ export const AdminCampaigns = () => (
 
 export const AdminPromoCodes = () => (
   <AdminCrud
-    resource="promo-code"
+    resource="promo-code" module="promo-codes"
     title="პრომოკოდები"
     text="ფასდაკლება შეკვეთის ჯამზე"
     nameOf={(i) => i.code}
@@ -104,7 +104,7 @@ export const AdminPromoCodes = () => (
 
 export const AdminBundles = () => (
   <AdminCrud
-    resource="bundle"
+    resource="bundle" module="bundles"
     title="კომპლექტები"
     text="„ხშირად ყიდულობენ ერთად“ — ფასდაკლება, როცა ყველა პროდუქტი კალათაშია"
     nameOf={(i) => i.title}

@@ -6,7 +6,7 @@ import Overlay from '../components/Overlay';
 import StoreLink from '../components/StoreLink';
 import { Alert, Loader, formatPrice } from '../components/ui';
 import { paymentMethodLabels, paymentStatusLabels, paymentStatusPill, statusLabels, statusPill } from '../constants';
-import { useConfirm, useToast } from '../context/UIContext';
+import { useConfirmAction, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import { longDateTime } from '../utils/date';
 
@@ -138,35 +138,43 @@ const Details = ({ order }) => {
 /** შეკვეთის სრული დეტალები და სტატუსის მართვა. დაშვებულ მოქმედებებს სერვერი აბრუნებს (allowedTransitions) */
 const OrderModal = ({ id, title, onClose, onChanged }) => {
   const toast = useToast();
-  const confirm = useConfirm();
+  const confirmAction = useConfirmAction();
   const [saving, setSaving] = useState('');
   const { data: order, error, reload, setData } = useRequest((signal) => api.get(`/order-admin-details/${id}`, { signal }).then((r) => r.data), id);
 
   const changeStatus = useCallback(
     async (status) => {
+      // სხვა ადმინისტრატორმა უკვე შეცვალა — ვაჩვენებთ მიმდინარე მდგომარეობას
+      const refreshOnConflict = (err) => {
+        if (err.response?.status === 409) {
+          reload();
+          onChanged();
+        }
+        throw err;
+      };
       setSaving(status);
       try {
-        const { data } = await api.put(`/order-status-update/${id}`, { status, currentStatus: order.status });
+        const response = await confirmAction(() => api.put(`/order-status-update/${id}`, { status, currentStatus: order.status }).catch(refreshOnConflict), {
+          level: status === 'cancelled' ? 'confirmation' : 'none',
+          title: 'შეკვეთის გაუქმება',
+          message: `ნამდვილად გსურთ ${orderLabel(order)}-ის გაუქმება? მარაგი დაბრუნდება; გაუქმება შეუქცევადია და თანხას ავტომატურად არ აბრუნებს.`,
+          confirmText: 'შეკვეთის გაუქმება',
+          cancelText: 'დახურვა',
+        });
+        if (!response) return;
+        const { data } = response;
         setData(data);
         toast({ title: status === 'cancelled' ? 'შეკვეთა გაუქმდა' : 'სტატუსი განახლდა', description: `${orderLabel(data)}: ${statusLabels[status]}` });
         onChanged();
       } catch (err) {
         toast({ type: 'error', title: 'სტატუსის განახლება ვერ მოხერხდა', description: errorText(err) });
-        // სხვა ადმინისტრატორმა უკვე შეცვალა — ვაჩვენებთ მიმდინარე მდგომარეობას
-        if (err.response?.status === 409) {
-          reload();
-          onChanged();
-        }
       } finally {
         setSaving('');
       }
     },
-    [id, order, onChanged, reload, setData, toast]
+    [id, order, confirmAction, onChanged, reload, setData, toast]
   );
-  const cancel = async () => {
-    const ok = await confirm({ title: 'შეკვეთის გაუქმება', message: 'ნამდვილად გსურთ შეკვეთის გაუქმება?', confirmText: 'დიახ', cancelText: 'არა' });
-    if (ok) changeStatus('cancelled');
-  };
+  const cancel = () => changeStatus('cancelled');
 
   // დაჭერილი ღილაკი შეიძლება გაქრეს — ფოკუსი ფანჯარაში რჩება, რომ Escape და Tab კვლავ მუშაობდეს
   useEffect(() => {
