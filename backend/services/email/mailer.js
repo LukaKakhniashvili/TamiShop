@@ -39,6 +39,9 @@ const recipientDomain = (to) => `*@${String(to).split('@')[1] || '?'}`;
 const isLogOnly = () =>
   process.env.EMAIL_DELIVERY === 'log' || !(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
 
+/** production-ში კოდი კონსოლში არ უნდა დაიბეჭდოს: SMTP-ის გარეშე წერილით დადასტურება მიუწვდომელია */
+const canDeliver = () => !isLogOnly() || process.env.NODE_ENV !== 'production';
+
 let transporter = null;
 const getTransporter = () => {
   if (isLogOnly()) return null;
@@ -107,4 +110,4 @@ const sendEmail = async ({ type = 'generic', ...content }) => {
   }
 };
 
-module.exports = { sendEmail, buildMessage, htmlToText };
+module.exports = { canDeliver, sendEmail, buildMessage, htmlToText };

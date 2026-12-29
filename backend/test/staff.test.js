@@ -16,7 +16,9 @@ before(async () => {
   buyer = await h.makeBuyer();
 });
 after(h.stop);
-const login = (email, password = PASSWORD) => h.post('admin-auth-login', { email, password });
+const login = h.staffLogin;
+// შესვლის ეტაპები: სესია ჯერ არ არსებობს, სანაცვლოდ პაროლი ან შეზღუდული challenge მოწმდება
+const PRE_SESSION = /^\/api\/admin-auth-(login|mfa-(verify|recovery|identity-send|setup|enable))$/;
 const as = (token) => ({ token });
 
 test('ყველა endpoint: კლიენტის ტოკენი პანელში და თანამშრომლის ტოკენი მაღაზიაში უარყოფილია', async () => {
@@ -30,7 +32,7 @@ test('ყველა endpoint: კლიენტის ტოკენი პ�
     const isCustomer = handlers.includes(auth.authenticateCustomer);
     assert.ok(!(isStaff && isCustomer), path);
     // პანელის სახელით არცერთი endpoint არ უნდა დარჩეს დაუცველი
-    if (/admin-|-(create|update|delete|export|reorder|moderate|upload)(\/|$)/.test(path) && path !== '/api/admin-auth-login') assert.ok(isStaff || isCustomer, `${path} დაუცველია`);
+    if (/admin-|-(create|update|delete|export|reorder|moderate|upload)(\/|$)/.test(path) && !PRE_SESSION.test(path)) assert.ok(isStaff || isCustomer, `${path} დაუცველია`);
     if (!isStaff && !isCustomer) continue;
     counts[isStaff ? 'staff' : 'customer'] += 1;
     for (const token of [undefined, 'x.y.z', isStaff ? buyer.token : admin.token]) assert.equal((await h.call(method, path, { token, body: method === 'GET' ? undefined : {} })).status, 401, `${method} ${path}`);

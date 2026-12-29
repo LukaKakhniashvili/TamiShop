@@ -8,12 +8,12 @@ import './styles/store.css';
 // ლექსიკონი იტვირთება კომპონენტებამდე, რომ მოდულის დონის ტექსტებიც ითარგმნოს
 loadDictionary()
   .catch(() => {})
-  .then(() => import('./App.jsx'))
-  .then(({ default: App }) => {
+  .then(() => import('./components/AccessGate.jsx'))
+  .then(({ default: AccessGate }) => {
     ReactDOM.createRoot(document.getElementById('root')).render(
       <React.StrictMode>
         <BrowserRouter>
-          <App />
+          <AccessGate />
         </BrowserRouter>
       </React.StrictMode>
     );

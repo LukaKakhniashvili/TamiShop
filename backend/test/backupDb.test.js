@@ -43,14 +43,15 @@ test('ასლი და აღდგენა ბაიტებით ემ�
 });
 
 test('პარალელური ცვლილება მანიფესტში აღინიშნება', async () => {
-  let wrote = false;
+  // ერთი ჩანაწერი დატვირთულ კომპიუტერზე შეიძლება ასლის დასრულების შემდეგ მისულიყო — ამიტომ იწერება განუწყვეტლივ
   const writer = await new MongoClient(mongo.getUri()).connect();
-  client.on('commandSucceeded', async (e) => {
-    if (e.commandName !== 'find' || wrote) return;
-    wrote = true;
-    await writer.db('src').collection('empty').insertOne({ email: 'a' });
-  });
+  let running = true;
+  const writes = (async () => {
+    for (let i = 0; running; i++) await writer.db('src').collection('empty').insertOne({ email: `a${i}` });
+  })();
   const m = await backup(client, 'src', path.join(root, 'b'));
+  running = false;
+  await writes;
   await writer.close();
   assert.deepEqual(m.changedDuringBackup, ['empty']);
 });

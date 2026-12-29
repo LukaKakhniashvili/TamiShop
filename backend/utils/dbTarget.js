@@ -1,7 +1,7 @@
 /*
  * სკრიპტების დაცვა არასწორი ბაზისგან: ჩაწერა მხოლოდ მაშინ, როცა ბაზის სახელი აშკარად დადასტურებულია
  * (--confirm-db=<სახელი>). TamiShop-ის ბაზაში ჩაწერა აკრძალულია; გამონაკლისია მხოლოდ სკრიპტი, რომელიც ზუსტ
- * სახელს authorizedDb-ით თავად უთითებს (copyStaffToShared.js, migrateLegacy.js) — დადასტურება მასაც სჭირდება.
+ * სახელს authorizedDb-ით თავად უთითებს (copyStaffToShared.js, migrateLegacy.js, resetStaffMfa.js) — დადასტურება მასაც სჭირდება.
  */
 const confirmWriteTarget = (connection, args = process.argv, { authorizedDb } = {}) => {
   const name = connection.db.databaseName;

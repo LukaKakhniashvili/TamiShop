@@ -1,0 +1,9 @@
+.gate { flex: 1; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px 16px; background: radial-gradient(60rem 30rem at 50% -10rem, rgba(255, 96, 0, 0.28), transparent 70%), #181818; }
+.gate-card { width: min(420px, 100%); padding: 36px 32px 32px; text-align: center; background: var(--surface); border-radius: 20px; border-top: 4px solid var(--accent); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
+.gate-logo { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 24px; }
+.gate-icon { display: inline-grid; place-items: center; width: 56px; height: 56px; margin: 26px 0 16px; border-radius: 50%; background: var(--accent-soft); color: var(--accent-ink); }
+.gate-card h1 { font-size: 24px; font-weight: 700; }
+.gate-card > p { margin: 10px 0 22px; color: var(--muted); }
+.gate-form { display: grid; gap: 14px; text-align: left; }
+.gate-foot { margin: 0; font-size: 13px; color: #b8b8b8; text-align: center; }
+@media (max-width: 480px) { .gate-card { padding: 28px 20px 22px; } }

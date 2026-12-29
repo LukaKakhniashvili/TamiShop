@@ -1,5 +1,5 @@
 const { sendEmail } = require('./mailer');
-const { passwordResetEmail, orderStatusEmail, verificationEmail, orderConfirmationEmail } = require('./templates');
+const { staffIdentityEmail, passwordResetEmail, orderStatusEmail, verificationEmail, orderConfirmationEmail } = require('./templates');
 
 /*
  * ტრანზაქციული წერილები — ორივე იყენებს ერთსა და იმავე sendEmail-ს (transporter, გამგზავნი,
@@ -10,6 +10,9 @@ const { passwordResetEmail, orderStatusEmail, verificationEmail, orderConfirmati
 const sendVerificationEmail = ({ to, code, expiresInMinutes }) =>
   sendEmail({ type: 'verification', to, ...verificationEmail({ code, expiresInMinutes }) });
 
+/** თანამშრომლის ვინაობის დადასტურება ორეტაპიანი ავტორიზაციის ჩართვამდე */
+const sendStaffIdentityEmail = ({ to, code, expiresInMinutes }) => sendEmail({ type: 'staff_identity', to, ...staffIdentityEmail({ code, expiresInMinutes }) });
+
 /** შეკვეთის დადასტურება */
 const sendOrderConfirmationEmail = ({ to, order, orderUrl }) =>
   sendEmail({ type: 'order_confirmation', to, ...orderConfirmationEmail({ order, orderUrl }) });
@@ -19,4 +22,4 @@ const sendPasswordResetEmail = ({ to, url, expiresInMinutes }) =>
 
 const sendOrderStatusEmail = ({ to, order, orderUrl }) => sendEmail({ type: 'order_status', to, ...orderStatusEmail({ order, orderUrl }) });
 
-module.exports = { sendPasswordResetEmail, sendOrderStatusEmail, sendVerificationEmail, sendOrderConfirmationEmail };
+module.exports = { sendStaffIdentityEmail, sendPasswordResetEmail, sendOrderStatusEmail, sendVerificationEmail, sendOrderConfirmationEmail };

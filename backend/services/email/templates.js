@@ -244,15 +244,24 @@ const simpleEmail = ({ heading, paragraphs, button, footerNote, subject }) => ({
     <tr><td class="px" style="padding:36px 40px;">
       <h1 class="h1" style="margin:0 0 14px 0;font:800 26px/1.25 ${F};color:${BRAND.ink};">${esc(heading)}</h1>
       ${paragraphs.map((p) => `<p style="margin:0 0 12px 0;font:400 15px/1.65 ${F};color:${BRAND.text};">${esc(p)}</p>`).join('')}
-      <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>
+      ${button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:12px;"><tr>
         <td bgcolor="${BRAND.accent}" style="background:${BRAND.accent};border-radius:10px;">
           <a href="${esc(button.url)}" style="display:inline-block;padding:14px 28px;font:700 15px ${F};color:${BRAND.onAccent};text-decoration:none;">${esc(button.label)}</a>
         </td>
-      </tr></table>
+      </tr></table>` : ''}
     </td></tr>`,
   }),
-  text: [heading, '', ...paragraphs, '', `${button.label}: ${button.url}`, '', '—', footerNote].join('\n'),
+  text: [heading, '', ...paragraphs, '', ...(button ? [`${button.label}: ${button.url}`, ''] : []), '—', footerNote].join('\n'),
 });
+
+/** პანელი: ვინაობის დადასტურება authenticator-ის დამატებამდე */
+const staffIdentityEmail = ({ code, expiresInMinutes }) =>
+  simpleEmail({
+    subject: `${BRAND.name} — სამართავი პანელის დადასტურების კოდი`,
+    heading: 'ორეტაპიანი ავტორიზაციის გააქტიურება',
+    paragraphs: [`დადასტურების კოდი: ${code}`, `კოდი მოქმედებს ${expiresInMinutes} წუთის განმავლობაში. არავის გაუზიაროთ.`, 'თუ პანელში შესვლა თქვენ არ დაგიწყიათ, დაუყოვნებლივ შეცვალეთ პაროლი და აცნობეთ ადმინისტრატორს.'],
+    footerNote: `ეს წერილი გამოგზავნილია ${BRAND.name}-ის სამართავი პანელიდან.`,
+  });
 
 const passwordResetEmail = ({ url, expiresInMinutes }) =>
   simpleEmail({
@@ -276,4 +285,4 @@ const orderStatusEmail = ({ order, orderUrl }) =>
     footerNote: `ეს წერილი გამოგზავნილია თქვენი შეკვეთის შესახებ ${BRAND.name}-ზე.`,
   });
 
-module.exports = { passwordResetEmail, orderStatusEmail, verificationEmail, orderConfirmationEmail };
+module.exports = { staffIdentityEmail, passwordResetEmail, orderStatusEmail, verificationEmail, orderConfirmationEmail };

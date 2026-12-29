@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import api from '../api/axios';
+import api, { isGateError } from '../api/axios';
 
 const AuthContext = createContext(null);
 
@@ -17,7 +17,7 @@ export const AuthProvider = ({ children }) => {
       .then(({ data }) => setUser(data))
       .catch((err) => {
         // ქსელის შეცდომისას სესია რჩება — მხოლოდ სერვერის უარი აუქმებს
-        if ([401, 403].includes(err.response?.status)) localStorage.removeItem('token');
+        if ([401, 403].includes(err.response?.status) && !isGateError(err)) localStorage.removeItem('token');
       })
       .finally(() => setLoading(false));
   }, []);

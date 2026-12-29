@@ -11,10 +11,10 @@
 // თუ აქტიური ადმინისტრატორი პაროლით უკვე არსებობს, სკრიპტი არაფერს აკეთებს. თუ მითითებული ელ. ფოსტით არსებობს
 // ადმინისტრატორი პაროლის გარეშე (Google-ით შედიოდა), მას დროებითი პაროლი ენიჭება.
 require('dotenv').config();
-const readline = require('readline');
 const bcrypt = require('bcryptjs');
 const mongoose = require('mongoose');
 const StaffUser = require('../models/StaffUser');
+const { askHidden } = require('./askHidden');
 const { confirmWriteTarget } = require('./dbTarget');
 const { PASSWORD_MESSAGE, isStrongPassword } = require('./password');
 
@@ -46,17 +46,6 @@ const setPassword = async (rawEmail, password) => {
   return { email };
 };
 
-/** შეყვანილი სიმბოლოები ეკრანზე და ბრძანებების ისტორიაში არ რჩება */
-const askHidden = (question) =>
-  new Promise((resolve) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    rl.question(question, (answer) => {
-      rl.close();
-      process.stdout.write('\n');
-      resolve(answer);
-    });
-    rl._writeToOutput = () => {};
-  });
 const readPassword = async () => {
   if (process.env.STAFF_ADMIN_PASSWORD) return process.env.STAFF_ADMIN_PASSWORD;
   if (!process.stdin.isTTY) throw new Error('გაუშვით ტერმინალში ან მიუთითეთ STAFF_ADMIN_PASSWORD');

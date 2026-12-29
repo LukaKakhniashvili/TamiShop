@@ -39,26 +39,43 @@ export const AuthProvider = ({ children }) => {
     };
   }, []);
 
+  /** სრული სესია. აბრუნებს false-ს, თუ მოწყობილობის დამახსოვრება მოითხოვეს, მაგრამ ბრაუზერმა cookie არ შეინახა */
+  const startSession = useCallback(async ({ token, staff: account, trustedDeviceId }) => {
+    localStorage.setItem(TOKEN_KEY, token);
+    setStaff(account);
+    if (!trustedDeviceId) return true;
+    try {
+      const { data } = await api.get('/admin-auth-device-list');
+      if (data.devices.some((d) => d.current)) return true;
+      await api.delete(`/admin-auth-device-revoke/${trustedDeviceId}`);
+      return false;
+    } catch {
+      return true;
+    }
+  }, []);
+
   const value = useMemo(
     () => ({
       staff,
       status,
       reload: load,
       can: (permission) => Boolean(staff?.permissions.includes(permission)),
+      // პაროლის ეტაპი
       login: async (email, password) => {
         localStorage.removeItem(TOKEN_KEY);
         const { data } = await api.post('/admin-auth-login', { email, password });
-        localStorage.setItem(TOKEN_KEY, data.token);
-        setStaff(data.staff);
+        if (data.token) startSession(data);
+        return data.mfa; // მეორე ეტაპი (pages/Login.jsx); სანდო მოწყობილობაზე — undefined
       },
+      startSession,
       changePassword: async (payload) => setStaff((await api.post('/admin-auth-password-change', payload)).data),
-      logout: async () => {
-        await api.post('/admin-auth-logout').catch(() => {});
+      logout: async ({ forgetDevice = false } = {}) => {
+        await api.post('/admin-auth-logout', { forgetDevice }).catch(() => {});
         localStorage.removeItem(TOKEN_KEY);
         setStaff(null);
       },
     }),
-    [staff, status, load]
+    [staff, status, load, startSession]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

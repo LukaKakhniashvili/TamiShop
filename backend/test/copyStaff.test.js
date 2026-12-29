@@ -80,5 +80,5 @@ test('ძველი ვერსიის ავტორიზაცია (u
   assert.equal((await h.get('auth-profile', { token })).status, 401);
   // ძველ აპში users-ის პაროლის ან როლის შეცვლა თანამშრომლის ანგარიშს არ ეხება
   await h.User.collection.updateOne({ _id: legacy._id }, { $set: { password: 'changed', role: 'customer', isActive: false } });
-  assert.equal((await h.post('admin-auth-login', { email: legacy.email, password: 'Passw0rd1' })).status, 200);
+  assert.equal((await h.staffLogin(legacy.email)).status, 200);
 });

@@ -57,10 +57,13 @@ const ProfileMenu = () => {
             <span>{staff.email}</span>
           </div>
           <Link to="/profile" className="dropdown-item">
-            <Icon name="user" size={18} /> პროფილი და პაროლი
+            <Icon name="user" size={18} /> პროფილი და უსაფრთხოება
           </Link>
-          <button type="button" className="dropdown-item danger" onClick={logout}>
+          <button type="button" className="dropdown-item danger" onClick={() => logout()}>
             <Icon name="logout" size={18} /> გასვლა
+          </button>
+          <button type="button" className="dropdown-item danger" onClick={() => logout({ forgetDevice: true })}>
+            <Icon name="lock" size={18} /> გასვლა და მოწყობილობის დავიწყება
           </button>
         </div>
       )}

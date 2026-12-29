@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/UIContext';
 import { longDateTime } from '../utils/date';
 import { PASSWORD_HINT, isStrongPassword } from '../utils/password';
+import Security from './Security';
 
 const EMPTY = { currentPassword: '', newPassword: '', repeat: '' };
 
@@ -25,7 +26,7 @@ const PasswordForm = () => {
     setError('');
     try {
       await changePassword({ currentPassword: form.currentPassword, newPassword: form.newPassword });
-      toast({ title: 'პაროლი შეიცვალა', description: 'სხვა მოწყობილობებზე სესიები დასრულდა' });
+      toast({ title: 'პაროლი შეიცვალა', description: 'სხვა სესიები და სანდო მოწყობილობები გაუქმდა' });
       setForm(EMPTY);
     } catch (err) {
       setError(errorText(err));
@@ -56,7 +57,7 @@ export const ForcedPasswordChange = () => {
           <p className="muted">გასაგრძელებლად დააყენეთ საკუთარი პაროლი დროებითის ნაცვლად.</p>
         </div>
         <PasswordForm />
-        <button type="button" className="link" onClick={logout}>გასვლა</button>
+        <button type="button" className="link" onClick={() => logout()}>გასვლა</button>
       </div>
     </div>
   );
@@ -70,24 +71,27 @@ const Profile = () => {
         <h1>პროფილი</h1>
       </div>
       <div className="profile-grid">
-        <section className="card card-pad">
-          <div className="profile-id">
-            <span className="avatar avatar-lg">{getInitials(staff)}</span>
-            <div>
-              <h2>{staff.firstName} {staff.lastName}</h2>
-              <p className="muted">{staff.email}</p>
+        <div className="profile-side">
+          <section className="card card-pad">
+            <div className="profile-id">
+              <span className="avatar avatar-lg">{getInitials(staff)}</span>
+              <div>
+                <h2>{staff.firstName} {staff.lastName}</h2>
+                <p className="muted">{staff.email}</p>
+              </div>
             </div>
-          </div>
-          <dl className="summary-details">
-            <div><dt>როლი</dt><dd>{roleLabels[staff.role]}</dd></div>
-            <div><dt>ბოლო შესვლა</dt><dd>{staff.lastLoginAt ? longDateTime(staff.lastLoginAt) : '—'}</dd></div>
-            <div><dt>ანგარიში შექმნილია</dt><dd>{longDateTime(staff.createdAt)}</dd></div>
-          </dl>
-        </section>
-        <section className="card card-pad">
-          <h2 className="card-title">პაროლი</h2>
-          <PasswordForm />
-        </section>
+            <dl className="summary-details">
+              <div><dt>როლი</dt><dd>{roleLabels[staff.role]}</dd></div>
+              <div><dt>ბოლო შესვლა</dt><dd>{staff.lastLoginAt ? longDateTime(staff.lastLoginAt) : '—'}</dd></div>
+              <div><dt>ანგარიში შექმნილია</dt><dd>{longDateTime(staff.createdAt)}</dd></div>
+            </dl>
+          </section>
+          <section className="card card-pad">
+            <h2 className="card-title">პაროლი</h2>
+            <PasswordForm />
+          </section>
+        </div>
+        <Security />
       </div>
     </div>
   );

@@ -7,6 +7,7 @@ const { loadCategoryTree } = require('./categoryTree');
 const { publicFilter, CARD_POPULATE } = require('./productService');
 const { getStoreSettings } = require('./storeSettings');
 const { stripHtml } = require('../utils/sanitize');
+const { isEnabled } = require('./accessGate');
 const { isId } = require('../utils/helpers');
 
 /*
@@ -14,6 +15,9 @@ const { isId } = require('../utils/helpers');
  * მსუბუქ HTML შიგთავსს საძიებო რობოტებისთვის (React ჩატვირთვისას #root-ს ანაცვლებს).
  * ჩართვა: SERVE_FRONTEND=true — backend ემსახურება frontend/dist-ს.
  */
+
+/** წვდომის კოდის დროს სერვერი მაღაზიის შიგთავსს არც HTML-ში, არც sitemap-ში აჩვენებს */
+const isGated = () => isEnabled('customer');
 
 const DIST = path.join(__dirname, '../../frontend/dist');
 const siteUrl = () => (process.env.CLIENT_URL || 'http://localhost:5173').replace(/\/$/, '');
@@ -161,6 +165,7 @@ const frontendHandler = async (req, res, next) => {
   try {
     if (!['GET', 'HEAD'].includes(req.method)) return next();
     const template = await fs.promises.readFile(path.join(DIST, 'index.html'), 'utf8');
+    if (isGated()) return res.set({ 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex' }).type('html').send(render(template, { noindex: true }));
     let page = null;
     try {
       page = await resolvePage(req.path.length > 1 ? req.path.replace(/\/+$/, '') : '/');
@@ -176,10 +181,11 @@ const frontendHandler = async (req, res, next) => {
 
 const robots = (req, res) =>
   res.type('text/plain').send(
-    ['User-agent: *', ...['/cart', '/checkout', '/profile', '/order/', '/payment/', '/wishlist', '/compare', '/reset-password'].map((p) => `Disallow: ${p}`), '', `Sitemap: ${siteUrl()}/sitemap.xml`, ''].join('\n')
+    isGated() ? 'User-agent: *\nDisallow: /\n' : ['User-agent: *', ...['/cart', '/checkout', '/profile', '/order/', '/payment/', '/wishlist', '/compare', '/reset-password'].map((p) => `Disallow: ${p}`), '', `Sitemap: ${siteUrl()}/sitemap.xml`, ''].join('\n')
   );
 
 const sitemap = async (req, res, next) => {
+  if (isGated()) return res.sendStatus(404);
   try {
     const [tree, brands, settings] = await Promise.all([loadCategoryTree(), Brand.find({ isActive: true }).select('slug updatedAt').lean(), getStoreSettings()]);
     const products = await Product.find(publicFilter(tree)).select('slug updatedAt').sort('-updatedAt').limit(49000).lean();

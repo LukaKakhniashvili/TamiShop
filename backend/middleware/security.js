@@ -1,4 +1,17 @@
 const rateLimit = require('express-rate-limit');
+const { httpError } = require('../utils/helpers');
+
+/** მაღაზიისა და პანელის მისამართები (CORS და trustedOrigin) */
+const allowedOrigins = () => [process.env.CLIENT_URL || 'http://localhost:5173', process.env.ADMIN_URL || 'http://localhost:5174'].map((url) => url.replace(/\/$/, ''));
+/**
+ * cookie-ს შემქმნელი ან გამომყენებელი endpoint-ები სხვა საიტიდან ვერ გამოიძახება (CSRF).
+ * Origin წვდომას არ ხსნის — მხოლოდ დამატებითი აკრძალვაა; ბრაუზერის გარეთ ის არ იგზავნება.
+ */
+const trustedOrigin = (req, res, next) => {
+  const origin = req.get('Origin');
+  const own = `${req.protocol}://${req.get('Host')}`;
+  next(!origin || origin === own || allowedOrigins().includes(origin) ? undefined : httpError(403, 'მოთხოვნა უცნობი საიტიდან უარყოფილია', { code: 'ORIGIN_FORBIDDEN' }));
+};
 
 /** NoSQL ინექციისგან დაცვა: `$`-ით დაწყებული გასაღებები (მაგ. { email: { $ne: null } }) იშლება */
 const stripOperators = (value) => {
@@ -37,6 +50,9 @@ const limits = {
   order: limiter(15, 30),
   phoneSend: limiter(60, 15, { byUser: true }), // SMS-ის ლიმიტი უფრო მკაცრია: services/phoneVerification.js
   phoneVerify: limiter(15, 20, { byUser: true }),
+  gateCode: limiter(15, 10), // სატესტო გარემოს წვდომის კოდი
+  // კოდის მცდელობები ანგარიშზეც და შესვლის ეტაპზეც ითვლება: services/staffMfa.js
+  mfa: limiter(15, 30),
   staffPassword: limiter(15, 10, { byUser: true }),
   export: limiter(5, 20, { byUser: true }),
   review: limiter(60, 20),
@@ -44,4 +60,4 @@ const limits = {
   promo: limiter(5, 60, { skip: (req) => !req.body?.promoCode }),
 };
 
-module.exports = { noSqlGuard, limits };
+module.exports = { allowedOrigins, trustedOrigin, noSqlGuard, limits };

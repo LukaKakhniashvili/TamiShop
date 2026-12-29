@@ -21,7 +21,7 @@
 ```bash
 # API — http://localhost:5000
 cd backend
-cp .env.example .env        # შეავსეთ MONGO_URI, JWT_SECRET, GOOGLE_CLIENT_ID
+cp .env.example .env        # შეავსეთ MONGO_URI, JWT_SECRET, GOOGLE_CLIENT_ID; პანელისთვის STAFF_MFA_ENCRYPTION_KEY (npm run mfa:key)
 npm install
 npm run dev
 
@@ -75,6 +75,7 @@ npm run migrate
 - **ბარათით გადახდა**: `CARD_PAYMENTS_ENABLED=true` და ბანკის credentials. Callback მისამართი: `<PUBLIC_API_URL>/api/payments/callback/bog` (ან `tbc`). სატესტო გადახდის გვერდი მუშაობს მხოლოდ development-ში; production-ში ბანკი credentials-ის გარეშე მიუწვდომელია.
 - **ელ. ფოსტა**: SMTP-ის გარეშე წერილები მხოლოდ კონსოლში იბეჭდება — რეგისტრაცია და პაროლის აღდგენა SMTP-ს საჭიროებს.
 - **⚠ SMS პროვაიდერი აუცილებელია**: შეკვეთას დადასტურებული ტელეფონი სჭირდება. პროვაიდერის გარეშე production-ში ახალი ნომერი ვერ დადასტურდება, ანუ კლიენტი, რომელსაც ანგარიშზე ნომერი არ აქვს, ვერ შეუკვეთავს. დამატება: ფუნქცია `send({ to, text })` ფაილში `backend/services/sms/`, ჩანაწერი `PROVIDERS`-ში და `SMS_PROVIDER=<სახელი>`.
+- **წვდომის კოდი და პანელის ორეტაპიანი ავტორიზაცია**: [docs/access-and-mfa.md](docs/access-and-mfa.md). `STAFF_MFA_ENCRYPTION_KEY` სავალდებულოა — მის გარეშე პანელში შესვლა დაბლოკილია.
 - **სატესტო კოდი**: `OTP_TEST_MODE=true` — კოდი ყოველთვის `000000`, SMS არ იგზავნება. მოქმედებს მხოლოდ `NODE_ENV=development` ან `test`-ზე.
 
 ყველა პარამეტრი აღწერილია `backend/.env.example` და `frontend/.env.example` ფაილებში.
@@ -110,6 +111,8 @@ cd admin-frontend && npm run build
 
 ## API
 
+წვდომის კოდი: GET `access-gate-status?app=customer|admin`, POST `access-gate-verify` `{ app, code }`, POST `access-gate-logout` `{ app }`. როცა ჩართულია, დანარჩენი endpoint-ები მის გარეშე აბრუნებს `403 ACCESS_GATE_REQUIRED`-ს.
+
 მისამართების ფორმატი: `/api/<რესურსი>-<მოქმედება>` (`backend/routes/apiRoutes.js`). ძველი მისამართები (`/api/orders`, `/api/products/:id` …) კვლავ მუშაობს და აბრუნებს `Deprecation: true`-ს.
 
 ### საჯარო
@@ -140,7 +143,7 @@ cd admin-frontend && npm run build
 
 ### თანამშრომლის სესია
 
-`admin-auth-login` (საჯარო), `admin-auth-logout`, `admin-auth-profile`, `admin-auth-password-change`. ქვემოთ ყველაფერს პანელის ტოკენი სჭირდება — კლიენტის ტოკენი არ მიიღება.
+`admin-auth-login` და `admin-auth-mfa-*` (შესვლის ეტაპები), `admin-auth-logout`, `admin-auth-profile`, `admin-auth-password-change`, `admin-auth-device-*` — სრული სია: [docs/access-and-mfa.md](docs/access-and-mfa.md#7-api). ქვემოთ ყველაფერს პანელის ტოკენი სჭირდება — კლიენტის ტოკენი არ მიიღება.
 
 ### ადმინისტრატორი და მენეჯერი
 
@@ -155,7 +158,7 @@ cd admin-frontend && npm run build
 `product-delete/:id`, `store-settings-update`
 
 - კლიენტები: `customer-list`, `customer-details/:id`, `customer-status-update/:id`, `customer-export` (CSV: `search`, `status`, `from`, `to`)
-- თანამშრომლები: `admin-user-list`, `admin-user-create`, `admin-user-details/:id`, `admin-user-update/:id`, `admin-user-role-update/:id`, `admin-user-status-update/:id`, `admin-user-password-reset/:id`, `admin-user-password-expire/:id`, `admin-user-sessions-revoke/:id`, `admin-user-delete/:id`
+- თანამშრომლები: `admin-user-list`, `admin-user-create`, `admin-user-details/:id`, `admin-user-update/:id`, `admin-user-role-update/:id`, `admin-user-status-update/:id`, `admin-user-password-reset/:id`, `admin-user-password-expire/:id`, `admin-user-sessions-revoke/:id`, `admin-user-mfa-reset/:id`, `admin-user-delete/:id`
 
 ბანკის callback (`/api/payments/callback/:bank`) უცვლელია.
 

@@ -6,7 +6,8 @@ const morgan = require('morgan');
 const cookieParser = require('cookie-parser');
 
 const { notFound, errorHandler } = require('./middleware/errorHandler');
-const { noSqlGuard } = require('./middleware/security');
+const { customerGate } = require('./middleware/accessGate');
+const { allowedOrigins, noSqlGuard } = require('./middleware/security');
 const { DIST, frontendHandler, robots, sitemap } = require('./services/seo');
 
 const authRoutes = require('./routes/authRoutes');
@@ -34,7 +35,7 @@ app.use(
 app.use(
   cors({
     // მაღაზია და პანელი ცალკე საიტებია. CORS მხოლოდ ბრაუზერს ზღუდავს — უფლებას ყოველთვის ტოკენი ამოწმებს
-    origin: [process.env.CLIENT_URL || 'http://localhost:5173', process.env.ADMIN_URL || 'http://localhost:5174'].map((url) => url.replace(/\/$/, '')),
+    origin: allowedOrigins(),
     credentials: true,
     // ხელახლა მოთხოვნამდე დარჩენილი დრო; ექსპორტის ფაილის სახელი
     exposedHeaders: ['Retry-After', 'Content-Disposition'],
@@ -59,10 +60,10 @@ const deprecated = (req, res, next) => {
   res.set('Deprecation', 'true');
   next();
 };
-app.use('/api/auth', deprecated, authRoutes);
-app.use('/api/categories', deprecated, categoryRoutes);
-app.use('/api/products', deprecated, productRoutes);
-app.use('/api/orders', deprecated, orderRoutes);
+app.use('/api/auth', deprecated, customerGate, authRoutes);
+app.use('/api/categories', deprecated, customerGate, categoryRoutes);
+app.use('/api/products', deprecated, customerGate, productRoutes);
+app.use('/api/orders', deprecated, customerGate, orderRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api', notFound);
 

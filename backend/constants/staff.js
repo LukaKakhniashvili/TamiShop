@@ -11,8 +11,9 @@ const PERMISSIONS = [
   'settings.manage',
   'customers.manage',
   'staff.manage',
+  'staff.mfa-reset', // სხვა თანამშრომლის ორეტაპიანი ავტორიზაციის განულება
 ];
-const ADMIN_ONLY = ['products.delete', 'settings.manage', 'customers.manage', 'staff.manage'];
+const ADMIN_ONLY = ['products.delete', 'settings.manage', 'customers.manage', 'staff.manage', 'staff.mfa-reset'];
 
 const ROLE_PERMISSIONS = {
   admin: PERMISSIONS,

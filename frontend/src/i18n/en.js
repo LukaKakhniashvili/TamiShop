@@ -1,6 +1,14 @@
 // ინგლისური თარგმანი: გასაღები — კოდში ჩაწერილი ქართული ტექსტი. ტექსტი, რომელიც აქ არ არის, ქართულად ჩანს.
 // {n}, {name} და მისთანანი უცვლელად უნდა დარჩეს. სერვერის შეტყობინებებში რიცხვის ადგილას იწერება {n}.
 export default {
+  // სატესტო გარემოს წვდომის კოდი
+  'სატესტო გარემო': 'Test environment',
+  'ეს არის სატესტო გარემო. გასაგრძელებლად შეიყვანეთ წვდომის კოდი.': 'This is a test environment. Enter the access code to continue.',
+  'წვდომის კოდი': 'Access code',
+  'წვდომის კოდი არასწორია.': 'The access code is incorrect.',
+  'შეზღუდული წვდომა სატესტო გარემოზე': 'Restricted access to the test environment',
+  'წვდომა ვერ შემოწმდა': 'Access could not be checked',
+  'სერვერთან კავშირი ვერ დამყარდა ან წვდომის შემოწმება მიუწვდომელია.': 'The server could not be reached, or the access check is unavailable.',
   // საერთო
   'დაფიქსირდა შეცდომა. სცადეთ თავიდან.': 'Something went wrong. Please try again.',
   'კავშირი ვერ დამყარდა. შეამოწმეთ ინტერნეტი და სცადეთ თავიდან.': 'Could not connect. Check your internet connection and try again.',

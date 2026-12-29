@@ -8,14 +8,38 @@ export const TOKEN_KEY = 'arigato_admin_token';
 /** სერვერმა სესია უარყო (ვადა, გათიშვა, გაუქმება) — AuthContext მომხმარებელს შესვლის გვერდზე აბრუნებს */
 export const SESSION_ENDED = 'arigato-admin:session-ended';
 
-const api = axios.create({ baseURL: API_URL });
+/** წვდომის კოდი საჭიროა ან მისი შემოწმება მიუწვდომელია — ეკრანს AccessGate აჩვენებს */
+export const GATE_CLOSED = 'arigato:gate-closed';
+const GATE_CODES = ['ACCESS_GATE_REQUIRED', 'ACCESS_GATE_UNAVAILABLE'];
+export const isGateError = (err) => GATE_CODES.includes(err?.response?.data?.code);
+// მხოლოდ ბრაუზერისთვის, რომელმაც სესიის cookie არ მიიღო
+const GATE_KEY = 'accessGate';
+let gateToken = '';
+try {
+  gateToken = sessionStorage.getItem(GATE_KEY) || '';
+} catch {
+  /* sessionStorage მიუწვდომელია */
+}
+export const saveGateToken = (token) => {
+  gateToken = token;
+  try {
+    sessionStorage.setItem(GATE_KEY, token);
+  } catch {
+    /* ტოკენი მხოლოდ გვერდის განახლებამდე დარჩება */
+  }
+};
+
+// cookie: წვდომის კოდის სესია და სანდო მოწყობილობა
+const api = axios.create({ baseURL: API_URL, withCredentials: true });
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY);
   if (token) config.headers.Authorization = `Bearer ${token}`;
+  if (gateToken) config.headers['X-Access-Gate'] = gateToken;
   return config;
 });
 api.interceptors.response.use(undefined, (err) => {
   if (err.response?.status === 401 && err.config?.headers?.Authorization) window.dispatchEvent(new Event(SESSION_ENDED));
+  if (isGateError(err)) window.dispatchEvent(new CustomEvent(GATE_CLOSED, { detail: err.response.data.code }));
   return Promise.reject(err);
 });
 

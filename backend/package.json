@@ -16,6 +16,9 @@
     "migrate:legacy": "node utils/migrateLegacy.js",
     "copy:staff": "node utils/copyStaffToShared.js",
     "staff:provision": "node utils/provisionStaff.js",
+    "staff:mfa-reset": "node utils/resetStaffMfa.js",
+    "access:hash": "node utils/securityKeys.js access-hash",
+    "mfa:key": "node utils/securityKeys.js mfa-key",
     "test": "node --test --test-concurrency=4 \"test/*.test.js\""
   },
   "dependencies": {
@@ -33,6 +36,8 @@
     "mongoose": "^9.13.6",
     "morgan": "^1.10.0",
     "nodemailer": "^11.4.1",
+    "otpauth": "^9.6.0",
+    "qrcode-generator": "^2.0.4",
     "sanitize-html": "^2.19.0",
     "sharp": "^0.35.6"
   },

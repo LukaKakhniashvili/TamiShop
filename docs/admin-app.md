@@ -22,6 +22,7 @@
 | `ADMIN_URL` | პანელის მისამართი. ამის გარეშე ბრაუზერი პანელის მოთხოვნებს დაბლოკავს (CORS) |
 | `JWT_SECRET` | კლიენტის სესიები — **არ შეცვალოთ**, თორემ ყველა კლიენტი სისტემიდან გავა |
 | `STAFF_JWT_SECRET` | პანელის სესიები; გრძელი, შემთხვევითი, `JWT_SECRET`-ისგან განსხვავებული |
+| `STAFF_MFA_ENCRYPTION_KEY` | პანელის ორეტაპიანი ავტორიზაცია; სავალდებულო. იხ. [access-and-mfa.md](access-and-mfa.md) |
 | `STAFF_JWT_EXPIRES_IN` | არასავალდებულო, ნაგულისხმევი `12h` |
 
 **frontend**: `VITE_API_URL`, `VITE_GOOGLE_CLIENT_ID`
@@ -62,7 +63,7 @@ PowerShell-ში ჯერ: `$env:STAFF_ADMIN_EMAIL='...'; $env:STAFF_ADMIN_PAS
 
 ## 4. საერთო ბაზა და ძველი ვერსიები
 
-მაღაზია და პანელი ერთ ბაზას იყენებს: `tamishop_dev`. მასში ჩაწერა მხოლოდ `copy:staff` და `migrate:legacy` სკრიპტებს შეუძლია, `--confirm-db=tamishop_dev`-ით; დანარჩენი სკრიპტები იქ დაბლოკილია. `copy:staff` დამატებით ითხოვს გადასატანი ჩანაწერების აშკარა სიას: `--ids=<_id>,<_id>`.
+მაღაზია და პანელი ერთ ბაზას იყენებს: `tamishop_dev`. მასში ჩაწერა მხოლოდ `copy:staff`, `migrate:legacy` და `staff:mfa-reset` სკრიპტებს შეუძლია, `--confirm-db=tamishop_dev`-ით; დანარჩენი სკრიპტები იქ დაბლოკილია. `copy:staff` დამატებით ითხოვს გადასატანი ჩანაწერების აშკარა სიას: `--ids=<_id>,<_id>`.
 
 **ძველი backend-ები (`main`, `develop`, `arigato`-ს წინა ვერსია) ამ ბაზასთან აღარ უნდა მუშაობდეს.** ისინი ადმინისტრატორს `users.role`-ით ცნობს, ამიტომ პანელში გათიშული ან იქ არარსებული ადმინისტრატორი მათგან მაინც მართავს მონაცემებს, აუდიტის გარეშე.
 
@@ -86,6 +87,8 @@ npm run migrate:legacy -- --rollback --confirm-db=tamishop_dev
    |---|---|
    | `ADMIN_URL` | `https://arigato-admin.onrender.com` — **ახალი** |
    | `STAFF_JWT_SECRET` | ახალი შემთხვევითი — **ახალი**; ლოკალურისგან განსხვავებული |
+   | `STAFF_MFA_ENCRYPTION_KEY` | `npm run mfa:key` — **ახალი**; ამის გარეშე პანელში ვერავინ შევა |
+   | წვდომის კოდი | არასავალდებულო: [access-and-mfa.md](access-and-mfa.md) |
    | `NODE_ENV` | `production` |
    | `TRUST_PROXY` | `1` — ამის გარეშე შესვლის ლიმიტი ყველა მომხმარებელს საერთო ექნება |
    | `PUBLIC_API_URL` | `https://arigato-backend.onrender.com` |

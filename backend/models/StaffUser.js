@@ -17,6 +17,15 @@ const staffSchema = new mongoose.Schema(
     // დროებითი პაროლი: სანამ არ შეიცვლება, სხვა არცერთი მოქმედება არ სრულდება (middleware/auth.js)
     mustChangePassword: { type: Boolean, default: false },
     lastLoginAt: { type: Date },
+    // ორეტაპიანი ავტორიზაცია (services/staffMfa.js). საიდუმლო დაშიფრულია, კოდები — ჰეშით; API-ში არასდროს ბრუნდება
+    mfaEnabled: { type: Boolean, default: false },
+    mfaEnrolledAt: { type: Date },
+    mfaLastVerifiedAt: { type: Date },
+    mfaSecretEncrypted: { type: String, select: false },
+    mfaLastCounter: { type: Number, select: false }, // ბოლო მიღებული კოდის ინტერვალი — კოდი მეორედ არ მიიღება
+    mfaRecoveryCodeHashes: { type: [String], default: undefined, select: false },
+    mfaEnrollmentCode: { type: new mongoose.Schema({ hash: String, expiresAt: Date }, { _id: false }), select: false },
+    mfaThrottle: { type: new mongoose.Schema({ count: Number, until: Date }, { _id: false }), select: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'StaffUser', default: null },
     // გადმოტანილია ძველი User კოლექციიდან (utils/migrateStaff.js); _id იგივეა, რომ აუდიტის ჩანაწერები არ გაწყდეს
     migratedAt: { type: Date },
@@ -32,10 +41,10 @@ staffSchema.pre('save', async function () {
 const DUMMY_HASH = bcrypt.hashSync('no-such-account', 10);
 staffSchema.statics.passwordMatches = (staff, password) => bcrypt.compare(password, staff?.password || DUMMY_HASH).then((ok) => ok && Boolean(staff?.password));
 
+const MFA_PRIVATE = ['mfaSecretEncrypted', 'mfaLastCounter', 'mfaRecoveryCodeHashes', 'mfaEnrollmentCode', 'mfaThrottle'];
 staffSchema.set('toJSON', {
   transform: (doc, ret) => {
-    delete ret.password;
-    delete ret.__v;
+    for (const field of ['password', '__v', ...MFA_PRIVATE]) delete ret[field];
     return ret;
   },
 });

@@ -139,8 +139,8 @@ main:focus { outline: none; box-shadow: none; }
 .staff-name small { color: var(--muted); }
 .content { flex: 1; width: 100%; max-width: 1400px; margin: 0 auto; padding: 28px 24px 64px; }
 
-.login { flex: 1; display: grid; place-items: center; padding: 24px 16px; }
-.login-card { width: min(420px, 100%); display: grid; gap: 18px; padding: 32px; }
+.login { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); place-items: center; padding: 24px 16px; }
+.login-card { width: min(420px, 100%); display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 32px; }
 .login-card h1 { font-size: 24px; font-weight: 700; }
 
 a.stat:hover { border-color: var(--border-strong); }
@@ -180,4 +180,22 @@ a.stat:hover { border-color: var(--border-strong); }
 @media (max-width: 720px) {
   .stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }
   .stat > div > span { white-space: normal; }
+}
+
+/* ---- ორეტაპიანი ავტორიზაცია */
+.otp { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.otp .input { height: 56px; padding: 0; text-align: center; font-size: 22px; font-weight: 700; }
+.otp .input[aria-invalid] { border-color: var(--danger); }
+.mfa-qr { justify-self: center; align-self: center; padding: 8px; background: #fff; border: 1px solid var(--border); border-radius: var(--radius); }
+.mfa-manual summary { cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent-ink); }
+.mfa-manual .input-row { margin-top: 10px; }
+.recovery-codes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; padding: 14px; background: var(--surface-2); border-radius: var(--radius); font-family: ui-monospace, Consolas, monospace; font-size: 15px; text-align: center; }
+.devices { display: grid; gap: 12px; }
+.device { display: grid; gap: 10px; justify-items: start; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); }
+.device .summary-details { width: 100%; }
+.device-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.profile-side { display: grid; gap: 16px; }
+@media (max-width: 480px) {
+  .login-card { padding: 24px 20px; }
+  .login-card .btn { height: auto; min-height: 44px; padding-block: 8px; white-space: normal; }
 }

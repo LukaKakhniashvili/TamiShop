@@ -11,6 +11,7 @@ import { useRequest } from '../hooks/useRequest';
 import { longDateTime } from '../utils/date';
 import { PASSWORD_HINT, generatePassword, isStrongPassword } from '../utils/password';
 import { Toggle } from './fields';
+import { StepUp } from './Security';
 
 const EMPTY = { firstName: '', lastName: '', email: '', password: '', role: 'manager', isActive: true };
 const SUBJECTS = {
@@ -20,6 +21,8 @@ const SUBJECTS = {
 const VERBS = {
   login: 'შესვლა', 'login-failed': 'წარუმატებელი შესვლა', 'password-change': 'პაროლის შეცვლა', create: 'დამატება', update: 'რედაქტირება', delete: 'წაშლა', export: 'ექსპორტი', reorder: 'გადალაგება',
   upload: 'ატვირთვა', moderate: 'მოდერაცია', 'status-update': 'სტატუსის შეცვლა', 'role-update': 'როლის შეცვლა', 'password-reset': 'პაროლის განულება', 'password-expire': 'პაროლის შეცვლის მოთხოვნა', 'sessions-revoke': 'სესიების დასრულება',
+  'mfa-enroll-started': '2FA-ს ჩართვა დაიწყო', 'mfa-enable': '2FA ჩაირთო', 'mfa-verify': 'კოდი დადასტურდა', 'mfa-failed': 'არასწორი კოდი', 'mfa-recovery': 'აღდგენის კოდი გამოყენებულია', 'mfa-recovery-codes': 'ახალი აღდგენის კოდები',
+  'mfa-reset-requested': '2FA-ს განულების მოთხოვნა', 'mfa-reset': '2FA-ს განულება', 'device-created': 'მოწყობილობა დამახსოვრდა', 'device-used': 'სანდო მოწყობილობა გამოყენებულია', 'device-revoke': 'მოწყობილობა გაუქმდა', 'device-revoke-all': 'ყველა მოწყობილობა გაუქმდა',
 };
 /** product-update → „პროდუქტი: რედაქტირება" */
 const actionLabel = (action) => {
@@ -77,16 +80,16 @@ const StaffForm = ({ staff, onSaved, onClose }) => {
   );
 };
 
-const TemporaryPassword = ({ value, email, onClose }) => {
+const OneTimeSecret = ({ title, hint, value, email, onClose }) => {
   const toast = useToast();
   const copy = () => navigator.clipboard.writeText(value).then(() => toast({ title: 'დაკოპირდა' }), () => toast({ type: 'error', title: 'ვერ დაკოპირდა — მონიშნეთ ხელით' }));
   return (
-    <Overlay open onClose={onClose} side="center" title="დროებითი პაროლი">
+    <Overlay open onClose={onClose} side="center" title={title}>
       <div className="form-stack">
-        <Alert type="warning">პაროლი მხოლოდ ახლა ჩანს. გადაეცით თანამშრომელს უსაფრთხო გზით — პირველი შესვლისას შეცვლის.</Alert>
+        <Alert type="warning">{hint}</Alert>
         <p className="muted">{email}</p>
         <div className="input-row">
-          <input className="input temporary-password" value={value} readOnly onFocus={(e) => e.target.select()} aria-label="დროებითი პაროლი" />
+          <input className="input temporary-password" value={value} readOnly onFocus={(e) => e.target.select()} aria-label={title} />
           <button type="button" className="btn btn-primary" onClick={copy}>კოპირება</button>
         </div>
       </div>
@@ -94,12 +97,26 @@ const TemporaryPassword = ({ value, email, onClose }) => {
   );
 };
 
+/** ორეტაპიანი ავტორიზაციის განულება: მიზეზი და ადმინისტრატორის ხელახალი დადასტურება */
+const ResetMfa = ({ staff, onReset, onClose }) => {
+  const [reason, setReason] = useState('');
+  return (
+    <Overlay open onClose={onClose} side="center" title="ორეტაპიანი ავტორიზაციის განულება">
+      <StepUp submitText="განულება" onConfirm={async (form) => onReset((await api.post(`/admin-user-mfa-reset/${staff._id}`, { ...form, reason })).data.enrollmentCode)}>
+        <Alert type="warning">ჯერ დარწმუნდით, რომ მოთხოვნა ნამდვილად {staff.email}-ისგანაა. მისი სესიები, სანდო მოწყობილობები და აღდგენის კოდები გაუქმდება.</Alert>
+        <Field label="მიზეზი" required hint="ინახება აუდიტში"><input className="input" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
+      </StepUp>
+    </Overlay>
+  );
+};
+
 const StaffModal = ({ id, onClose, onChanged, onEdit }) => {
-  const { staff: me } = useAuth();
+  const { staff: me, can } = useAuth();
   const toast = useToast();
   const confirm = useConfirm();
   const [busy, setBusy] = useState(false);
-  const [password, setPassword] = useState('');
+  const [secret, setSecret] = useState(null); // { title, hint, value } — ერთხელ ნაჩვენები
+  const [resettingMfa, setResettingMfa] = useState(false);
   const { data: s, error, reload } = useRequest((signal) => api.get(`/admin-user-details/${id}`, { signal }).then((r) => r.data), id, { keep: true });
   const own = me._id === id;
 
@@ -124,14 +141,23 @@ const StaffModal = ({ id, onClose, onChanged, onEdit }) => {
   const setActive = (isActive) =>
     run(() => api.put(`/admin-user-status-update/${id}`, { isActive }), isActive ? 'ანგარიში გააქტიურდა' : 'ანგარიში გაითიშა', !isActive && { title: 'ანგარიშის გათიშვა', message: `${s.email} მაშინვე დაკარგავს წვდომას.`, confirmText: 'გათიშვა' });
   const reset = async () => {
-    const data = await run(() => api.post(`/admin-user-password-reset/${id}`), '', { title: 'პაროლის განულება', message: 'მიმდინარე პაროლი და სესიები გაუქმდება; მიიღებთ დროებით პაროლს.', confirmText: 'განულება' });
-    if (data) setPassword(data.temporaryPassword);
+    const data = await run(() => api.post(`/admin-user-password-reset/${id}`), '', { title: 'პაროლის განულება', message: 'მიმდინარე პაროლი, სესიები და სანდო მოწყობილობები გაუქმდება; მიიღებთ დროებით პაროლს.', confirmText: 'განულება' });
+    if (data) setSecret({ title: 'დროებითი პაროლი', hint: 'პაროლი მხოლოდ ახლა ჩანს. გადაეცით თანამშრომელს უსაფრთხო გზით — პირველი შესვლისას შეცვლის.', value: data.temporaryPassword });
   };
   const remove = async () => {
     const done = await run(() => api.delete(`/admin-user-delete/${id}`), 'თანამშრომელი წაიშალა', { title: 'თანამშრომლის წაშლა', message: `ნამდვილად გსურთ ${s.email}-ის წაშლა? დროებით შესაზღუდად საკმარისია გათიშვა.` });
     if (done) onClose();
   };
-  if (password) return <TemporaryPassword value={password} email={s.email} onClose={() => setPassword('')} />;
+  if (secret) return <OneTimeSecret {...secret} email={s.email} onClose={() => setSecret(null)} />;
+  if (resettingMfa) {
+    const done = (value) => {
+      setResettingMfa(false);
+      setSecret({ title: 'ერთჯერადი კოდი', hint: 'კოდი მხოლოდ ახლა ჩანს და 24 საათი მოქმედებს. გადაეცით უსაფრთხო გზით: პაროლის შემდეგ მით ახალ Authenticator-ს ჩართავს.', value });
+      reload();
+      onChanged();
+    };
+    return <ResetMfa staff={s} onReset={done} onClose={() => setResettingMfa(false)} />;
+  }
   return (
     <Overlay open onClose={onClose} side="center" className="staff-modal" title="თანამშრომელი">
       {error ? (
@@ -147,6 +173,7 @@ const StaffModal = ({ id, onClose, onChanged, onEdit }) => {
             <div><dt>ბოლო შესვლა</dt><dd>{s.lastLoginAt ? longDateTime(s.lastLoginAt) : 'ჯერ არ შესულა'}</dd></div>
             <div><dt>შექმნილია</dt><dd>{longDateTime(s.createdAt)}</dd></div>
             <div><dt>აქტიური სესიები</dt><dd>{s.sessions.length}</dd></div>
+            <div><dt>ორეტაპიანი ავტორიზაცია</dt><dd>{s.mfaEnabled ? `ჩართულია · სანდო მოწყობილობა: ${s.trustedDevices}` : 'ჩაირთვება მომდევნო შესვლისას'}</dd></div>
           </dl>
           {s.mustChangePassword && <Alert type="info">მომდევნო შესვლისას პაროლის შეცვლა მოეთხოვება.</Alert>}
           {own ? (
@@ -166,6 +193,7 @@ const StaffModal = ({ id, onClose, onChanged, onEdit }) => {
             {!own && (
               <>
                 <button type="button" className="btn btn-sm" onClick={reset} disabled={busy}><Icon name="lock" size={15} /> პაროლის განულება</button>
+                {can('staff.mfa-reset') && <button type="button" className="btn btn-sm" onClick={() => setResettingMfa(true)} disabled={busy}><Icon name="shield" size={15} /> 2FA-ს განულება</button>}
                 {!s.mustChangePassword && <button type="button" className="btn btn-sm" onClick={() => run(() => api.put(`/admin-user-password-expire/${id}`), 'პაროლის შეცვლა მოეთხოვება')} disabled={busy}>პაროლის შეცვლის მოთხოვნა</button>}
                 <button type="button" className="btn btn-sm" onClick={() => run(() => api.post(`/admin-user-sessions-revoke/${id}`), 'სესიები დასრულდა')} disabled={busy || !s.sessions.length}><Icon name="logout" size={15} /> სესიების დასრულება</button>
                 <button type="button" className="btn btn-sm btn-danger" onClick={remove} disabled={busy}><Icon name="trash" size={15} /> წაშლა</button>
@@ -177,7 +205,7 @@ const StaffModal = ({ id, onClose, onChanged, onEdit }) => {
             {s.activity.map((a) => (
               <li key={a._id}>
                 <span>{actionLabel(a.action)}</span>
-                <small className="muted">{[longDateTime(a.createdAt), a.staff !== s._id && a.staffName].filter(Boolean).join(' · ')}</small>
+                <small className="muted">{[longDateTime(a.createdAt), a.staff !== s._id && a.staffName, a.action.startsWith('admin-user-mfa') && a.details].filter(Boolean).join(' · ')}</small>
               </li>
             ))}
             {!s.activity.length && <li className="muted">ჩანაწერი ჯერ არ არის</li>}
@@ -240,6 +268,7 @@ const Users = () => {
                 <th>თანამშრომელი</th>
                 <th>როლი</th>
                 <th>სტატუსი</th>
+                <th>2FA</th>
                 <th>ბოლო შესვლა</th>
                 <th>დაამატა</th>
               </tr>
@@ -258,13 +287,14 @@ const Users = () => {
                   </td>
                   <td><span className={`pill no-dot ${u.role === 'admin' ? 'pill-accent' : 'pill-info'}`}>{roleLabels[u.role]}</span></td>
                   <td><span className={`pill ${u.isActive ? 'pill-success' : 'pill-danger'}`}>{u.isActive ? 'აქტიური' : 'გამორთული'}</span></td>
+                  <td><span className={`pill ${u.mfaEnabled ? 'pill-success' : 'pill-warning'}`}>{u.mfaEnabled ? 'ჩართული' : 'არ არის'}</span></td>
                   <td className="nowrap muted">{u.lastLoginAt ? longDateTime(u.lastLoginAt) : '—'}</td>
                   <td className="muted">{u.createdBy ? `${u.createdBy.firstName} ${u.createdBy.lastName}` : '—'}</td>
                 </tr>
               ))}
               {!list.length && (
                 <tr>
-                  <td colSpan="5" className="empty">თანამშრომლები ვერ მოიძებნა</td>
+                  <td colSpan="6" className="empty">თანამშრომლები ვერ მოიძებნა</td>
                 </tr>
               )}
             </tbody>

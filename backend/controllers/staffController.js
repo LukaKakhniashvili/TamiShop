@@ -4,6 +4,9 @@ const asyncHandler = require('express-async-handler');
 const StaffUser = require('../models/StaffUser');
 const StaffSession = require('../models/StaffSession');
 const StaffAudit = require('../models/StaffAudit');
+const StaffMfaChallenge = require('../models/StaffMfaChallenge');
+const StaffTrustedDevice = require('../models/StaffTrustedDevice');
+const { revokeAccess } = require('../services/staffMfa');
 const { STAFF_ROLES } = require('../constants/staff');
 const { httpError, isId, text } = require('../utils/helpers');
 const { PASSWORD_MESSAGE, isStrongPassword } = require('../utils/password');
@@ -30,7 +33,6 @@ const nameInput = (value) => {
   if (!name) throw httpError(400, 'შეიყვანეთ სახელი');
   return name;
 };
-const endSessions = (id) => StaffSession.deleteMany({ staff: id });
 
 const notSelf = (req, id, message) => {
   if (String(req.staff._id) === String(id)) throw httpError(409, message, { code: 'OWN_ACCOUNT' });
@@ -56,11 +58,12 @@ const listStaff = asyncHandler(async (req, res) => res.json(await StaffUser.find
 // @route   GET /api/admin-user-details/:id
 const getStaff = asyncHandler(async (req, res) => {
   const staff = await findStaff(req.params.id);
-  const [sessions, activity] = await Promise.all([
+  const [sessions, trustedDevices, activity] = await Promise.all([
     StaffSession.find({ staff: staff._id, expiresAt: { $gt: new Date() } }).sort('-createdAt').select('-_id ip userAgent createdAt').lean(),
-    StaffAudit.find({ $or: [{ staff: staff._id }, { target: String(staff._id) }] }).sort('-createdAt').limit(30).select('staff staffName action target createdAt').lean(),
+    StaffTrustedDevice.countDocuments({ staff: staff._id, revokedAt: null, expiresAt: { $gt: new Date() } }),
+    StaffAudit.find({ $or: [{ staff: staff._id }, { target: String(staff._id) }] }).sort('-createdAt').limit(30).select('staff staffName action target details createdAt').lean(),
   ]);
-  res.json({ ...staff.toJSON(), sessions, activity });
+  res.json({ ...staff.toJSON(), sessions, trustedDevices, activity });
 });
 
 // @desc    ახალი თანამშრომელი. პაროლი დროებითია — პირველი შესვლისას იცვლება. კლიენტის ანგარიში არ იქმნება
@@ -109,11 +112,11 @@ const updateStaffStatus = asyncHandler(async (req, res) => {
   const staff = await findStaff(req.params.id);
   notSelf(req, staff._id, 'საკუთარი ანგარიშის გათიშვა შეუძლებელია');
   await keepLastAdmin(await rawStaff(staff._id), () => StaffUser.updateOne({ _id: staff._id }, { $set: { isActive } }));
-  if (!isActive) await endSessions(staff._id);
+  if (!isActive) await revokeAccess(staff._id);
   res.json(await findStaff(req.params.id));
 });
 
-// @desc    ახალი დროებითი პაროლი. პასუხში ერთხელ ბრუნდება და სხვაგან არსად ჩანს; არსებული სესიები უქმდება
+// @desc    ახალი დროებითი პაროლი. პასუხში ერთხელ ბრუნდება და სხვაგან არსად ჩანს; სესიები და სანდო მოწყობილობები უქმდება
 // @route   POST /api/admin-user-password-reset/:id
 const resetStaffPassword = asyncHandler(async (req, res) => {
   const staff = await findStaff(req.params.id);
@@ -122,7 +125,7 @@ const resetStaffPassword = asyncHandler(async (req, res) => {
   staff.password = temporaryPassword;
   staff.mustChangePassword = true;
   await staff.save();
-  await endSessions(staff._id);
+  await revokeAccess(staff._id);
   res.set('Cache-Control', 'no-store').json({ temporaryPassword });
 });
 
@@ -137,7 +140,7 @@ const expireStaffPassword = asyncHandler(async (req, res) => {
 // @route   POST /api/admin-user-sessions-revoke/:id
 const revokeStaffSessions = asyncHandler(async (req, res) => {
   const staff = await findStaff(req.params.id);
-  const { deletedCount } = await StaffSession.deleteMany({ staff: staff._id, _id: { $ne: req.staffSessionId } });
+  const [{ deletedCount }] = await Promise.all([StaffSession.deleteMany({ staff: staff._id, _id: { $ne: req.staffSessionId } }), StaffMfaChallenge.deleteMany({ staff: staff._id })]);
   res.json({ revoked: deletedCount });
 });
 
@@ -146,7 +149,7 @@ const deleteStaff = asyncHandler(async (req, res) => {
   const staff = await findStaff(req.params.id);
   notSelf(req, staff._id, 'საკუთარი ანგარიშის წაშლა შეუძლებელია');
   await keepLastAdmin(await rawStaff(staff._id), () => staff.deleteOne());
-  await endSessions(staff._id);
+  await revokeAccess(staff._id);
   res.json({ message: 'თანამშრომელი წაიშალა' });
 });
 
