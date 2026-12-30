@@ -14,6 +14,13 @@ const store = require('../controllers/storefrontController');
 const account = require('../controllers/accountController');
 const reviews = require('../controllers/reviewController');
 const images = require('../controllers/imageController');
+const orderAdmin = require('../controllers/orderAdminController');
+const commerce = require('../controllers/commerceAdminController');
+const config = require('../controllers/configController');
+const returns = require('../controllers/returnController');
+const notifications = require('../controllers/notificationController');
+const content = require('../controllers/contentController');
+const media = require('../controllers/mediaController');
 const phone = require('../controllers/phoneController');
 const accessGate = require('../controllers/accessGateController');
 const staffMfa = require('../controllers/staffMfaController');
@@ -21,6 +28,7 @@ const roles = require('../controllers/roleController');
 const audit = require('../controllers/auditController');
 const inventory = require('../controllers/inventoryController');
 const transfer = require('../controllers/productTransferController');
+const { requireFeature } = require('../services/features');
 const { limits, trustedOrigin } = require('../middleware/security');
 const { customerGate, adminGate, sharedGate } = require('../middleware/accessGate');
 const { authenticateCustomer, optionalCustomer, authenticateStaffSession, staff } = require('../middleware/auth');
@@ -60,6 +68,10 @@ site.put('/auth-profile-update', authenticateCustomer, auth.updateMe);
 site.post('/auth-password-forgot', limits.email, auth.forgotPassword);
 site.post('/auth-password-reset', limits.token, auth.resetPassword);
 site.put('/auth-password-change', authenticateCustomer, limits.token, auth.changePassword);
+// ელ. ფოსტის შეცვლა: პაროლი + კოდი ახალ მისამართზე
+site.post('/auth-email-change-send', authenticateCustomer, limits.email, account.sendEmailChange);
+site.post('/auth-email-change-verify', authenticateCustomer, limits.token, account.verifyEmailChange);
+site.get('/account-overview', authenticateCustomer, account.getOverview);
 
 // ---- თანამშრომლის ავტორიზაცია (პანელი). საჯარო რეგისტრაცია და Google-ით შესვლა არ არსებობს
 // შესვლა ორ ეტაპადაა: პაროლი → Authenticator-ის კოდი (ან სანდო მოწყობილობა). სრული ტოკენი მხოლოდ ბოლოს გაიცემა
@@ -143,10 +155,68 @@ site.post('/order-create', limits.order, authenticateCustomer, orders.createOrde
 site.get('/order-details/:id', optionalCustomer, orders.getOrderDetails);
 site.get('/order-my-list', authenticateCustomer, orders.getMyOrders);
 site.post('/order-cancel/:id', optionalCustomer, orders.cancelMyOrder);
-panel.get('/order-list', ...staff('orders.view'), orders.getOrders);
-panel.get('/order-export', ...staff('orders.export'), limits.export, orders.exportOrders); // CSV; იგივე ფილტრები, რაც order-list
-panel.get('/order-admin-details/:id', ...staff('orders.details.view'), orders.getOrderAdminDetails);
-panel.put('/order-status-update/:id', ...staff.any('orders.status.processing', 'orders.status.shipped', 'orders.status.completed', 'orders.cancel'), orders.updateOrderStatus);
+site.get('/order-reorder/:id', authenticateCustomer, account.getReorder); // ძველი შეკვეთის ნივთები დღევანდელი ფასით
+site.get('/order-document/:id', optionalCustomer, limits.document, orders.getMyOrderDocument); // PDF ამონაწერი, ?lang=ka|en
+panel.get('/order-list', ...staff('orders.view'), orderAdmin.getOrders);
+panel.get('/order-export', ...staff('orders.export'), limits.export, orderAdmin.exportOrders); // CSV; იგივე ფილტრები, რაც order-list, ან ids=
+panel.get('/order-admin-details/:id', ...staff('orders.details.view'), orderAdmin.getOrderAdminDetails);
+panel.get('/order-admin-document/:id', ...staff('orders.details.view'), limits.document, orderAdmin.getOrderDocument);
+const ORDER_STATUS = ['orders.status.processing', 'orders.status.ready', 'orders.status.shipped', 'orders.status.completed', 'orders.cancel'];
+panel.put('/order-status-update/:id', ...staff.any(...ORDER_STATUS), orderAdmin.updateOrderStatus);
+panel.put('/order-shipping-update/:id', ...staff('orders.shipping.manage'), orderAdmin.updateShipping);
+panel.get('/order-assignee-list', ...staff('orders.assign'), orderAdmin.listAssignees);
+panel.put('/order-assign/:id', ...staff('orders.assign'), orderAdmin.assignOrder);
+panel.post('/order-note-create/:id', ...staff('orders.notes.manage'), orderAdmin.addNote);
+// თითო შეკვეთა ცალკე მოწმდება და პასუხში თავისი შედეგი აქვს
+panel.post('/order-bulk-assign', ...staff('orders.bulk.update', 'orders.assign'), orderAdmin.bulkAssign);
+panel.post('/order-bulk-status', ...staff('orders.bulk.update'), orderAdmin.bulkStatus);
+
+// ---- გადახდები და თანხის დაბრუნება
+panel.get('/transaction-list', ...staff('transactions.view'), commerce.listTransactions);
+panel.get('/transaction-details/:id', ...staff('transactions.view'), commerce.getTransaction);
+panel.get('/transaction-export', ...staff('transactions.export'), limits.export, commerce.exportTransactions); // ?format=csv|xlsx
+panel.post('/transaction-confirm/:id', ...staff('transactions.confirm'), limits.staffAccess, commerce.confirmTransaction);
+panel.post('/transaction-sync/:id', ...staff('transactions.sync'), limits.staffAccess, commerce.syncTransactionStatus);
+panel.post('/transaction-exception-resolve/:id', ...staff('transactions.exceptions.resolve'), commerce.resolveException);
+panel.get('/refund-list', ...staff('refunds.view'), commerce.listRefunds);
+panel.get('/refund-details/:id', ...staff('refunds.view'), commerce.getRefund);
+panel.get('/refund-options/:orderId', ...staff('refunds.create'), commerce.getRefundOptions);
+panel.post('/refund-create/:orderId', ...staff('refunds.create'), limits.staffAccess, commerce.createRefund);
+panel.post('/refund-confirm/:id', ...staff('refunds.confirm'), limits.staffAccess, commerce.confirmRefund);
+panel.post('/refund-cancel/:id', ...staff('refunds.cancel'), commerce.cancelRefund);
+
+// ---- დაბრუნება და გაცვლა
+site.get('/return-options/:orderId', authenticateCustomer, returns.getOptions);
+site.post('/return-create/:orderId', authenticateCustomer, limits.review, returns.createReturn);
+site.get('/return-list', authenticateCustomer, returns.listReturns);
+site.get('/return-details/:id', authenticateCustomer, returns.getReturn);
+site.post('/return-cancel/:id', authenticateCustomer, returns.cancelReturn);
+site.post('/return-image-upload', authenticateCustomer, limits.review, express.raw({ type: 'image/*', limit: '12mb' }), returns.uploadImage);
+site.get('/return-image/:id', authenticateCustomer, returns.getImage); // პირადი სურათი: მხოლოდ მფლობელი
+panel.get('/return-admin-list', ...staff('returns.view'), commerce.listReturns);
+panel.get('/return-admin-details/:id', ...staff('returns.view'), commerce.getReturn);
+panel.get('/return-admin-image/:id', ...staff('returns.view'), returns.getAdminImage);
+panel.put('/return-status-update/:id', ...staff.any('returns.review', 'returns.approve', 'returns.reject', 'returns.receive', 'returns.complete'), commerce.updateReturnStatus);
+panel.post('/return-inspect/:id', ...staff('returns.receive'), commerce.inspectReturn);
+panel.post('/return-note-create/:id', ...staff('returns.notes.manage'), commerce.addReturnNote);
+panel.post('/return-exchange-quote/:id', ...staff('returns.exchange'), commerce.quoteExchange);
+panel.post('/return-exchange-create/:id', ...staff('returns.exchange'), limits.staffAccess, commerce.createExchange);
+
+// ---- შეტყობინებები
+site.get('/notification-list', authenticateCustomer, notifications.listMine);
+site.get('/notification-count', authenticateCustomer, notifications.countMine);
+site.post('/notification-read/:id', authenticateCustomer, notifications.readMine);
+site.post('/notification-read-all', authenticateCustomer, notifications.readAllMine);
+// თანამშრომელი მხოლოდ იმას ხედავს, რისი უფლებაც აქვს
+panel.get('/admin-notification-list', ...staff.any(...notifications.STAFF_PERMISSIONS), notifications.listStaff);
+panel.post('/admin-notification-read', ...staff.any(...notifications.STAFF_PERMISSIONS), notifications.readStaff);
+panel.get('/notification-template-list', ...staff('notifications.view'), notifications.listTemplates);
+panel.get('/notification-template-details', ...staff('notifications.view'), notifications.getTemplate); // ?event=&channel=
+panel.put('/notification-template-update', ...staff('notifications.templates.update'), notifications.updateTemplate);
+panel.post('/notification-template-reset', ...staff('notifications.templates.update'), notifications.resetTemplate);
+panel.post('/notification-template-preview', ...staff('notifications.view'), notifications.previewTemplate);
+panel.get('/notification-delivery-list', ...staff('notifications.history.view'), notifications.listDeliveries);
+panel.post('/notification-delivery-retry/:id', ...staff('notifications.history.retry'), notifications.retry);
 
 // ---- კლიენტები (პანელი)
 panel.get('/customer-list', ...staff('customers.view'), customers.listCustomers);
@@ -187,15 +257,15 @@ site.post('/payment-init/:orderId', limits.order, authenticateCustomer, payments
 site.get('/payment-status/:orderId', optionalCustomer, payments.getPaymentStatus);
 
 // ---- შეფასებები
-site.get('/review-list/:productId', optionalCustomer, reviews.getReviews);
-site.post('/review-create/:productId', authenticateCustomer, limits.review, reviews.createReview);
+site.get('/review-list/:productId', requireFeature('reviews'), optionalCustomer, reviews.getReviews);
+site.post('/review-create/:productId', requireFeature('reviews'), authenticateCustomer, limits.review, reviews.createReview);
 panel.get('/review-admin-list', ...staff('reviews.view'), reviews.listAll);
 panel.put('/review-moderate/:id', ...staff.any('reviews.approve', 'reviews.reject'), reviews.moderate);
 panel.delete('/review-delete/:id', ...staff('reviews.delete'), reviews.remove);
 
 // ---- მომხმარებლის მონაცემები
-site.get('/wishlist-list', authenticateCustomer, account.getWishlist);
-site.post('/wishlist-add', authenticateCustomer, account.addToWishlist);
+site.get('/wishlist-list', requireFeature('wishlist'), authenticateCustomer, account.getWishlist);
+site.post('/wishlist-add', requireFeature('wishlist'), authenticateCustomer, account.addToWishlist);
 site.delete('/wishlist-remove/:id', authenticateCustomer, account.removeFromWishlist);
 site.post('/viewed-sync', authenticateCustomer, account.syncViewed);
 site.get('/address-list', authenticateCustomer, account.getAddresses);
@@ -209,10 +279,42 @@ site.get('/brand-details/:slug', store.getBrand);
 site.get('/banner-list', store.getBanners);
 site.get('/campaign-list', store.getCampaigns);
 site.get('/store-settings', store.getSettings);
-site.get('/store-page/:page', store.getPage);
+site.get('/store-page/:page', content.getPublicPage);
+site.get('/page-list', content.listPublicPages);
+site.get('/homepage', content.getHomepage);
+site.get('/homepage-products/:key', content.getHomepageProducts);
 panel.get('/store-settings-full', ...staff('settings.view'), store.getSettingsFull);
 panel.put('/store-settings-update', ...staff('settings.update'), store.updateSettings);
+panel.put('/store-settings-section-update/:section', ...staff.any(...config.SECTION_PERMISSIONS), config.updateSection); // general | commerce | returns | features | maintenance
+panel.get('/store-settings-history', ...staff('settings.view'), config.settingsHistory);
+panel.get('/payment-method-admin-list', ...staff('payment-methods.view'), config.listPaymentMethods);
+panel.put('/payment-method-update/:id', ...staff.any('payment-methods.update', 'payment-methods.activate', 'payment-methods.deactivate'), config.updatePaymentMethod);
 
+// ---- გვერდები და მთავარი გვერდი: რედაქტირება მონახაზს ცვლის, საიტს — მხოლოდ გამოქვეყნება
+panel.get('/page-admin-list', ...staff('pages.view'), content.listPages);
+panel.get('/page-admin-details/:id', ...staff('pages.view'), content.getPage);
+panel.get('/page-revision-details/:id', ...staff('pages.view'), content.getRevision); // ?version=
+panel.post('/page-create', ...staff('pages.create'), content.createPage);
+panel.put('/page-update/:id', ...staff('pages.update'), content.updatePage);
+panel.post('/page-publish/:id', ...staff('pages.publish'), content.publishPage);
+panel.post('/page-unpublish/:id', ...staff('pages.publish'), content.unpublishPage);
+panel.post('/page-archive/:id', ...staff('pages.archive'), content.archivePage);
+panel.post('/page-revision-restore/:id', ...staff('pages.update'), content.restoreRevision);
+panel.get('/homepage-admin', ...staff('homepage.view'), content.getHomepageAdmin);
+panel.get('/homepage-preview', ...staff('homepage.view'), content.previewHomepage);
+panel.put('/homepage-update', ...staff('homepage.update'), content.updateHomepage);
+panel.post('/homepage-publish', ...staff('homepage.publish'), content.publishHomepage);
+panel.post('/homepage-restore', ...staff('homepage.update'), content.restoreHomepage);
+
+// ---- მედიის ბიბლიოთეკა
+panel.get('/media-list', ...staff('media.view'), media.listMedia);
+panel.get('/media-details/:id', ...staff('media.view'), media.getMedia);
+panel.post('/media-upload', ...staff('media.upload'), limits.upload, express.raw({ type: 'image/*', limit: '12mb' }), media.uploadMedia);
+panel.put('/media-update/:id', ...staff('media.update'), media.updateMedia);
+panel.put('/media-status-update/:id', ...staff('media.archive'), media.updateMediaStatus);
+panel.delete('/media-delete/:id', ...staff('media.delete'), media.deleteMedia);
+
+const ALSO_VIEW = { brand: ['products.view'], 'shipping-location': ['shipping-methods.view', 'pickup-locations.view'], 'shipping-method': ['payment-methods.view'] };
 // ადმინის CRUD: /<რესურსი>-admin-list, -create, -update/:id, -delete/:id
 [
   ['brand', 'brands', store.brandAdmin],
@@ -220,9 +322,14 @@ panel.put('/store-settings-update', ...staff('settings.update'), store.updateSet
   ['campaign', 'campaigns', store.promotionAdmin],
   ['promo-code', 'promo-codes', store.promoCodeAdmin],
   ['bundle', 'bundles', store.bundleAdmin],
+  ['shipping-method', 'shipping-methods', config.deliveryMethodAdmin],
+  ['shipping-location', 'shipping-locations', config.locationAdmin],
+  ['pickup-location', 'pickup-locations', config.pickupAdmin],
+  ['return-reason', 'return-reasons', config.returnReasonAdmin],
+  ['faq', 'faq', content.faqAdmin],
 ].forEach(([name, module, handlers]) => {
-  // ბრენდების სია პროდუქტის გვერდსაც სჭირდება
-  panel.get(`/${name}-admin-list`, ...staff.any(`${module}.view`, ...(name === 'brand' ? ['products.view'] : [])), handlers.list);
+  // ბრენდების სია პროდუქტის გვერდსაც სჭირდება, ლოკაციები — ტარიფებსა და გატანის წერტილებს
+  panel.get(`/${name}-admin-list`, ...staff.any(`${module}.view`, ...(ALSO_VIEW[name] || [])), handlers.list);
   panel.post(`/${name}-create`, ...staff(`${module}.create`), handlers.create);
   panel.put(`/${name}-update/:id`, ...staff.any(`${module}.update`, `${module}.activate`, `${module}.deactivate`), handlers.update);
   panel.delete(`/${name}-delete/:id`, ...staff(`${module}.delete`), handlers.remove);
@@ -231,7 +338,7 @@ panel.put('/store-settings-update', ...staff('settings.update'), store.updateSet
 // ---- სურათები
 // ატვირთვა მხოლოდ მისამართს აბრუნებს; ჩანაწერში ჩაწერისას მოწმდება იმ ჩანაწერის უფლება
 const IMAGE_MODULES = ['categories', 'brands', 'banners', 'campaigns'];
-panel.post('/image-upload', ...staff.any('products.images.manage', ...IMAGE_MODULES.flatMap((m) => [`${m}.create`, `${m}.update`])), express.raw({ type: 'image/*', limit: '12mb' }), images.uploadImage);
+panel.post('/image-upload', ...staff.any('products.images.manage', ...IMAGE_MODULES.flatMap((m) => [`${m}.create`, `${m}.update`])), limits.upload, express.raw({ type: 'image/*', limit: '12mb' }), images.uploadImage);
 router.get('/image/:id', images.getImage);
 
 module.exports = router;

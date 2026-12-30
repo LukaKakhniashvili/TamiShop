@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { BRAND } from '../constants';
+import { useStore } from '../context/StoreContext';
 import { t } from '../i18n';
 
 const DEFAULT_TITLE = document.title;
@@ -15,10 +16,12 @@ const upsert = (selector, create, attribute, value) => {
 
 /** გვერდის სათაური, აღწერა, canonical, OG და JSON-LD. საწყის HTML-ს იმავეს ამატებს სერვერი (backend/services/seo.js) */
 const useSeo = ({ title, description, path, noindex = false, image, jsonLd }) => {
+  const { name = '', description: storeDescription = '' } = useStore().settings.general;
+  const brand = name || BRAND.name;
   const ld = jsonLd ? JSON.stringify(jsonLd) : '';
   useEffect(() => {
-    const fullTitle = title ? `${title} - ${BRAND.name}` : DEFAULT_TITLE;
-    const text = description || DEFAULT_DESCRIPTION;
+    const fullTitle = title ? `${title} - ${brand}` : DEFAULT_TITLE.replace(BRAND.name, brand);
+    const text = description || storeDescription || DEFAULT_DESCRIPTION;
     const url = path && !noindex ? `${window.location.origin}${path}` : '';
     document.title = fullTitle;
     upsert('meta[name="description"]', { tag: 'meta', props: { name: 'description' } }, 'content', text);
@@ -34,7 +37,7 @@ const useSeo = ({ title, description, path, noindex = false, image, jsonLd }) =>
       script.textContent = ld;
       document.head.appendChild(script);
     }
-  }, [title, description, path, noindex, image, ld]);
+  }, [title, description, path, noindex, image, ld, brand, storeDescription]);
 };
 
 export const breadcrumbLd = (items) => ({

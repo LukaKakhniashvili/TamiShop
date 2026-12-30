@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const Order = require('../models/Order');
+const { fulfillmentOf } = require('../constants/orderStatus');
 const { httpError, isId } = require('../utils/helpers');
 
 /*
@@ -24,11 +25,19 @@ const loadAccessibleOrder = async (req, id) => {
   return order;
 };
 
-/** შეკვეთა მომხმარებლისთვის: შიდა ველებისა და ადმინისტრატორის ვინაობის გარეშე; ძველი სტუმრის შეკვეთას ახლავს ტოკენი */
+/**
+ * შეკვეთა მომხმარებლისთვის: მხოლოდ მისთვის განკუთვნილი ველები. შიდა შენიშვნა, პასუხისმგებელი თანამშრომელი, მარაგი
+ * და ბანკის სესიის იდენტიფიკატორი არ გადის; ძველი სტუმრის შეკვეთას ახლავს ტოკენი
+ */
 const customerOrder = (order) => {
-  const { idempotencyKey, notifications, salesCounted, stockReserved, inventory, __v, ...rest } = order.toObject ? order.toObject() : order;
+  const { idempotencyKey, notifications, salesCounted, stockReserved, inventory, assignee, notes, fulfillment, payment = {}, __v, ...rest } = order.toObject ? order.toObject() : order;
+  const { sessionId, transactionId, mode, refundRequired, ...publicPayment } = payment;
+  const { internalNote, ...publicFulfillment } = fulfillment || {};
   return {
     ...rest,
+    payment: { ...publicPayment, started: Boolean(sessionId) },
+    fulfillment: { ...publicFulfillment, status: fulfillmentOf(order) },
+    notes: (notes || []).filter((n) => n.visibility === 'customer').map(({ text, at }) => ({ text, at })),
     statusHistory: (rest.statusHistory || []).map(({ status, at }) => ({ status, at })),
     ...(order.user ? {} : { accessToken: orderAccessToken(order._id) }),
   };

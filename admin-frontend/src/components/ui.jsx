@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import Icon from './Icon';
+import { tr } from '../utils/i18n';
 
 export const formatPrice = (value) => {
   const n = Number(value || 0);
   return `${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })} ₾`;
 };
 
-export const Loader = ({ label = 'იტვირთება...' }) => (
+export const Loader = ({ label = tr('იტვირთება...', 'Loading...') }) => (
   <div className="loader" role="status">
     <div className="spinner" />
     <span>{label}</span>
@@ -39,8 +40,8 @@ const pageList = (page, total) => {
 export const Pagination = ({ page, totalPages, onChange }) => {
   if (totalPages <= 1) return null;
   return (
-    <nav className="pagination" aria-label="გვერდები">
-      <button className="page-btn" disabled={page === 1} onClick={() => onChange(page - 1)} aria-label="წინა">
+    <nav className="pagination" aria-label={tr('გვერდები', 'Pages')}>
+      <button className="page-btn" disabled={page === 1} onClick={() => onChange(page - 1)} aria-label={tr('წინა', 'Previous')}>
         <Icon name="chevronLeft" size={18} />
       </button>
       {pageList(page, totalPages).map((p) =>
@@ -57,7 +58,7 @@ export const Pagination = ({ page, totalPages, onChange }) => {
           </button>
         )
       )}
-      <button className="page-btn" disabled={page === totalPages} onClick={() => onChange(page + 1)} aria-label="შემდეგი">
+      <button className="page-btn" disabled={page === totalPages} onClick={() => onChange(page + 1)} aria-label={tr('შემდეგი', 'Next')}>
         <Icon name="chevronRight" size={18} />
       </button>
     </nav>
@@ -76,7 +77,7 @@ export const PasswordInput = ({ className = '', ...props }) => {
         type="button"
         className="input-action"
         onClick={() => setShow((s) => !s)}
-        aria-label={show ? 'პაროლის დამალვა' : 'პაროლის ჩვენება'}
+        aria-label={show ? tr('პაროლის დამალვა', 'Hide password') : tr('პაროლის ჩვენება', 'Show password')}
       >
         <Icon name={show ? 'eyeOff' : 'eye'} size={18} />
       </button>
@@ -145,7 +146,7 @@ export const getInitials = (user) => {
 };
 
 export const Stars = ({ value, size = 15, count }) => (
-  <span className="stars" role="img" aria-label={`შეფასება: ${value} 5-დან`}>
+  <span className="stars" role="img" aria-label={tr(`შეფასება: ${value} 5-დან`, `Rating: ${value} of 5`)}>
     <span aria-hidden="true" style={{ '--fill': `${(value / 5) * 100}%` }}>
       {[0, 1].map((layer) => (
         <span key={layer} className={layer ? 'on' : 'off'}>

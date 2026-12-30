@@ -24,3 +24,6 @@ yarn-error.log*
 Thumbs.db
 .vscode/
 .idea/
+# Isolated test environment (testing/)
+testing/.tmp/
+testing/.results/

@@ -12,11 +12,17 @@ const { httpError, isId, text } = require('../utils/helpers');
 const { activeNow } = require('../services/schedule');
 const { loadCategoryTree } = require('../services/categoryTree');
 const { publicFilter, reindexProducts } = require('../services/productService');
-const { getStoreSettings } = require('../services/storeSettings');
-const { PAGES } = require('../models/StoreSettings');
+const Page = require('../models/Page');
+const FaqItem = require('../models/FaqItem');
+const DeliveryMethod = require('../models/DeliveryMethod');
+const delivery = require('../services/delivery');
+const { isFeatureEnabled } = require('../services/features');
+const { maintenanceState } = require('../services/maintenance');
+const { publicPageList } = require('../services/pages');
+const { checkoutMethods } = require('../services/paymentMethods');
+const { getStoreSettings, storeConfig } = require('../services/storeSettings');
+const { loadFaq } = require('./contentController');
 const { auditDiff } = require('../utils/auditDiff');
-const { getProviderMode } = require('../services/payments');
-const { PAYMENT_METHODS, PAYMENT_BANKS, isPaymentMethodEnabled } = require('../constants/checkout');
 const { productsByIds } = require('./productController');
 
 const bool = (v) => v === true || v === 'true';
@@ -101,35 +107,30 @@ const getBanners = asyncHandler(async (req, res) => {
 
 // @route   GET /api/campaign-list — მოქმედი კამპანიები პროდუქტებით
 const getCampaigns = asyncHandler(async (req, res) => {
+  if (!(await isFeatureEnabled('promotions'))) return res.json([]);
   const campaigns = await Promotion.find(activeNow()).sort('order -createdAt').limit(6).lean();
   const withProducts = await Promise.all(campaigns.map(async (c) => ({ ...c, products: await productsByIds(c.products.slice(0, 12)) })));
   res.json(withProducts.filter((c) => c.products.length));
 });
 
-// @route   GET /api/store-settings — ერთი მოთხოვნით ყველაფერი, რაც header/footer-ს სჭირდება. ტექსტების შიგთავსი ცალკეა
-const publicSettings = (settings) => {
-  const { _id, key, __v, createdAt, pages, faq, lowStockThreshold, ...rest } = settings.toObject();
-  return {
-    ...rest,
-    deliveryMethods: rest.deliveryMethods.filter((m) => m.isActive),
-    availablePages: PAGES.filter((p) => pages[p]),
+// @route   GET /api/store-settings — ერთი მოთხოვნით ყველაფერი, რაც header/footer-ს სჭირდება. ტექსტების შიგთავსი ცალკეა.
+// ველები აშკარადაა ჩამოთვლილი: შიდა პარამეტრი (ვადები, გამონაკლისები) საიტზე შემთხვევით ვერ გავა
+const getSettings = asyncHandler(async (req, res) => {
+  const [settings, config, payment, pages, faq, maintenance] = await Promise.all([storeConfig(), delivery.loadConfig(), checkoutMethods(), publicPageList(), loadFaq(), maintenanceState()]);
+  const { contact, social, topBarText, topBarTextEn, general, features, commerce, updatedAt } = settings;
+  const enabled = payment.paymentMethods.filter((m) => m.enabled);
+  res.json({
+    contact, social, topBarText, topBarTextEn, general, features, updatedAt, maintenance,
+    commerce: { minOrderAmount: commerce.minOrderAmount, maxItemQuantity: commerce.maxItemQuantity, guestCart: commerce.guestCart },
+    deliveryMethods: delivery.resolveOptions(config, { destination: null, pickupEnabled: features.pickup }).map(({ id, type, label, labelEn, coverage, coverageEn, baseCost, freeFrom, minDays, maxDays, estimate, estimateEn }) => ({ id, type, label, labelEn, coverage, coverageEn, cost: baseCost, freeFrom, minDays, maxDays, estimate, estimateEn })),
+    pickupLocations: features.pickup ? config.pickups.map((p) => delivery.pickupView(config, p)) : [],
+    pages,
+    availablePages: pages.map((p) => p.slug),
     hasFaq: faq.length > 0,
     // მხოლოდ რეალურად მოქმედი გადახდის საშუალებები (footer, გადახდის გვერდი)
-    paymentMethods: Object.values(PAYMENT_METHODS).filter((m) => isPaymentMethodEnabled(m.id)),
-    banks: isPaymentMethodEnabled('card') ? Object.values(PAYMENT_BANKS).filter((b) => getProviderMode(b.id) === 'live') : [],
-  };
-};
-const getSettings = asyncHandler(async (req, res) => {
-  res.json(publicSettings(await getStoreSettings()));
-});
-
-// @route   GET /api/store-page/:page — about | delivery | payment | returns | warranty | privacy | terms | faq
-const getPage = asyncHandler(async (req, res) => {
-  const settings = (await getStoreSettings()).toObject();
-  const { page } = req.params;
-  if (page === 'faq') return res.json({ page, faq: settings.faq });
-  if (!PAGES.includes(page)) throw httpError(404, 'გვერდი ვერ მოიძებნა');
-  res.json({ page, content: cleanHtml(settings.pages[page]), contentEn: cleanHtml(settings.pages[`${page}En`]) });
+    paymentMethods: enabled.map(({ id, label, labelEn, description, descriptionEn }) => ({ id, label, labelEn, description, descriptionEn })),
+    banks: enabled.some((m) => m.id === 'card') ? payment.banks.filter((b) => b.mode === 'live') : [],
+  });
 });
 
 // @route   GET /api/store-settings-full  (admin/manager)
@@ -138,7 +139,12 @@ const getSettingsFull = asyncHandler(async (req, res) => res.json(await getStore
 // @route   PUT /api/store-settings-update  (admin)
 const updateSettings = asyncHandler(async (req, res) => {
   const settings = await getStoreSettings();
-  const { contact, social, topBarText, topBarTextEn, pages, faq, deliveryMethods } = req.body;
+  const { contact, social, topBarText, topBarTextEn, pages, faq, deliveryMethods, revision } = req.body;
+  if (revision !== undefined && Number(revision) !== settings.revision) throw httpError(409, 'პარამეტრები ამასობაში სხვამ შეცვალა. განაახლეთ გვერდი და სცადეთ თავიდან.', { code: 'EDIT_CONFLICT', revision: settings.revision });
+  // ახალ მოდულებზე გადასული მონაცემი აქედან აღარ იცვლება — ცვლილება საიტზე არ აისახებოდა
+  for (const [value, Model, label] of [[pages, Page, 'გვერდები'], [faq, FaqItem, 'კითხვები'], [deliveryMethods, DeliveryMethod, 'მიწოდება']]) {
+    if (value !== undefined && (await Model.exists({}))) throw httpError(409, `${label} ახლა ცალკე განყოფილებაში იმართება`, { code: 'MOVED_TO_MODULE' });
+  }
   const before = settings.toObject();
   const assign = (target, source, convert) =>
     Object.keys(settings.toObject()[target]).forEach((k) => {
@@ -171,6 +177,7 @@ const updateSettings = asyncHandler(async (req, res) => {
       isActive: m.isActive !== false,
     }));
   }
+  settings.revision = (settings.revision || 0) + 1;
   await settings.save();
   res.locals.audit = auditDiff(before, settings.toObject(), ['contact', 'social', 'topBarText', 'topBarTextEn', 'pages', 'faq', 'deliveryMethods']) || {};
   res.json(settings);
@@ -188,6 +195,5 @@ module.exports = {
   getCampaigns,
   getSettings,
   getSettingsFull,
-  getPage,
   updateSettings,
 };

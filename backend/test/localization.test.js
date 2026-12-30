@@ -23,7 +23,7 @@ test('სისრულე: მხოლოდ ქართულ ტექს�
 });
 
 test('რეესტრის ყველა ველს მოდელში თარგმანი აქვს', () => {
-  const models = { product: h.Product, category: h.Category, brand: h.Brand, banner: h.Banner, campaign: h.Promotion, bundle: h.Bundle };
+  const models = { product: h.Product, category: h.Category, brand: h.Brand, banner: h.Banner, campaign: h.Promotion, bundle: h.Bundle, faq: h.FaqItem };
   for (const [entity, { fields, lists }] of Object.entries(LOCALIZED)) {
     for (const f of fields) assert.ok(models[entity].schema.path(`${f}En`), `${entity}.${f}En`);
     for (const [path, names] of Object.entries(lists)) for (const f of names) assert.ok(models[entity].schema.path(`${path}.${f}En`), `${entity}.${path}.${f}En`);

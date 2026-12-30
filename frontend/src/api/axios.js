@@ -8,6 +8,8 @@ export const API_ORIGIN = API_URL.replace(/\/api$/, '');
 
 /** წვდომის კოდი საჭიროა ან მისი შემოწმება მიუწვდომელია — ეკრანს AccessGate აჩვენებს */
 export const GATE_CLOSED = 'arigato:gate-closed';
+/** ტექნიკური რეჟიმი ჩაირთო, სანამ გვერდი ღია იყო */
+export const MAINTENANCE = 'arigato:maintenance';
 const GATE_CODES = ['ACCESS_GATE_REQUIRED', 'ACCESS_GATE_UNAVAILABLE'];
 export const isGateError = (err) => GATE_CODES.includes(err?.response?.data?.code);
 // მხოლოდ ბრაუზერისთვის, რომელმაც სესიის cookie არ მიიღო
@@ -37,7 +39,7 @@ export const saveOrderToken = (orderId, token) => {
   const entries = Object.entries({ ...readStore(TOKENS_KEY, {}), [orderId]: token }).slice(-20);
   writeStore(TOKENS_KEY, Object.fromEntries(entries));
 };
-const ORDER_URL = /^\/(?:order-details|order-cancel|payment-init|payment-status)\/([a-f0-9]{24})/;
+const ORDER_URL = /^\/(?:order-details|order-cancel|order-document|payment-init|payment-status)\/([a-f0-9]{24})/;
 
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token');
@@ -52,6 +54,7 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use((res) => Object.assign(res, { data: localize(res.data) }), (err) => {
   localize(err?.response?.data); // მაგ. გადათვლილი კალათა 409 პასუხში
   if (isGateError(err)) window.dispatchEvent(new CustomEvent(GATE_CLOSED, { detail: err.response.data.code }));
+  if (err?.response?.data?.code === 'MAINTENANCE') window.dispatchEvent(new Event(MAINTENANCE));
   return Promise.reject(err);
 });
 

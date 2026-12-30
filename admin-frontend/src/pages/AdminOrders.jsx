@@ -1,301 +1,138 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { shortDate } from '../utils/date';
+import { useEffect, useState } from 'react';
 import api, { errorText } from '../api/axios';
 import Icon from '../components/Icon';
+import { DataTable, ExportButton, Filters, PageHead, Pill } from '../components/list';
+import Overlay from '../components/Overlay';
+import { formatPrice } from '../components/ui';
+import { fulfillmentLabels, fulfillmentPill, paymentMethodLabels, paymentStatusLabels, paymentStatusPill, returnSummaryLabels, statusLabels, statusPill } from '../constants';
 import { useAuth } from '../context/AuthContext';
-import { useToast } from '../context/UIContext';
-import { Field, Loader, Pagination, formatPrice } from '../components/ui';
-import {
-  orderStatuses as statuses,
-  paymentMethodLabels,
-  paymentStatusLabels,
-  paymentStatusPill,
-  statusLabels,
-  statusPill,
-} from '../constants';
-import { downloadFile } from '../utils/download';
-import OrderModal, { orderLabel } from './OrderModal';
+import { useConfirmAction, useToast } from '../context/UIContext';
+import { useList } from '../hooks/useList';
+import { useOpen } from '../hooks/useOpen';
+import { useRequest } from '../hooks/useRequest';
+import { shortDateTime } from '../utils/date';
+import { serverText, useTr } from '../utils/i18n';
+import OrderModal, { AssigneeSelect, orderLabel } from './OrderModal';
 
-const PAGE_SIZE = 20;
-const emptyFilters = { orderNumber: '', customer: '', phone: '', minPrice: '', maxPrice: '', status: '', paymentMethod: '', paymentStatus: '', from: '', to: '' };
-// სია და ექსპორტი ერთსა და იმავე პარამეტრებს იყენებს (ცარიელი არ იგზავნება)
-const toParams = (filters) => Object.fromEntries(Object.entries(filters).filter(([, v]) => v));
+const EMPTY = { orderNumber: '', customer: '', phone: '', status: '', paymentMethod: '', paymentStatus: '', fulfillment: '', deliveryType: '', returnStatus: '', assignee: '', attention: '', minPrice: '', maxPrice: '', from: '', to: '' };
+/** გაუქმება მასობრივად არ ხდება: თითო შეკვეთას საკუთარი დადასტურება სჭირდება */
+const BULK_STATUSES = ['processing', 'ready', 'shipped', 'completed'];
+// API აბრუნებს { orders, … }; ცხრილს ერთიანი სახელი სჭირდება
+const toItems = ({ orders, ...rest }) => ({ ...rest, items: orders });
 
-// API აბრუნებს { orders, total, pages, stats }; ძველი სერვერი — უბრალო მასივს. ორივე შემთხვევაში გვერდი არ უნდა დაიშალოს.
-const normalizeOrdersResponse = (res) => {
-  const orders = Array.isArray(res) ? res : Array.isArray(res?.orders) ? res.orders : [];
-  const stats = res?.stats || {
-    total: orders.length,
-    pending: orders.filter((o) => o.status === 'pending').length,
-    revenue: orders.filter((o) => o.status !== 'cancelled').reduce((sum, o) => sum + (o.totalPrice || 0), 0),
-  };
-  return { orders, total: res?.total ?? orders.length, pages: res?.pages || 1, stats };
+const BulkReport = ({ report, onClose }) => {
+  const { tr } = useTr();
+  return (
+    <Overlay open onClose={onClose} side="center" title={tr('ჯგუფური მოქმედების შედეგი', 'Bulk action result')}>
+      <p>{tr(`შესრულდა ${report.succeeded} / ${report.total}`, `Completed ${report.succeeded} of ${report.total}`)}</p>
+      <ul className="plain-list">{report.results.map((r) => <li key={r.id}><strong>{r.orderNumber}</strong><span className={`pill ${r.ok ? 'pill-success' : 'pill-danger'}`}>{r.ok ? tr('შესრულდა', 'Done') : tr('არ შესრულდა', 'Not done')}</span>{r.message && <span>{serverText(r.message)}</span>}</li>)}</ul>
+    </Overlay>
+  );
 };
 
-const AdminOrders = () => {
+const BulkBar = ({ ids, onClear, onDone }) => {
+  const { tr, lang } = useTr();
   const { can } = useAuth();
-  const details = can('orders.details.view');
   const toast = useToast();
-  const [data, setData] = useState({ orders: [], total: 0, pages: 1, stats: { total: 0, pending: 0, revenue: 0 } });
-  const orders = data.orders;
-  const stats = data.stats;
-  const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState(emptyFilters);
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState(null);
-  const [exporting, setExporting] = useState(false);
-  const request = useRef(0);
-
-  // ფილტრაცია და გვერდები სერვერზე (GET /api/order-list) — ყველა ფილტრი ერთად მუშაობს
-  const loadData = useCallback(async ({ silent = false } = {}) => {
-    const current = ++request.current;
-    if (!silent) setLoading(true);
+  const confirmAction = useConfirmAction();
+  const [status, setStatus] = useState('');
+  const [assignee, setAssignee] = useState('');
+  const run = async (request, options) => {
     try {
-      const { data: res } = await api.get('/order-list', {
-        params: {
-          page,
-          limit: PAGE_SIZE,
-          ...toParams(filters),
-        },
-      });
-      if (current === request.current) setData(normalizeOrdersResponse(res));
+      const response = await confirmAction(request, { lang, ...options });
+      if (response) onDone(response.data);
     } catch (err) {
-      if (current === request.current) toast({ type: 'error', title: 'შეკვეთების ჩატვირთვა ვერ მოხერხდა' });
-    } finally {
-      if (current === request.current) setLoading(false);
-    }
-  }, [filters, page, toast]);
-
-  // მცირე დაყოვნება აკრეფისას, რომ ყოველ სიმბოლოზე მოთხოვნა არ გაიგზავნოს
-  useEffect(() => {
-    const t = setTimeout(loadData, 300);
-    return () => clearTimeout(t);
-  }, [loadData]);
-
-  // სტატუსის შეცვლის შემდეგ სია, ფილტრის შედეგი და სტატისტიკა ერთად ახლდება
-  const refresh = useCallback(() => loadData({ silent: true }), [loadData]);
-
-  const exportCsv = async () => {
-    setExporting(true);
-    try {
-      await downloadFile('/order-export', toParams(filters));
-      toast({ title: 'ექსპორტი დასრულდა' });
-    } catch (err) {
-      const empty = err.response?.data?.code === 'EXPORT_EMPTY';
-      toast({ type: empty ? 'info' : 'error', title: empty ? 'შეკვეთები ვერ მოიძებნა' : 'ექსპორტი ვერ მოხერხდა', description: errorText(err) });
-    } finally {
-      setExporting(false);
+      toast({ type: 'error', title: tr('ვერ შესრულდა', 'Action failed'), description: errorText(err) });
     }
   };
-
-  const setFilter = (key) => (e) => {
-    setFilters({ ...filters, [key]: e.target.value });
-    setPage(1);
-  };
-  const hasFilters = Object.values(filters).some(Boolean);
-
+  const statuses = BULK_STATUSES.filter((s) => can(`orders.status.${s}`));
   return (
-    <div>
-      <div className="admin-head">
-        <div>
-          <h1>შეკვეთები</h1>
-          <p>თვალი ადევნეთ და მართეთ შემოსული შეკვეთები</p>
-        </div>
-        <div className="form-actions">
-          {can('orders.export') && (
-            <button type="button" className="btn btn-sm" onClick={exportCsv} disabled={exporting}>
-              {exporting ? <span className="spinner" /> : <Icon name="download" size={16} />} CSV ექსპორტი
-            </button>
-          )}
-          <button type="button" className="btn btn-sm" onClick={() => loadData()} disabled={loading}>
-            <Icon name="refresh" size={16} /> განახლება
-          </button>
-        </div>
-      </div>
-
-      <div className="stats">
-        <div className="card stat reveal" style={{ '--i': 0 }}>
-          <span className="stat-icon"><Icon name="receipt" size={20} /></span>
-          <div>
-            <span>სულ შეკვეთა</span>
-            <strong>{stats.total}</strong>
-          </div>
-        </div>
-        <div className="card stat reveal" style={{ '--i': 1 }}>
-          <span className="stat-icon warn"><Icon name="alert" size={20} /></span>
-          <div>
-            <span>მოლოდინში</span>
-            <strong>{stats.pending}</strong>
-          </div>
-        </div>
-        <div className="card stat reveal" style={{ '--i': 2 }}>
-          <span className="stat-icon ok"><Icon name="card" size={20} /></span>
-          <div>
-            <span>შემოსავალი</span>
-            <strong>{formatPrice(stats.revenue)}</strong>
-          </div>
-        </div>
-      </div>
-
-      <div className="card filters">
-        <div className="filters-grid">
-          <Field label="შეკვეთის ნომერი">
-            <div className="input-group">
-              <span className="input-icon">
-                <Icon name="search" size={16} />
-              </span>
-              <input
-                className="input input-sm"
-                type="search"
-                placeholder="AR-261001-89A95"
-                value={filters.orderNumber}
-                onChange={setFilter('orderNumber')}
-              />
-            </div>
-          </Field>
-          <Field label="კლიენტი">
-            <input className="input input-sm" type="search" placeholder="სახელი ან ელ. ფოსტა" value={filters.customer} onChange={setFilter('customer')} />
-          </Field>
-          <Field label="ტელეფონი">
-            <input className="input input-sm" type="text" placeholder="ნომერი..." value={filters.phone} onChange={setFilter('phone')} />
-          </Field>
-          <Field label="მინ. ჯამი">
-            <input className="input input-sm" type="number" placeholder="0" value={filters.minPrice} onChange={setFilter('minPrice')} />
-          </Field>
-          <Field label="მაქს. ჯამი">
-            <input className="input input-sm" type="number" placeholder="∞" value={filters.maxPrice} onChange={setFilter('maxPrice')} />
-          </Field>
-          <Field label="სტატუსი">
-            <select className="select input-sm" value={filters.status} onChange={setFilter('status')}>
-              <option value="">ყველა</option>
-              {statuses.map((s) => (
-                <option key={s} value={s}>
-                  {statusLabels[s]}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="გადახდის მეთოდი">
-            <select className="select input-sm" value={filters.paymentMethod} onChange={setFilter('paymentMethod')}>
-              <option value="">ყველა</option>
-              {Object.entries(paymentMethodLabels).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="გადახდის სტატუსი">
-            <select className="select input-sm" value={filters.paymentStatus} onChange={setFilter('paymentStatus')}>
-              <option value="">ყველა</option>
-              {Object.entries(paymentStatusLabels).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
-              ))}
-            </select>
-          </Field>
-          <Field label="თარიღიდან">
-            <input className="input input-sm" type="date" value={filters.from} onChange={setFilter('from')} />
-          </Field>
-          <Field label="თარიღამდე">
-            <input className="input input-sm" type="date" value={filters.to} onChange={setFilter('to')} />
-          </Field>
-        </div>
-        {hasFilters && (
-          <div className="filters-actions">
-            <span className="muted" style={{ marginRight: 'auto', fontSize: 13, alignSelf: 'center' }}>
-              ნაპოვნია {data.total} შეკვეთა
-            </span>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => {
-                setFilters(emptyFilters);
-                setPage(1);
-              }}
-            >
-              <Icon name="x" size={16} /> გასუფთავება
-            </button>
-          </div>
-        )}
-      </div>
-
-      {loading ? (
-        <Loader />
-      ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>შეკვეთა</th>
-                <th>კლიენტი</th>
-                <th>მისამართი</th>
-                <th className="right">ჯამი</th>
-                <th>გადახდა</th>
-                <th>სტატუსი</th>
-              </tr>
-            </thead>
-            <tbody>
-              {orders.map((o, i) => (
-                <tr
-                  key={o._id}
-                  className={details ? 'clickable' : ''}
-                  style={{ animationDelay: `${Math.min(i, 15) * 25}ms` }}
-                  onClick={(e) => details && !e.target.closest('a, button') && setSelected(o)}
-                >
-                  <td className="nowrap">
-                    {details ? (
-                      <button type="button" className="row-link strong" onClick={() => setSelected(o)} aria-haspopup="dialog">
-                        {orderLabel(o)}
-                      </button>
-                    ) : (
-                      <strong>{orderLabel(o)}</strong>
-                    )}
-                    <span className="sub">{shortDate(o.createdAt)}</span>
-                  </td>
-                  <td>
-                    <span className="strong">
-                      {o.customerInfo.firstName} {o.customerInfo.lastName}
-                    </span>
-                    <span className="sub">{o.customerInfo.phone}</span>
-                  </td>
-                  <td style={{ fontSize: 13 }}>
-                    {o.customerInfo.address.city}, {o.customerInfo.address.street}
-                  </td>
-                  <td className="right strong nowrap">{formatPrice(o.totalPrice)}</td>
-                  <td>
-                    {o.payment?.status ? (
-                      <span className={`pill ${paymentStatusPill[o.payment.status] || 'pill-neutral'}`}>
-                        {paymentMethodLabels[o.payment.method]} · {paymentStatusLabels[o.payment.status]}
-                      </span>
-                    ) : (
-                      <span className="muted">-</span>
-                    )}
-                    {o.payment?.refundRequired && (
-                      <span className="pill pill-danger" style={{ marginTop: 4, display: 'flex', width: 'fit-content' }}>
-                        საჭიროა დაბრუნება
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    <span className={`pill ${statusPill[o.status]}`}>{statusLabels[o.status]}</span>
-                  </td>
-                </tr>
-              ))}
-              {orders.length === 0 && (
-                <tr>
-                  <td colSpan="6" className="empty">
-                    {filters.orderNumber
-                      ? `შეკვეთა ნომრით „${filters.orderNumber}" ვერ მოიძებნა`
-                      : 'შეკვეთები ვერ მოიძებნა'}
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+    <div className="card bulk-bar" role="region" aria-label={tr('მონიშნული შეკვეთები', 'Selected orders')}>
+      <strong>{tr(`მონიშნულია ${ids.length}`, `${ids.length} selected`)}</strong>
+      {can('orders.bulk.update') && statuses.length > 0 && (
+        <span>
+          <select className="select input-sm" value={status} onChange={(e) => setStatus(e.target.value)} aria-label={tr('ახალი სტატუსი', 'New status')}>
+            <option value="">{tr('სტატუსი', 'Status')}</option>
+            {statuses.map((s) => <option key={s} value={s}>{statusLabels[s]}</option>)}
+          </select>
+          <button type="button" className="btn btn-sm" disabled={!status} onClick={() => run(() => api.post('/order-bulk-status', { ids, status }), { level: 'confirmation', title: tr('სტატუსის შეცვლა', 'Change the status'), confirmText: tr('შეცვლა', 'Change'), message: tr(`${ids.length} შეკვეთა → „${statusLabels[status]}". თითოეული ცალკე შემოწმდება; შეუსაბამო უცვლელი დარჩება.`, `${ids.length} order(s) → "${statusLabels[status]}". Each one is checked separately; ineligible orders stay unchanged.`) })}>{tr('შეცვლა', 'Change')}</button>
+        </span>
       )}
-      <Pagination page={page} totalPages={data.pages} onChange={setPage} />
-      {selected && <OrderModal id={selected._id} title={orderLabel(selected)} onClose={() => setSelected(null)} onChanged={refresh} />}
+      {can('orders.bulk.update') && can('orders.assign') && (
+        <span>
+          <AssigneeSelect value={assignee} onChange={setAssignee} />
+          <button type="button" className="btn btn-sm" onClick={() => run(() => api.post('/order-bulk-assign', { ids, staffId: assignee || null }), { level: 'none' })}>{tr('დანიშვნა', 'Assign')}</button>
+        </span>
+      )}
+      {can('orders.export') && <ExportButton url="/order-export" params={{ ids: ids.join(',') }}>{tr('მონიშნულის ექსპორტი', 'Export selected')}</ExportButton>}
+      <button type="button" className="btn btn-ghost btn-sm" onClick={onClear}><Icon name="x" size={16} /> {tr('მონიშვნის მოხსნა', 'Clear selection')}</button>
     </div>
   );
 };
 
+const AdminOrders = () => {
+  const { tr } = useTr();
+  const { can } = useAuth();
+  const details = can('orders.details.view');
+  const [open, setOpen] = useOpen();
+  const [selected, setSelected] = useState([]);
+  const [report, setReport] = useState(null);
+  const list = useList('/order-list', EMPTY, { map: toItems });
+  const { data: staff } = useRequest((signal) => api.get('/order-assignee-list', { signal }).then((r) => r.data, () => []), can('orders.assign') ? 'staff' : null);
+  const stats = list.data?.stats || { total: 0, pending: 0, revenue: 0 };
+  const rows = list.data?.items || [];
+  const bulk = ['orders.bulk.update', 'orders.export'].some(can);
+  // მონიშვნა მხოლოდ ეკრანზე ჩანს: სხვა გვერდის ან ფილტრის შეკვეთა შეუმჩნევლად არ შეიცვლება
+  useEffect(() => setSelected([]), [list.data]);
+  const toggle = (id) => setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  const all = rows.length > 0 && selected.length === rows.length;
+
+  return (
+    <div>
+      <PageHead title={tr('შეკვეთები', 'Orders')} text={tr('თვალი ადევნეთ და მართეთ შემოსული შეკვეთები', 'Follow and manage incoming orders')}>
+        {can('orders.export') && <ExportButton url="/order-export" params={list.params}>{tr('CSV ექსპორტი', 'Export CSV')}</ExportButton>}
+        <button type="button" className="btn btn-sm" onClick={list.reload} disabled={list.loading}><Icon name="refresh" size={16} /> {tr('განახლება', 'Refresh')}</button>
+      </PageHead>
+
+      <div className="stats">
+        {[['receipt', '', tr('სულ შეკვეთა', 'Total orders'), stats.total], ['alert', 'warn', tr('მოლოდინში', 'Pending'), stats.pending], ['card', 'ok', tr('შემოსავალი', 'Revenue'), formatPrice(stats.revenue)]].map(([icon, tone, label, value], i) => (
+          <div className="card stat reveal" style={{ '--i': i }} key={icon}><span className={`stat-icon ${tone}`}><Icon name={icon} size={20} /></span><div><span>{label}</span><strong>{value}</strong></div></div>
+        ))}
+      </div>
+
+      <Filters list={list} fields={[
+        { name: 'orderNumber', label: tr('შეკვეთის ნომერი', 'Order number'), placeholder: 'AR-261001-89A95' },
+        { name: 'customer', label: tr('კლიენტი', 'Customer'), placeholder: tr('სახელი ან ელ. ფოსტა', 'Name or email') },
+        { name: 'phone', label: tr('ტელეფონი', 'Phone') },
+        { name: 'status', label: tr('სტატუსი', 'Status'), type: 'select', options: statusLabels },
+        { name: 'paymentStatus', label: tr('გადახდის სტატუსი', 'Payment status'), type: 'select', options: paymentStatusLabels },
+        { name: 'paymentMethod', label: tr('გადახდის მეთოდი', 'Payment method'), type: 'select', options: paymentMethodLabels },
+        { name: 'deliveryType', label: tr('მიღება', 'Fulfilment'), type: 'select', options: { delivery: tr('მიწოდება', 'Delivery'), pickup: tr('გატანა', 'Pickup') } },
+        { name: 'fulfillment', label: tr('მიწოდების მდგომარეობა', 'Delivery state'), type: 'select', options: fulfillmentLabels },
+        { name: 'returnStatus', label: tr('დაბრუნება', 'Returns'), type: 'select', options: { any: tr('ნებისმიერი', 'Any'), ...returnSummaryLabels } },
+        { name: 'assignee', label: tr('პასუხისმგებელი', 'Assigned to'), type: 'select', options: { none: tr('არ არის დანიშნული', 'Not assigned'), ...Object.fromEntries((staff || []).map((s) => [s.id, s.name])) } },
+        { name: 'attention', label: tr('ყურადღება', 'Attention'), type: 'select', options: { true: tr('საჭიროებს რეაგირებას', 'Needs attention') } },
+        { name: 'minPrice', label: tr('ჯამი, მინ.', 'Total, min.'), type: 'number', placeholder: '0' },
+        { name: 'maxPrice', label: tr('ჯამი, მაქს.', 'Total, max.'), type: 'number' },
+        { name: 'from', label: tr('თარიღიდან', 'From'), type: 'date' }, { name: 'to', label: tr('თარიღამდე', 'To'), type: 'date' },
+      ]} />
+
+      {selected.length > 0 && <BulkBar ids={selected} onClear={() => setSelected([])} onDone={(result) => { setReport(result); list.reload(); }} />}
+      <DataTable
+        list={list} onOpen={details ? (o) => setOpen(o._id) : undefined} empty={tr('შეკვეთა ჯერ არ არის', 'No orders yet')}
+        select={bulk ? { all, toggleAll: () => setSelected(all ? [] : rows.map((o) => o._id)), has: (o) => selected.includes(o._id), toggle: (o) => toggle(o._id), label: orderLabel } : undefined}
+        columns={[
+          { label: tr('შეკვეთა', 'Order'), className: 'nowrap', render: orderLabel, sub: (o) => shortDateTime(o.createdAt) },
+          { label: tr('კლიენტი', 'Customer'), render: (o) => <span className="strong">{o.customerInfo.firstName} {o.customerInfo.lastName}</span>, sub: (o) => o.customerInfo.phone },
+          { label: tr('მიღება', 'Fulfilment'), render: (o) => (o.delivery?.type === 'pickup' ? tr('გატანა', 'Pickup') : [o.customerInfo.address?.city, o.customerInfo.address?.street].filter(Boolean).join(', ')), sub: (o) => ['in_transit', 'out_for_delivery', 'failed', 'returned'].includes(o.fulfillment?.status) && <Pill value={o.fulfillment.status} labels={fulfillmentLabels} pills={fulfillmentPill} /> },
+          { label: tr('ჯამი', 'Total'), className: 'right strong nowrap', render: (o) => formatPrice(o.totalPrice) },
+          { label: tr('გადახდა', 'Payment'), render: (o) => (o.payment?.status ? <Pill value={o.payment.status} labels={paymentStatusLabels} pills={paymentStatusPill} /> : <span className="muted">-</span>), sub: (o) => <>{paymentMethodLabels[o.payment?.method]}{o.payment?.refundRequired && <span className="pill pill-danger">{tr('საჭიროა დაბრუნება', 'Refund needed')}</span>}</> },
+          { label: tr('სტატუსი', 'Status'), render: (o) => <Pill value={o.status} labels={statusLabels} pills={statusPill} />, sub: (o) => [o.assignee?.name, returnSummaryLabels[o.returnStatus]].filter(Boolean).join(' · ') },
+        ]}
+      />
+      {open && details && <OrderModal key={open} id={open} onClose={() => setOpen(null)} onChanged={list.reload} />}
+      {report && <BulkReport report={report} onClose={() => setReport(null)} />}
+    </div>
+  );
+};
 export default AdminOrders;

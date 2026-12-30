@@ -11,7 +11,7 @@ import useSeo from '../hooks/useSeo';
 import { t } from '../i18n';
 
 const Cart = () => {
-  const { items, totalItems, quote, quoteError, refreshQuote, clearCart } = useCart();
+  const { items, totalItems, quote, quoteError, refreshQuote, clearCart, loginRequired } = useCart();
   const confirm = useConfirm();
   useSeo({ title: t('კალათა'), noindex: true });
 
@@ -52,14 +52,15 @@ const Cart = () => {
         <aside className="card card-pad summary">
           <h2 className="card-title">{t('შეკვეთა')} · {t('{n} ნივთი', { n: totalItems })}</h2>
           <PromoForm promo={quote?.promo} />
-          {quote ? <Totals quote={quote} /> : quoteError ? null : <div className="skeleton" style={{ height: 120 }} />}
+          {loginRequired && <Alert type="info">{t('კალათის გამოსაყენებლად შედით ანგარიშში.')}</Alert>}
+          {quote ? <Totals quote={quote} /> : quoteError || loginRequired ? null : <div className="skeleton" style={{ height: 120 }} />}
           {quoteError && (
             <Alert>
               {t('ფასების გადამოწმება ვერ მოხერხდა.')}{' '}
               <button type="button" className="link" onClick={refreshQuote}>{t('თავიდან ცდა')}</button>
             </Alert>
           )}
-          {quote?.hasIssues ? (
+          {quote?.hasIssues || quote?.orderIssue ? (
             <button type="button" className="btn btn-primary btn-lg btn-block" disabled>
               {t('შეკვეთის გაფორმება')}
             </button>

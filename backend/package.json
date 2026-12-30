@@ -13,6 +13,7 @@
     "migrate:staff": "node utils/migrateStaff.js",
     "migrate:roles": "node utils/migrateRoles.js",
     "migrate:catalog": "node utils/migrateCatalog.js",
+    "migrate:commerce": "node utils/migrateCommerce.js",
     "seed:categories": "node utils/seedCategories.js",
     "seed:attributes": "node utils/seedAttributes.js",
     "reindex:search": "node utils/reindexSearch.js",
@@ -32,6 +33,7 @@
     "compression": "^1.8.2",
     "cookie-parser": "^1.4.6",
     "cors": "^2.8.5",
+    "dejavu-fonts-ttf": "^2.37.3",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "express-async-handler": "^1.2.0",
@@ -44,6 +46,7 @@
     "morgan": "^1.10.0",
     "nodemailer": "^11.4.1",
     "otpauth": "^9.6.0",
+    "pdfkit": "^0.21.0",
     "qrcode-generator": "^2.0.4",
     "sanitize-html": "^2.19.0",
     "sharp": "^0.35.6"

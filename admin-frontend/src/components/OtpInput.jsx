@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react';
+import { tr } from '../utils/i18n';
 
 const LENGTH = 6;
 export const EMPTY_OTP = ' '.repeat(LENGTH); // ცარიელი უჯრა — გამოტოვება
 export const isFullOtp = (value) => /^\d{6}$/.test(value);
 
 /** 6-ნიშნა კოდი ცალკე უჯრებით: ჩასმა, ავტომატური გადასვლა, ისრები და Backspace. Enter ფორმას აგზავნის */
-const OtpInput = ({ value, onChange, disabled, autoFocus = true, invalid, label = '6-ნიშნა კოდი' }) => {
+const OtpInput = ({ value, onChange, disabled, autoFocus = true, invalid, label = tr('6-ნიშნა კოდი', '6-digit code') }) => {
   const root = useRef(null);
   const focus = (i) => {
     const input = root.current?.children[Math.min(Math.max(i, 0), LENGTH - 1)];
@@ -54,7 +55,7 @@ const OtpInput = ({ value, onChange, disabled, autoFocus = true, invalid, label 
           type="text"
           inputMode="numeric"
           autoComplete={i ? 'off' : 'one-time-code'}
-          aria-label={`ციფრი ${i + 1}`}
+          aria-label={tr(`ციფრი ${i + 1}`, `Digit ${i + 1}`)}
           aria-invalid={invalid || undefined}
           value={digit.trim()}
           onChange={onInput(i)}

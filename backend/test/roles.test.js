@@ -36,9 +36,9 @@ describe('რეესტრი', () => {
       if (isDelegable(p.key)) assert.ok(withDependencies([p.key]).every(isDelegable), p.key);
     }
     const used = new Set(router.stack.flatMap((l) => l.route?.stack.flatMap((s) => s.handle.permissions || []) || []));
-    const inControllers = ['roles.permissions.manage'];
+    const inControllers = ['roles.permissions.manage', 'returns.restock'];
     assert.deepEqual(ALL_PERMISSIONS.filter((p) => !used.has(p) && !inControllers.includes(p)), []);
-    for (const s of new Set(Object.values(ORDER_TRANSITIONS).flat())) if (s !== 'cancelled') assert.ok(REGISTRY.has(`orders.status.${s}`), s);
+    for (const s of new Set(Object.values(ORDER_TRANSITIONS).flatMap((flow) => Object.values(flow).flat()))) if (s !== 'cancelled') assert.ok(REGISTRY.has(`orders.status.${s}`), s);
     assert.equal(new Set(MODULES.map((m) => m.key)).size, MODULES.length);
   });
 
@@ -48,7 +48,7 @@ describe('რეესტრი', () => {
     // წინა ვერსია: products.delete, settings.manage, customers.manage, staff.manage, staff.mfa-reset — მხოლოდ ადმინისტრატორი
     // ახალი უფლებები (optIn) მენეჯერს თავისით არ ემატება
     assert.equal(permissions.length, 58);
-    assert.ok(outside.every((p) => REGISTRY.get(p).optIn || p === 'products.delete' || p === 'settings.update' || /^(customers|staff|roles|audit)\./.test(p)), outside.join());
+    assert.ok(outside.every((p) => REGISTRY.get(p).optIn || p === 'products.delete' || p === 'settings.update' || /^(customers|staff|roles|audit|transactions|refunds|returns|return-reasons|shipping-methods|shipping-locations|pickup-locations|payment-methods|pages|faq|homepage|media|notifications)\./.test(p)), outside.join());
     assert.deepEqual(permissions, withDependencies(permissions));
     assert.deepEqual([...managerRole.permissions].sort(), [...permissions].sort());
   });

@@ -1,15 +1,17 @@
 import { Suspense, lazy, useEffect, useLayoutEffect, useRef } from 'react';
-import { Link, Route, Routes, useLocation, useNavigationType } from 'react-router-dom';
+import { Link, Navigate, Route, Routes, useLocation, useNavigationType, useParams } from 'react-router-dom';
 import CartDrawer from './components/layout/CartDrawer';
 import Footer from './components/layout/Footer';
 import Header from './components/layout/Header';
 import PrivateRoute from './components/PrivateRoute';
 import { Loader } from './components/ui';
+import Maintenance from './components/Maintenance';
 import { INFO_PAGES } from './constants';
 import { AuthProvider } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
 import { ListsProvider } from './context/ListsContext';
-import { StoreProvider } from './context/StoreContext';
+import { NotificationsProvider } from './context/NotificationsContext';
+import { StoreProvider, useStore } from './context/StoreContext';
 import { UIProvider } from './context/UIContext';
 import useSeo from './hooks/useSeo';
 import { t } from './i18n';
@@ -38,7 +40,7 @@ const InfoPage = page(() => import('./pages/Info'), 'InfoPage');
 const Faq = page(() => import('./pages/Info'), 'Faq');
 const Contact = page(() => import('./pages/Info'), 'Contact');
 
-const NotFound = () => {
+export const NotFound = () => {
   useSeo({ title: t('გვერდი ვერ მოიძებნა'), noindex: true });
   return (
     <div className="container notfound">
@@ -99,8 +101,17 @@ const useScrollRestoration = () => {
 
 const privatePage = (element) => <PrivateRoute>{element}</PrivateRoute>;
 
+/** პანელში შექმნილი გვერდები: /delivery, /terms, /size-guide… */
+const DynamicPage = () => {
+  const { slug } = useParams();
+  if (slug === 'payment') return <Navigate to={INFO_PAGES.payment.path} replace />;
+  return <InfoPage key={slug} page={slug} notFound={<NotFound />} />;
+};
+
 const Shell = () => {
   useScrollRestoration();
+  const { maintenance } = useStore().settings;
+  if (maintenance.active) return <Maintenance {...maintenance} />;
   return (
     <>
       <Header />
@@ -124,11 +135,10 @@ const Shell = () => {
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
             <Route path="/profile" element={privatePage(<Profile />)} />
-            {Object.entries(INFO_PAGES).map(([key, p]) => (
-              <Route key={key} path={p.path} element={<InfoPage key={key} page={key} />} />
-            ))}
+            <Route path={INFO_PAGES.payment.path} element={<InfoPage page="payment" />} />
             <Route path="/faq" element={<Faq />} />
             <Route path="/contact" element={<Contact />} />
+            <Route path="/:slug" element={<DynamicPage />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </Suspense>
@@ -155,7 +165,9 @@ const App = () => {
         <StoreProvider>
           <CartProvider>
             <ListsProvider>
-              <Shell />
+              <NotificationsProvider>
+                <Shell />
+              </NotificationsProvider>
             </ListsProvider>
           </CartProvider>
         </StoreProvider>

@@ -1,0 +1,4 @@
+﻿template_version,row_type,sku,name_en,stock_adjustment,stock_quantity,price
+1,product,ARG-000003,Feature phone (translated by import),,,
+1,product,ARG-000004,,increase,10,
+1,product,ARG-000007,,,,89

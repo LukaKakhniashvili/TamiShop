@@ -41,7 +41,7 @@ test('პანელის ყოველ ცვლილებას და�
 
 test('კლასიფიკაცია: კატალოგი, შეკვეთები და პარამეტრები ჩვეულებრივია', () => {
   const sensitive = [...REGISTRY.keys()].filter(isSensitive);
-  assert.deepEqual(sensitive.filter((k) => !/^(staff|roles|audit)\./.test(k)), ['orders.export', 'customers.export']);
+  assert.deepEqual(sensitive.filter((k) => !/^(staff|roles|audit)\./.test(k)), ['orders.export', 'transactions.export', 'transactions.confirm', 'refunds.create', 'refunds.confirm', 'customers.export']);
   for (const k of ['staff.view', 'roles.view']) assert.equal(isSensitive(k), false);
 });
 

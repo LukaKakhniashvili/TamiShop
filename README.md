@@ -4,6 +4,8 @@
 
 **React 18 + Vite** · **Node.js + Express** · **MongoDB (Mongoose)**
 
+📚 **სრული დოკუმენტაცია / Full documentation (KA, EN): [docs/README.md](docs/README.md)**
+
 ## შესაძლებლობები
 
 - **კატალოგი**: ნებისმიერი სიღრმის ქვეკატეგორიები, კატეგორიის საკუთარი ფილტრები, ძიება მინიშნებებით, ფილტრები და დალაგება მისამართის ზოლში, ბრენდების და შეთავაზებების გვერდები
@@ -13,12 +15,14 @@
 - **მახასიათებლები, ფილტრები და ძიება**: კატეგორიის მახასიათებლები მემკვიდრეობით, ფილტრების პანელი, ბარათის სტრიქონი და რელევანტური ძიება ორ ენაზე, კოდის შეცვლის გარეშე - [docs/category-attributes-search.md](docs/category-attributes-search.md)
 - **პროდუქტი**: ვარიანტები (ფერი, მეხსიერება…) საკუთარი ფასით, მარაგით და სურათებით; კომპლექტები ფასდაკლებით; თავსებადი აქსესუარები; მოდერირებული შეფასებები
 - **სია და შედარება**: სურვილები, 4-მდე პროდუქტის შედარება, კალათა — ანგარიშით ყველა მოწყობილობაზე ერთნაირია
-- **შეკვეთა**: 4 ეტაპი, მხოლოდ ანგარიშით და დადასტურებული ტელეფონით, „ახლავე ყიდვა“ კალათის შეუცვლელად, პრომოკოდი, კურიერთან ან ბარათით (BOG/TBC) გადახდა
-- **ანგარიში**: შეკვეთები და მათი მდგომარეობა, მისამართები, ტელეფონის შეცვლა SMS კოდით, ნანახი პროდუქტები, შეტყობინებები, პაროლი
-- **სამართავი პანელი** (ცალკე აპლიკაცია, `admin-frontend`): პროდუქტები და ვარიანტები, კატეგორიები, ბრენდები, შეკვეთები, ბანერები, კამპანიები, პრომოკოდები, კომპლექტები, შეფასებები, კლიენტები, თანამშრომლები, მაღაზიის პარამეტრები; შეკვეთების და კლიენტების CSV ექსპორტი
+- **შეკვეთა**: 4 ეტაპი, მხოლოდ ანგარიშით და დადასტურებული ტელეფონით, „ახლავე ყიდვა“ კალათის შეუცვლელად, პრომოკოდი; მიწოდება მისამართზე ტარიფით ლოკაციის მიხედვით ან გატანა წერტილიდან; გადახდა ბარათით (BOG/TBC), კურიერთან ან საბანკო გადარიცხვით
+- **ანგარიში**: მიმოხილვა, შეკვეთები და თვალყური, თავიდან შეკვეთა, PDF ამონაწერი, დაბრუნება და გაცვლა, შეტყობინებები, მისამართები, ტელეფონისა და ელ. ფოსტის შეცვლა კოდით, პაროლი
+- **სამართავი პანელი** (ცალკე აპლიკაცია, `admin-frontend`): პროდუქტები და ვარიანტები, კატეგორიები, ბრენდები, შეკვეთები, ბანერები, კამპანიები, პრომოკოდები, კომპლექტები, შეფასებები, კლიენტები, ტრანზაქციები, დაბრუნება, თანხის დაბრუნება და გაცვლა, მიწოდება, გადახდის მეთოდები, შეტყობინების შაბლონები და ისტორია, მთავარი გვერდი, გვერდები, მედია, პარამეტრები, თანამშრომლები, როლები და აუდიტი
 - ღია და მუქი თემა; ქართული (ნაგულისხმევი) და ინგლისური ინტერფეისი
 
 ## გაშვება
+
+ახალ კომპიუტერზე გადასვლა ნაბიჯ-ნაბიჯ, იზოლირებული სატესტო გარემო და ბრაუზერის ტესტები: [ქართულად](docs/setup/Development_Setup_KA.md) · [English](docs/setup/Development_Setup_EN.md).
 
 საჭიროა Node.js 20.19+ (24-ის ჩათვლით) და MongoDB Atlas ან ლოკალური **replica set** (`mongod --replSet rs0`, შემდეგ ერთხელ `rs.initiate()`): შეკვეთა და მარაგი ტრანზაქციით იწერება.
 
@@ -26,19 +30,19 @@
 # API — http://localhost:5000
 cd backend
 cp .env.example .env        # შეავსეთ MONGO_URI, JWT_SECRET, GOOGLE_CLIENT_ID; პანელისთვის STAFF_MFA_ENCRYPTION_KEY (npm run mfa:key)
-npm install
+npm ci
 npm run dev
 
 # საიტი — http://localhost:5173
 cd frontend
 cp .env.example .env        # შეავსეთ VITE_GOOGLE_CLIENT_ID
-npm install
+npm ci
 npm run dev
 
 # პანელი — http://localhost:5174
 cd admin-frontend
 cp .env.example .env
-npm install
+npm ci
 npm run dev
 ```
 
@@ -66,11 +70,13 @@ npm run migrate
 4. ბაზაში base64-ით შენახული სურათები გადადის ოპტიმიზებულ WebP-ზე (`/api/image/:id`).
 5. ივსება ფილტრები და ძიების ველები.
 
-ტელეფონის დადასტურებას, სტატუსების ისტორიასა და ექსპორტს მიგრაცია არ სჭირდება — ახალი ველები არასავალდებულოა:
+**მიწოდება, გადახდის მეთოდები, გვერდები და კითხვები** ახალ კოლექციებში გადადის ცალკე ბრძანებით; მანამდე საიტი წინა კონფიგურაციით მუშაობს:
 
-- `User.phoneVerified`, `User.phoneVerifiedAt` — ძველ ანგარიშებზე არ არის; მათი ნომერი მაინც მოქმედია და ხელახლა დადასტურებას არ ითხოვს
-- `Order.statusHistory[]`: `from`, `actor`, `admin`, `adminName` — ძველ ჩანაწერებში მხოლოდ `status` და `at`
-- `phoneverifications` კოლექცია — დაუსრულებელი დადასტურებები; იქმნება და სუფთავდება ავტომატურად (TTL)
+```bash
+npm run migrate:commerce                                      # ანგარიში; არაფერი იწერება
+npm run migrate:commerce -- --apply --confirm-db=<ბაზა>
+npm run migrate:commerce -- --verify
+```
 
 ## Production
 
@@ -86,12 +92,12 @@ npm run migrate
 
 ## რა უნდა შეავსოს მაღაზიამ
 
-პანელი → **პარამეტრები**. ცარიელი ველი ან გვერდი საიტზე არ ჩანს.
+ცარიელი ველი ან გამოუქვეყნებელი გვერდი საიტზე არ ჩანს.
 
-- ტელეფონი, ელ. ფოსტა, მისამართი, სამუშაო საათები, სოციალური ქსელები
-- მიწოდების მეთოდები, ფასი, ვადა და უფასო მიწოდების ზღვარი
-- გვერდები: ჩვენ შესახებ, გარანტია, დაბრუნება, კონფიდენციალურობა, წესები და პირობები; ხშირი კითხვები
-- ოფიციალური ლოგო, თუ არსებობს: `frontend/src/components/Logo.jsx` და `frontend/public/` (favicon, og-image)
+- პანელი → მაღაზიის პარამეტრები: კონტაქტი, სახელი და ლოგო, შეკვეთისა და დაბრუნების წესები, ჩართული ფუნქციები
+- პანელი → მიწოდების მეთოდები და ლოკაციები, გატანის წერტილები, გადახდის მეთოდები (გადარიცხვის ინსტრუქცია)
+- პანელი → გვერდები და ხშირი კითხვები: ჩვენ შესახებ, გარანტია, დაბრუნება, კონფიდენციალურობა, წესები და პირობები
+- `frontend/public/`: og-image, თუ არსებობს
 
 ## როგორ მუშაობს
 
@@ -99,11 +105,11 @@ npm run migrate
 - **კამპანია ფასს არ ცვლის** — აჯგუფებს პროდუქტებს და მართავს ჩვენების ვადას. ფასდაკლება პროდუქტის ფასში იწერება.
 - **შეკვეთა მხოლოდ ანგარიშით**: სტუმარი კალათას ავსებს, გაფორმებისას შედის ან რეგისტრირდება და ბრუნდება `/checkout`-ზე. ძველი სტუმრის შეკვეთები კვლავ იხსნება წერილის საიდუმლო ბმულით.
 - **ტელეფონი** იცვლება მხოლოდ SMS კოდით (`backend/services/phoneVerification.js`): 6 ციფრი, 3 წუთი, 5 მცდელობა, ხელახლა გაგზავნა 30 წამში, მაქსიმუმ 5 კოდი საათში. შეკვეთაში ინახება ნომრის ასლი.
-- **შეკვეთის სტატუსი** იცვლება მხოლოდ თანმიმდევრულად: მოლოდინში → მუშავდება → გაგზავნილია → დასრულებულია. გაუქმება შესაძლებელია ნებისმიერი ეტაპიდან და შეუქცევადია; თანხას ავტომატურად არ აბრუნებს.
+- **შეკვეთის სტატუსი** იცვლება მხოლოდ თანმიმდევრულად: მოლოდინში → მუშავდება → (მზადაა) → გაგზავნილია → დასრულებულია; გატანისას მზადაა → დასრულებულია. გაუქმება შესაძლებელია დასრულებამდე და შეუქცევადია; თანხას ავტომატურად არ აბრუნებს. დასრულებული შეკვეთისთვის გამოიყენება დაბრუნება.
 - **ფილტრები**: კატეგორიის ფილტრებს ადმინი განსაზღვრავს (პანელი → კატეგორიები), მნიშვნელობებს — პროდუქტის გვერდზე. ქვეკატეგორია მშობლის ფილტრებსაც იყენებს.
 - **გადაუხდელი ბარათის შეკვეთა** მარაგს დროებით იკავებს; გაუქმების ან ვადის ამოწურვისას მარაგი ბრუნდება.
 - **კალათის სინქრონიზაცია**: პირველი შესვლისას სტუმრის და ანგარიშის კალათები ერთიანდება, გასვლისას ბრაუზერის კალათა სუფთავდება.
-- **თარგმანი**: ტექსტი კოდში ქართულად იწერება — `t('კალათა')`; ინგლისური — `frontend/src/i18n/en.js`. პროდუქტების და კატეგორიების სახელები ბაზიდან მოდის და ერთ ენაზეა. პანელი ქართულია; ორენოვანია მხოლოდ როლების გვერდი.
+- **თარგმანი**: ტექსტი კოდში ქართულად იწერება — `t('კალათა')`; ინგლისური — `frontend/src/i18n/en.js`. პროდუქტების და კატეგორიების სახელები ბაზიდან მოდის ორ ენაზე; ცარიელს ქართული ცვლის. პანელში ორივე ენა ერთად იწერება - `tr('კალათა', 'Cart')`; სერვერის შეტყობინებები - `admin-frontend/src/utils/serverMessages.js`.
 
 ## ტესტები
 
@@ -111,64 +117,17 @@ npm run migrate
 cd backend && npm test      # მეხსიერებაში გაშვებული MongoDB; თქვენს ბაზას არ ეხება
 cd frontend && npm run build
 cd admin-frontend && npm run build
+cd testing && npm ci && npm run browser:install && npm test   # ბრაუზერის სცენარები იზოლირებულ გარემოში
 ```
 
 ## API
 
-წვდომის კოდი: GET `access-gate-status?app=customer|admin`, POST `access-gate-verify` `{ app, code }`, POST `access-gate-logout` `{ app }`. როცა ჩართულია, დანარჩენი endpoint-ები მის გარეშე აბრუნებს `403 ACCESS_GATE_REQUIRED`-ს.
+მისამართების ფორმატი: `/api/<რესურსი>-<მოქმედება>` (`backend/routes/apiRoutes.js`). ყველა მისამართი, უფლება, მოთხოვნისა და პასუხის ნიმუში: [API-ს ცნობარი](docs/technical/Arigato_API_Reference_KA.md) ([English](docs/technical/Arigato_API_Reference_EN.md)), [openapi.json](docs/technical/openapi.json). ძველი მისამართები (`/api/orders`, `/api/products/:id` …) კვლავ მუშაობს და აბრუნებს `Deprecation: true`-ს.
 
-მისამართების ფორმატი: `/api/<რესურსი>-<მოქმედება>` (`backend/routes/apiRoutes.js`). ძველი მისამართები (`/api/orders`, `/api/products/:id` …) კვლავ მუშაობს და აბრუნებს `Deprecation: true`-ს.
-
-### საჯარო
-
-| მეთოდი | Route | აღწერა |
-|---|---|---|
-| POST | `auth-google-login`, `auth-register`, `auth-login` | შესვლა და რეგისტრაცია |
-| POST | `auth-verification-code-send`, `auth-verification-code-verify` | ელ. ფოსტის დადასტურება |
-| POST | `auth-password-forgot`, `auth-password-reset` | პაროლის აღდგენა |
-| GET | `product-list` | `category`, `brand`, `search`, `minPrice`, `maxPrice`, `inStock`, `discounted`, `minDiscount`, `newOnly`, `featured`, `minRating`, `condition`, `campaign`, `attr.<გასაღები>`, `sort`, `page`, `limit` |
-| GET | `product-facets` | ფილტრების მნიშვნელობები და რაოდენობები |
-| GET | `product-suggestions?q=` | ძიების მინიშნებები |
-| GET | `product-details/:id`, `product-related/:id`, `product-by-ids?ids=` | პროდუქტი (id ან slug) და დაკავშირებული |
-| GET | `product-best-sellers`, `product-recommended` | რეკომენდაციები |
-| GET | `category-list`, `category-details/:id`, `brand-list`, `brand-details/:slug` | კატეგორიები და ბრენდები |
-| GET | `banner-list`, `campaign-list`, `store-settings`, `store-page/:page` | შიგთავსი |
-| GET | `review-list/:productId` | დამტკიცებული შეფასებები |
-| POST | `cart-quote` | კალათის ფასი, მარაგი, პრომოკოდი |
-| GET | `order-checkout-options` | ქალაქები, მიწოდება, გადახდა |
-| GET / POST | `order-details/:id`, `order-cancel/:id`, `payment-status/:orderId` | მფლობელის ტოკენით; ძველი სტუმრის შეკვეთა — `X-Order-Token`-ით |
-
-### ავტორიზებული მომხმარებელი
-
-`auth-profile`, `auth-profile-update`, `auth-password-change`, `wishlist-*`, `cart-save`, `cart-merge`, `viewed-sync`, `address-list`, `address-create`, `address-update/:id`, `address-delete/:id`, `review-create/:productId`, `order-my-list`, `payment-init/:orderId`
-
-- `order-create` — შეკვეთა (`idempotencyKey` — ორმაგი შეკვეთის თავიდან ასაცილებლად); ტელეფონი ანგარიშიდან აიღება
-- `phone-verification-send` `{ phone }` → `{ requestId, ... }`, `phone-verification-verify` `{ requestId, phone, code }`, `phone-verification-cancel` `{ requestId }`
-
-### თანამშრომლის სესია
-
-`admin-auth-login` და `admin-auth-mfa-*` (შესვლის ეტაპები), `admin-auth-logout`, `admin-auth-profile`, `admin-auth-password-change`, `admin-auth-device-*` — სრული სია: [docs/access-and-mfa.md](docs/access-and-mfa.md#7-api). ქვემოთ ყველაფერს პანელის ტოკენი სჭირდება — კლიენტის ტოკენი არ მიიღება.
-
-### პანელი
-
-ყოველ endpoint-ს თავისი უფლება აქვს; როლებს ადმინისტრატორი პანელიდან მართავს — [docs/dynamic-rbac.md](docs/dynamic-rbac.md#7-backend).
-
-- `product-create`, `product-update/:id`; `category-create`, `category-update/:id`, `category-delete/:id`, `category-reorder`
-- მარაგი, SKU, იმპორტი და ექსპორტი: `inventory-*`, `product-sku-generate`, `product-export`, `product-import-*` — [docs/dynamic-rbac.md](docs/dynamic-rbac.md)
-- `brand-*`, `banner-*`, `campaign-*`, `promo-code-*`, `bundle-*`: `admin-list`, `create`, `update/:id`, `delete/:id`
-- `review-admin-list`, `review-moderate/:id`, `review-delete/:id`
-- `admin-dashboard`; `product-admin-list`, `product-admin-details/:id`, `category-admin-list` (გამორთულებიც)
-- `order-list`, `order-admin-details/:id`, `order-status-update/:id` `{ status, currentStatus? }`, `order-export` (CSV, `order-list`-ის ფილტრებით), `store-settings-full`, `image-upload`
-
-- `product-delete/:id`, `store-settings-update`
-- კლიენტები: `customer-list`, `customer-details/:id`, `customer-status-update/:id`, `customer-export` (CSV: `search`, `status`, `from`, `to`)
-- თანამშრომლები: `admin-user-list`, `admin-user-create`, `admin-user-details/:id`, `admin-user-update/:id`, `admin-user-role-update/:id`, `admin-user-status-update/:id`, `admin-user-password-reset/:id`, `admin-user-password-expire/:id`, `admin-user-sessions-revoke/:id`, `admin-user-mfa-reset/:id`, `admin-user-delete/:id`
-- როლები: `permission-list`, `role-list`, `role-details/:id`, `role-create`, `role-update/:id`, `role-status-update/:id`, `role-duplicate/:id`, `role-delete/:id`
-- აუდიტი: `audit-list`, `audit-details/:id`, `audit-export` (CSV)
-
-ბანკის callback (`/api/payments/callback/:bank`) უცვლელია.
+ბანკის callback: `/api/payments/callback/:bank`.
 
 ## დარჩენილი საკითხები
 
 - **SMS პროვაიდერი** არ არის დაკავშირებული (იხ. Production).
+- **რეალური ბანკის** ადაპტერები ბანკის გარემოში არ შემოწმებულა; მათი თანხის დაბრუნება ხელით სრულდება.
 - **განვადება** არ არის: საჭიროა პროვაიდერის არჩევა და ხელშეკრულება.

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import Icon from '../components/Icon';
 import Img from '../components/Img';
 import { ConfirmDialog, requestedLevel } from '../components/Confirmation';
+import { tr } from '../utils/i18n';
 
 const UIContext = createContext(null);
 
@@ -57,7 +58,7 @@ const Toast = ({ toast, onClose }) => {
             {toast.action.label}
           </button>
         ))}
-      <button className="toast-close" onClick={close} aria-label="დახურვა">
+      <button className="toast-close" onClick={close} aria-label={tr('დახურვა', 'Close')}>
         <Icon name="x" size={16} />
       </button>
       <span className="toast-timer" />

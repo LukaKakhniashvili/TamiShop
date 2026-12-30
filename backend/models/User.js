@@ -19,6 +19,14 @@ const savedAddressSchema = new mongoose.Schema({
   street: { type: String, required: true, trim: true },
   details: { type: String, default: "", trim: true },
   postalCode: { type: String, default: "", trim: true },
+  // სტრუქტურირებული ველები; ძველ მისამართებს მხოლოდ city, street და details აქვთ
+  country: { type: String, default: "", trim: true },
+  region: { type: String, default: "", trim: true },
+  locationId: { type: String, default: "" }, // მიწოდების ლოკაცია (ქალაქი ან უბანი)
+  building: { type: String, default: "", trim: true },
+  apartment: { type: String, default: "", trim: true },
+  floor: { type: String, default: "", trim: true },
+  instructions: { type: String, default: "", trim: true, maxlength: 500 },
   isDefault: { type: Boolean, default: false },
 });
 
@@ -66,6 +74,7 @@ const userSchema = new mongoose.Schema(
     notificationPreferences: {
       orderUpdates: { type: Boolean, default: true },
       promotions: { type: Boolean, default: false },
+      sms: { type: Boolean, default: false }, // შეკვეთის SMS; მუშაობს მხოლოდ გამართული SMS სერვისით
     },
 
     // Tokens issued before this moment are rejected (middleware/auth.js)

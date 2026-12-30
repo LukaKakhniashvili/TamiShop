@@ -4,9 +4,12 @@ import Icon from '../Icon';
 
 /**
  * ძებნადი ქალაქის ამომრჩევი (combobox). ეძებს ქართულად და ლათინურად ("tbil" → თბილისი).
- * @param cities  [{ name, latin }] — სერვერიდან (GET /api/order-checkout-options)
+ * @param cities    [{ id, name, latin, available }] — სერვერიდან (GET /api/order-checkout-options)
+ * @param all       ძებნისას ყველა ქალაქი მოწმდება, არჩეული რეგიონის მიუხედავად
+ * @param value     ქალაქის id
+ * @param onChange  (city) => void
  */
-const CitySelect = ({ cities = [], value, onChange, invalid, placeholder = t('აირჩიეთ ქალაქი'), id }) => {
+const CitySelect = ({ cities = [], all = cities, value, onChange, invalid, placeholder = t('აირჩიეთ ქალაქი'), id }) => {
   const autoId = useId();
   const listId = `${id || autoId}-list`;
   const [open, setOpen] = useState(false);
@@ -16,16 +19,17 @@ const CitySelect = ({ cities = [], value, onChange, invalid, placeholder = t('�
   const searchRef = useRef(null);
   const listRef = useRef(null);
 
+  const selected = cities.find((c) => c.id === value);
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return cities;
-    return cities.filter((c) => c.name.toLowerCase().includes(q) || c.latin.toLowerCase().includes(q));
-  }, [cities, query]);
+    return all.filter((c) => c.name.toLowerCase().includes(q) || c.latin.toLowerCase().includes(q));
+  }, [cities, all, query]);
 
   useEffect(() => {
     if (!open) return;
     setQuery('');
-    const idx = Math.max(0, cities.findIndex((c) => c.name === value));
+    const idx = Math.max(0, cities.findIndex((c) => c.id === value));
     setActive(idx);
     requestAnimationFrame(() => {
       searchRef.current?.focus();
@@ -39,7 +43,7 @@ const CitySelect = ({ cities = [], value, onChange, invalid, placeholder = t('�
   useEffect(() => setActive(0), [query]);
 
   const choose = (city) => {
-    onChange(city.name);
+    onChange(city);
     setOpen(false);
   };
 
@@ -62,14 +66,14 @@ const CitySelect = ({ cities = [], value, onChange, invalid, placeholder = t('�
       <button
         type="button"
         id={id}
-        className={`input city-trigger ${invalid ? 'is-invalid' : ''} ${value ? '' : 'placeholder'}`}
+        className={`input city-trigger ${invalid ? 'is-invalid' : ''} ${selected ? '' : 'placeholder'}`}
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-invalid={invalid || undefined}
         onClick={() => setOpen((o) => !o)}
       >
         <Icon name="pin" size={18} />
-        <span>{value || placeholder}</span>
+        <span>{selected?.name || placeholder}</span>
         <Icon name="chevronDown" size={16} className="chev" />
       </button>
 
@@ -96,11 +100,11 @@ const CitySelect = ({ cities = [], value, onChange, invalid, placeholder = t('�
           <ul className="city-list" role="listbox" id={listId} ref={listRef}>
             {filtered.map((c, i) => (
               <li
-                key={c.name}
+                key={c.id}
                 id={`${listId}-${i}`}
                 role="option"
-                aria-selected={c.name === value}
-                className={`${i === active ? 'active' : ''} ${c.name === value ? 'selected' : ''}`}
+                aria-selected={c.id === value}
+                className={`${i === active ? 'active' : ''} ${c.id === value ? 'selected' : ''}`}
                 onMouseEnter={() => setActive(i)}
                 onMouseDown={(e) => {
                   e.preventDefault();
@@ -108,8 +112,8 @@ const CitySelect = ({ cities = [], value, onChange, invalid, placeholder = t('�
                 }}
               >
                 <span>{c.name}</span>
-                <small>{c.latin}</small>
-                {c.name === value && <Icon name="check" size={16} />}
+                <small>{c.available === false ? t('მიწოდება მიუწვდომელია') : c.latin !== c.name ? c.latin : ''}</small>
+                {c.id === value && <Icon name="check" size={16} />}
               </li>
             ))}
             {filtered.length === 0 && <li className="city-empty">{t('ქალაქი ვერ მოიძებნა')}</li>}

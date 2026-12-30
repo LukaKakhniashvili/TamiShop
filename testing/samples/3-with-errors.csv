@@ -1,0 +1,4 @@
+﻿template_version,row_type,sku,name_ka,category,price
+1,product,IMP-BAD-01,არასწორი ფასი,cups,abc
+1,product,IMP-BAD-02,უცნობი კატეგორია,no-such-category,10
+1,product,IMP BAD 03!,არასწორი კოდი,cups,10

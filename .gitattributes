@@ -1,0 +1,4 @@
+# სატესტო იმპორტის ფაილები ზუსტად უნდა დარჩეს: BOM და CRLF შემოწმების ნაწილია
+testing/samples/*.csv -text
+*.pdf binary
+*.webp binary

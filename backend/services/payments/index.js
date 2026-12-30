@@ -5,8 +5,12 @@
  *   createPayment({ order, amount, currency, returnUrl(result), callbackUrl, baseUrl })
  *     => { sessionId, paymentUrl }                  — ბანკის სესია და გადახდის გვერდის მისამართი
  *   getPaymentStatus(sessionId)
- *     => { status: 'pending'|'paid'|'failed'|'cancelled', transactionId?, card?: { brand, last4 }, message? }
+ *     => { status: 'pending'|'processing'|'paid'|'failed'|'cancelled'|'expired', transactionId?, card?: { brand, last4 }, message?, amount?, currency?, orderRef? }
+ *        amount/currency/orderRef მოწმდება შეკვეთასთან (services/orderPayments.js)
  *   extractSessionId(callbackBody) => sessionId | null
+ *   verifySignature(rawBody, headers)? => true | false | null (არ არის გამართული)
+ *   refundPayment({ sessionId, amountMinor, currency, refundNumber })? => { status: 'completed'|'processing'|'failed', reference?, message? }
+ *        რეალურ ბანკებს ჯერ არ აქვთ: დაბრუნება ბანკის კაბინეტში სრულდება და პანელში ხელით დასტურდება
  *
  * ბარათის მონაცემებს მხოლოდ ბანკის გვერდი იღებს. ბანკის credentials მხოლოდ სერვერზეა (.env).
  *
@@ -39,4 +43,10 @@ const getPaymentProvider = (bankId, mode = getProviderMode(bankId)) => {
   throw err;
 };
 
-module.exports = { getPaymentProvider, getProviderMode, sandboxAllowed, LIVE_PROVIDERS: LIVE };
+/** callback-ის პროვაიდერი: სატესტო შეტყობინება მხოლოდ მაშინ მიიღება, როცა ბანკი რეალურად გამართული არ არის და გარემო production არ არის */
+const callbackProvider = (bankId) => {
+  const mode = Object.hasOwn(LIVE, bankId) ? getProviderMode(bankId) : null;
+  return mode === 'live' ? LIVE[bankId] : mode === 'sandbox' ? SANDBOX[bankId] : null;
+};
+
+module.exports = { callbackProvider, getPaymentProvider, getProviderMode, sandboxAllowed, LIVE_PROVIDERS: LIVE };

@@ -1,8 +1,8 @@
 const { sendEmail } = require('./mailer');
-const { testEmail, staffIdentityEmail, passwordResetEmail, orderStatusEmail, verificationEmail, orderConfirmationEmail } = require('./templates');
+const { testEmail, staffIdentityEmail, passwordResetEmail, verificationEmail, emailChangeCode, emailChangedNotice } = require('./templates');
 
 /*
- * ტრანზაქციული წერილები — ყველა იყენებს ერთსა და იმავე sendEmail-ს (პროვაიდერი, გამგზავნი,
+ * უსაფრთხოების წერილები (შეკვეთისა და დაბრუნების — services/notifications). ყველა იყენებს ერთსა და იმავე sendEmail-ს (პროვაიდერი, გამგზავნი,
  * შეცდომების დამუშავება, ლოგირება). განსხვავდება მხოლოდ შაბლონი.
  */
 
@@ -13,17 +13,13 @@ const sendVerificationEmail = ({ to, code, expiresInMinutes }) =>
 /** თანამშრომლის ვინაობის დადასტურება ორეტაპიანი ავტორიზაციის ჩართვამდე */
 const sendStaffIdentityEmail = ({ to, code, expiresInMinutes }) => sendEmail({ type: 'staff_identity', to, ...staffIdentityEmail({ code, expiresInMinutes }) });
 
-/** შეკვეთის დადასტურება */
-const sendOrderConfirmationEmail = ({ to, order, orderUrl }) =>
-  sendEmail({ type: 'order_confirmation', to, idempotencyKey: `order-confirmation/${order._id}`, ...orderConfirmationEmail({ order, orderUrl }) });
-
 const sendPasswordResetEmail = ({ to, url, expiresInMinutes }) =>
   sendEmail({ type: 'password_reset', to, ...passwordResetEmail({ url, expiresInMinutes }) });
 
-const sendOrderStatusEmail = ({ to, order, orderUrl }) =>
-  sendEmail({ type: 'order_status', to, idempotencyKey: `order-status/${order._id}/${order.status}`, ...orderStatusEmail({ order, orderUrl }) });
+const sendEmailChangeCode = ({ to, code, expiresInMinutes }) => sendEmail({ type: 'email_change', to, ...emailChangeCode({ code, expiresInMinutes }) });
+const sendEmailChangedNotice = ({ to }) => sendEmail({ type: 'email_changed', to, ...emailChangedNotice() });
 
 /** საცდელი წერილი (npm run email:test) — კოდისა და პერსონალური მონაცემის გარეშე */
 const sendTestEmail = ({ to }) => sendEmail({ type: 'smoke_test', to, ...testEmail() });
 
-module.exports = { sendTestEmail, sendStaffIdentityEmail, sendPasswordResetEmail, sendOrderStatusEmail, sendVerificationEmail, sendOrderConfirmationEmail };
+module.exports = { sendTestEmail, sendStaffIdentityEmail, sendPasswordResetEmail, sendVerificationEmail, sendEmailChangeCode, sendEmailChangedNotice };

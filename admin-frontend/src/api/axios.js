@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { serverText, tr } from '../utils/i18n';
 
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
 export const API_ORIGIN = API_URL.replace(/\/api$/, '');
@@ -48,7 +49,7 @@ api.interceptors.response.use(undefined, (err) => {
 });
 
 /** სერვერის შეცდომის ტექსტი */
-export const errorText = (err, fallback = 'დაფიქსირდა შეცდომა. სცადეთ თავიდან.') =>
-  err?.response?.data?.message || (err?.response ? fallback : 'კავშირი ვერ დამყარდა. შეამოწმეთ ინტერნეტი და სცადეთ თავიდან.');
+export const errorText = (err, fallback = tr('დაფიქსირდა შეცდომა. სცადეთ თავიდან.', 'Something went wrong. Please try again.')) =>
+  serverText(err?.response?.data?.message) || (err?.response ? fallback : tr('კავშირი ვერ დამყარდა. შეამოწმეთ ინტერნეტი და სცადეთ თავიდან.', 'Could not connect. Check your internet connection and try again.'));
 
 export default api;

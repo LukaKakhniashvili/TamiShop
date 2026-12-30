@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { BRAND, INFO_PAGES } from '../../constants';
+import { BRAND, INFO_PAGES, pagePath } from '../../constants';
 import { useStore } from '../../context/StoreContext';
 import { t } from '../../i18n';
 import Icon from '../Icon';
@@ -11,10 +11,10 @@ const SOCIAL = { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok',
 export const useInfoLinks = () => {
   const { settings } = useStore();
   const { phone, email, address } = settings.contact;
+  const { pages } = settings;
   return [
-    ...Object.entries(INFO_PAGES)
-      .filter(([key]) => ['delivery', 'payment'].includes(key) || settings.availablePages.includes(key))
-      .map(([, p]) => ({ to: p.path, label: p.title })),
+    ...pages.filter((p) => p.inFooter).map((p) => ({ to: pagePath(p.slug), label: p.title })),
+    ...['delivery', 'payment'].filter((slug) => !settings.availablePages.includes(slug)).map((slug) => ({ to: pagePath(slug), label: INFO_PAGES[slug].title })),
     ...(settings.hasFaq ? [{ to: '/faq', label: t('ხშირად დასმული კითხვები') }] : []),
     ...(phone || email || address ? [{ to: '/contact', label: t('კონტაქტი') }] : []),
   ];
@@ -22,7 +22,7 @@ export const useInfoLinks = () => {
 
 const Footer = () => {
   const { settings, roots } = useStore();
-  const { contact, social } = settings;
+  const { contact, social, general, features } = settings;
   const info = useInfoLinks();
   const socials = Object.entries(SOCIAL).filter(([key]) => social[key]);
   const providers = [
@@ -36,7 +36,7 @@ const Footer = () => {
         <div className="footer-grid">
           <div className="footer-brand">
             <Logo full />
-            <p>{t('ელექტრონიკა, მობილური აქსესუარები და გაჯეტები.')}</p>
+            <p>{general.description || t('ელექტრონიკა, მობილური აქსესუარები და გაჯეტები.')}</p>
             {socials.length > 0 && (
               <ul className="footer-social">
                 {socials.map(([key, label]) => (
@@ -76,8 +76,8 @@ const Footer = () => {
             <ul>
               <li><Link to="/profile">{t('ჩემი ანგარიში')}</Link></li>
               <li><Link to="/profile?tab=orders">{t('ჩემი შეკვეთები')}</Link></li>
-              <li><Link to="/wishlist">{t('სურვილები')}</Link></li>
-              <li><Link to="/compare">{t('შედარება')}</Link></li>
+              {features.wishlist && <li><Link to="/wishlist">{t('სურვილები')}</Link></li>}
+              {features.comparison && <li><Link to="/compare">{t('შედარება')}</Link></li>}
             </ul>
           </div>
           {(contact.phone || contact.email || contact.address || contact.workingHours) && (
@@ -94,7 +94,7 @@ const Footer = () => {
         </div>
         <div className="footer-bottom">
           <span>
-            © {new Date().getFullYear()} {BRAND.name}. {t('ყველა უფლება დაცულია.')}
+            © {new Date().getFullYear()} {general.name || BRAND.name}. {t('ყველა უფლება დაცულია.')}
           </span>
           {providers.length > 0 && (
             <ul className="footer-pay" aria-label={t('გადახდის საშუალებები')}>

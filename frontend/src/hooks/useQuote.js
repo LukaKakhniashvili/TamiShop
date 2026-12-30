@@ -5,10 +5,10 @@ export const lineKey = (l) => `${l.productId}:${l.variantId || ''}`;
 export const toLines = (items) => items.map((i) => ({ productId: i.productId, variantId: i.variantId || null, quantity: i.quantity }));
 
 /** სერვერის გათვლა: მიმდინარე ფასები, მარაგი, კომპლექტები, პრომოკოდი, მიწოდება. ძველი პასუხი ჩანს ახლის მოსვლამდე */
-const useQuote = ({ items, promoCode = '', deliveryMethod, email }) => {
+const useQuote = ({ items, promoCode = '', deliveryMethod, locationId, pickupLocationId, email, enabled = true }) => {
   const [state, setState] = useState({ quote: null, loading: false, error: false });
   const [attempt, setAttempt] = useState(0);
-  const signature = items.length ? JSON.stringify({ items: toLines(items), promoCode, deliveryMethod, email }) : '';
+  const signature = items.length && enabled ? JSON.stringify({ items: toLines(items), promoCode, deliveryMethod, pickupLocationId, email, ...(locationId ? { destination: { locationId } } : {}) }) : '';
 
   useEffect(() => {
     if (!signature) {

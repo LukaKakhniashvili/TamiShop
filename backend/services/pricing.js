@@ -6,9 +6,12 @@ const { activeNow, isActiveNow } = require('./schedule');
 const { loadCategoryTree } = require('./categoryTree');
 const { availableOf, isAvailable, isTracked } = require('./inventory');
 const { variantLabel } = require('./variantLabel');
+const { CURRENCY } = require('../constants/checkout');
 const { MAX_QUANTITY } = require('../constants/inventory');
-const { deliveryCost, getActiveDeliveryMethods } = require('./storeSettings');
-const { round2, isId } = require('../utils/helpers');
+const delivery = require('./delivery');
+const { storeConfig } = require('./storeSettings');
+const { isId } = require('../utils/helpers');
+const { toMinor, fromMinor, sumMoney, lineTotal } = require('../utils/money');
 
 const MAX_LINES = 60;
 
@@ -17,6 +20,7 @@ const MAX_LINES = 60;
  * კლიენტისგან მიიღება მხოლოდ productId, variantId და quantity.
  *
  * რიგი: პროდუქტის ფასი → კომპლექტის ფასდაკლება → პრომოკოდი (დარჩენილ თანხაზე) → მიწოდება.
+ * უფასო მიწოდების ზღვარი ამ ფასდაკლებების შემდეგ დარჩენილ თანხას ედრება. გამოთვლა მთელ თეთრებშია (utils/money.js).
  */
 
 /** ნედლი ხაზების ნორმალიზაცია და დუბლიკატების გაერთიანება */
@@ -34,7 +38,7 @@ const normalizeLines = (items) => {
   return [...map.values()];
 };
 
-const priceLine = (line, product, hidden) => {
+const priceLine = (line, product, hidden, maxQuantity = MAX_QUANTITY) => {
   const base = { ...line, available: 0, issue: null };
   if (!product || !product.isActive || hidden) {
     return { ...base, name: product?.name || '', price: 0, oldPrice: null, image: product?.image || '', slug: product?.slug || '', nameEn: product?.nameEn || '', issue: { code: 'UNAVAILABLE', message: 'პროდუქტი აღარ არის ხელმისაწვდომი' } };
@@ -66,9 +70,11 @@ const priceLine = (line, product, hidden) => {
   }
   const tracked = isTracked(source);
   result.stockTracked = tracked;
-  result.available = tracked ? Math.min(availableOf(source), MAX_QUANTITY) : isAvailable(source) ? MAX_QUANTITY : 0;
+  result.available = tracked ? Math.min(availableOf(source), maxQuantity) : isAvailable(source) ? maxQuantity : 0;
   if (result.available <= 0) result.issue = { code: 'OUT_OF_STOCK', message: 'პროდუქტი ამოწურულია' };
-  else if (line.quantity > result.available) {
+  else if (line.quantity > maxQuantity && result.available === maxQuantity) {
+    result.issue = { code: 'QUANTITY_LIMIT', message: 'ერთ შეკვეთაში ამდენი ცალის შეძენა შეუძლებელია', available: maxQuantity };
+  } else if (line.quantity > result.available) {
     result.issue = { code: 'INSUFFICIENT_STOCK', message: 'მოთხოვნილი რაოდენობა მარაგში არ არის.', available: result.available };
   }
   return result;
@@ -93,10 +99,10 @@ const bundleDiscounts = async (lines) => {
       for (const pool of pools) {
         const unit = pool.find((x) => x.quantity > 0);
         unit.quantity -= 1;
-        amount += (unit.price * bundle.discountPercent) / 100;
+        amount += (toMinor(unit.price) * bundle.discountPercent) / 100;
       }
     }
-    if (amount > 0) applied.push({ bundleId: bundle._id, title: bundle.title, titleEn: bundle.titleEn || '', amount: round2(amount) });
+    if (amount > 0) applied.push({ bundleId: bundle._id, title: bundle.title, titleEn: bundle.titleEn || '', amount: fromMinor(amount) });
   }
   return applied;
 };
@@ -119,56 +125,76 @@ const checkPromoCode = async (rawCode, subtotal, customer = {}) => {
       if (used >= promo.usageLimitPerCustomer) return { code, ...promoReject('ეს პრომოკოდი უკვე გამოყენებული გაქვთ') };
     }
   }
-  const raw = promo.type === 'percent' ? (subtotal * promo.value) / 100 : promo.value;
-  const amount = round2(Math.min(raw, promo.maxDiscount ?? Infinity, subtotal));
+  if (promo.type === 'free_delivery') return { code, valid: true, amount: 0, type: promo.type, value: 0, freeDelivery: true };
+  const base = toMinor(subtotal);
+  const raw = promo.type === 'percent' ? Math.round((base * promo.value) / 100) : toMinor(promo.value);
+  const amount = fromMinor(Math.min(raw, promo.maxDiscount ? toMinor(promo.maxDiscount) : Infinity, base));
   return { code, valid: true, amount, type: promo.type, value: promo.value };
 };
 
 /**
- * კალათის სრული გადათვლა.
- * @returns {{ lines, hasIssues, originalTotal, itemsTotal, productDiscount, bundles, bundleDiscount, promo, promoDiscount, delivery, total }}
+ * კალათის სრული გადათვლა. destination: { locationId?, city? } — არჩეული მისამართი; გარეშე ჩანს მეთოდის საერთო საფასური.
+ * @returns {{ lines, hasIssues, orderIssue, originalTotal, itemsTotal, productDiscount, bundles, bundleDiscount, promo, promoDiscount, subtotal,
+ *   deliveryOptions, delivery, deliveryIssue, pickup, total, currency }}
  */
-const quoteCart = async ({ items, promoCode, deliveryMethod, customer }) => {
+const quoteCart = async ({ items, promoCode, deliveryMethod, destination, pickupLocationId, customer }) => {
   const requested = normalizeLines(items);
-  const [products, tree, methods] = await Promise.all([
+  const [products, tree, config, settings] = await Promise.all([
     Product.find({ _id: { $in: requested.map((l) => l.productId) } }).select('-description -descriptionEn').lean(),
     loadCategoryTree(),
-    getActiveDeliveryMethods(),
+    delivery.loadConfig(),
+    storeConfig(),
   ]);
   const byId = new Map(products.map((p) => [String(p._id), p]));
   const lines = requested.map((l) => {
     const product = byId.get(l.productId);
-    return priceLine(l, product, product && tree.isHidden(product.category));
+    return priceLine(l, product, product && tree.isHidden(product.category), settings.commerce.maxItemQuantity);
   });
 
   // ჯამში შედის მხოლოდ ის, რისი ყიდვაც შესაძლებელია
-  const payable = lines.filter((l) => !l.issue || l.issue.code === 'INSUFFICIENT_STOCK');
-  const itemsTotal = round2(payable.reduce((s, l) => s + l.price * l.quantity, 0));
-  const originalTotal = round2(payable.reduce((s, l) => s + (l.oldPrice || l.price) * l.quantity, 0));
+  const payable = lines.filter((l) => !l.issue || ['INSUFFICIENT_STOCK', 'QUANTITY_LIMIT'].includes(l.issue.code));
+  const itemsTotal = sumMoney(payable.map((l) => lineTotal(l.price, l.quantity)));
+  const originalTotal = sumMoney(payable.map((l) => lineTotal(l.oldPrice || l.price, l.quantity)));
 
-  const bundles = await bundleDiscounts(payable);
-  const bundleDiscount = round2(bundles.reduce((s, b) => s + b.amount, 0));
-  const afterBundles = round2(itemsTotal - bundleDiscount);
-  const promo = await checkPromoCode(promoCode, afterBundles, customer);
+  const promotions = settings.features.promotions;
+  const bundles = promotions ? await bundleDiscounts(payable) : [];
+  const bundleDiscount = sumMoney(bundles.map((b) => b.amount));
+  const afterBundles = sumMoney([itemsTotal, -bundleDiscount]);
+  const promo = promoCode && !promotions ? { code: String(promoCode).toUpperCase(), ...promoReject('პრომოკოდები დროებით გამორთულია') } : await checkPromoCode(promoCode, afterBundles, customer);
   const promoDiscount = promo?.valid ? promo.amount : 0;
-  const subtotal = round2(afterBundles - promoDiscount);
+  const subtotal = sumMoney([afterBundles, -promoDiscount]);
 
-  const method = methods.find((m) => m.id === deliveryMethod) || (deliveryMethod ? null : methods[0]) || null;
-  const delivery = method && payable.length ? { ...method, cost: deliveryCost(method, subtotal) } : null;
+  const asked = Boolean(destination?.locationId || destination?.city);
+  const place = asked ? delivery.findDestination(config, destination) || 'unknown' : null;
+  const deliveryOptions = delivery.resolveOptions(config, { destination: place, subtotal, freeDelivery: Boolean(promo?.valid && promo.freeDelivery), pickupEnabled: settings.features.pickup });
+  const open = deliveryOptions.filter((o) => o.available);
+  const selected = deliveryMethod ? deliveryOptions.find((o) => o.id === deliveryMethod) : open.find((o) => o.id === config.defaultMethod) || open[0];
+  const chosen = payable.length && selected?.available ? selected : null;
+  const deliveryIssue = selected && !selected.available ? { ...selected.reason, message: delivery.reasonMessage(selected.reason) } : null;
+  const pickups = config.pickups.map((p) => delivery.pickupView(config, p));
+  const pickup = chosen?.type === 'pickup' ? pickups.find((p) => p.id === pickupLocationId) || null : null;
+
+  const { minOrderAmount } = settings.commerce;
+  const orderIssue = payable.length && toMinor(subtotal) < toMinor(minOrderAmount) ? { code: 'MIN_ORDER_AMOUNT', amount: minOrderAmount, message: 'შეკვეთის თანხა მინიმალურზე ნაკლებია' } : null;
 
   return {
     lines,
     hasIssues: lines.some((l) => l.issue),
+    orderIssue,
     originalTotal,
     itemsTotal,
-    productDiscount: round2(originalTotal - itemsTotal),
+    productDiscount: sumMoney([originalTotal, -itemsTotal]),
     bundles,
     bundleDiscount,
     promo,
     promoDiscount,
     subtotal,
-    delivery,
-    total: round2(subtotal + (delivery?.cost || 0)),
+    deliveryOptions,
+    delivery: chosen,
+    deliveryIssue,
+    pickup,
+    total: sumMoney([subtotal, chosen?.cost || 0]),
+    currency: CURRENCY,
   };
 };
 

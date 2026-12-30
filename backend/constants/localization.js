@@ -16,6 +16,7 @@ const LOCALIZED = {
   banner: { fields: ['title', 'subtitle', 'ctaText'], lists: {} },
   campaign: { fields: ['title', 'description'], lists: {} },
   bundle: { fields: ['title'], lists: {} },
+  faq: { fields: ['question', 'answer', 'category'], lists: {} },
 };
 
 const GEORGIAN = /[\u10A0-\u10FF\u1C90-\u1CBF]/;

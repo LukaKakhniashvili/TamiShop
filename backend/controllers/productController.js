@@ -574,6 +574,7 @@ module.exports = {
   getSuggestions,
   getProductsByIds,
   productsByIds,
+  queryProducts,
   getBestSellersHandler,
   getRecommendedHandler,
   getProductById,

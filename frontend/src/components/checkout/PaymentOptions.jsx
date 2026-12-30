@@ -1,7 +1,7 @@
 import { t } from '../../i18n';
 import Icon from '../Icon';
 
-const PAYMENT_ICONS = { card: 'card', cod: 'truck' };
+const PAYMENT_ICONS = { card: 'card', cod: 'truck', bank_transfer: 'receipt' };
 // ბარათი აქტიურია მხოლოდ სერვერის პირდაპირი თანხმობით (enabled: true)
 export const isMethodAvailable = (m) => (m.id === 'card' ? m.enabled === true : m.enabled !== false);
 

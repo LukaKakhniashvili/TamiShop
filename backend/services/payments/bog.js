@@ -30,7 +30,7 @@ const getToken = createTokenCache(async () => {
  * თეთრამდე ზუსტად, რომ ხაზების ჯამი + მიწოდება = total_amount.
  */
 const buildBasket = (order) => {
-  const discount = (order.discounts?.bundle || 0) + (order.discounts?.promo || 0);
+  const discount = (order.discounts?.bundle || 0) + (order.discounts?.promo || 0) + (order.discounts?.exchange || 0);
   if (!discount) {
     return order.items.map((i) => ({
       product_id: String(i.product),
@@ -81,11 +81,14 @@ const createPayment = async ({ order, amount, currency, returnUrl, callbackUrl }
 // BOG order_status.key -> ჩვენი სტატუსი
 const STATUS_MAP = {
   completed: 'paid',
+  processing: 'processing',
   rejected: 'failed',
   blocked: 'failed',
   refunded: 'failed',
   refunded_partially: 'failed',
 };
+
+const numeric = (v) => (v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? undefined : Number(v));
 
 const getPaymentStatus = async (sessionId) => {
   const token = await getToken();
@@ -100,10 +103,27 @@ const getPaymentStatus = async (sessionId) => {
     transactionId: detail.transaction_id,
     card: masked ? { brand: detail.card_type, last4: masked.slice(-4) } : undefined,
     message: data.reject_reason || undefined,
+    amount: numeric(data.purchase_units?.request_amount),
+    currency: data.purchase_units?.currency_code || undefined,
+    orderRef: data.external_order_id || undefined,
   };
 };
 
 // callback-ის სხეულიდან მხოლოდ ID-ს ვიღებთ — სტატუსს ყოველთვის API-ით ვამოწმებთ
 const extractSessionId = (body) => body?.body?.order_id || body?.order_id || null;
 
-module.exports = { buildBasket, id: 'BOG', isConfigured, createPayment, getPaymentStatus, extractSessionId };
+/**
+ * callback-ის ხელმოწერა: SHA256withRSA, ჰედერი Callback-Signature. ბანკის საჯარო გასაღები — BOG_CALLBACK_PUBLIC_KEY (PEM).
+ * null — გასაღები მითითებული არ არის: შეტყობინება მხოლოდ მინიშნებაა, სტატუსს მაინც ბანკის API ადასტურებს
+ */
+const verifySignature = (rawBody, headers) => {
+  const key = String(process.env.BOG_CALLBACK_PUBLIC_KEY || '').replace(/\\n/g, '\n').trim();
+  if (!key) return null;
+  try {
+    return crypto.createVerify('RSA-SHA256').update(rawBody).verify(key, String(headers['callback-signature'] || ''), 'base64');
+  } catch {
+    return false;
+  }
+};
+
+module.exports = { verifySignature, buildBasket, id: 'BOG', isConfigured, createPayment, getPaymentStatus, extractSessionId };

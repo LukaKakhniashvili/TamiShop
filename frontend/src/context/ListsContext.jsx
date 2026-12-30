@@ -14,7 +14,8 @@ export const COMPARE_MAX = 4;
 export const ListsProvider = ({ children }) => {
   const toast = useToast();
   const { user, loading } = useAuth();
-  const { rootOf } = useStore();
+  const { rootOf, settings } = useStore();
+  const { wishlist: wishlistEnabled, comparison: compareEnabled } = settings.features;
   const [wishlist, setWishlist] = useState(() => readStore('wishlist', []));
   const [compare, setCompare] = useState(() => readStore('compare', []));
   const userId = user?._id;
@@ -30,6 +31,9 @@ export const ListsProvider = ({ children }) => {
       }
       return;
     }
+    writeStore('viewedOwner', userId);
+    syncViewed().catch(() => {});
+    if (!wishlistEnabled) return;
     api
       .post('/wishlist-add', { ids: readStore('wishlist', []) })
       .then(({ data }) => {
@@ -37,9 +41,7 @@ export const ListsProvider = ({ children }) => {
         writeStore('wishlist', null);
       })
       .catch(() => {});
-    writeStore('viewedOwner', userId);
-    syncViewed().catch(() => {});
-  }, [userId, loading]);
+  }, [userId, loading, wishlistEnabled]);
 
   useEffect(() => writeStore('compare', compare), [compare]);
 
@@ -86,6 +88,8 @@ export const ListsProvider = ({ children }) => {
 
   const value = useMemo(
     () => ({
+      wishlistEnabled,
+      compareEnabled,
       wishlist,
       inWishlist: (id) => wishlist.includes(id),
       toggleWishlist,
@@ -95,7 +99,7 @@ export const ListsProvider = ({ children }) => {
       removeCompare: (id) => setCompare((prev) => prev.filter((c) => c.id !== id)),
       clearCompare: () => setCompare([]),
     }),
-    [wishlist, compare, toggleWishlist, toggleCompare]
+    [wishlist, compare, toggleWishlist, toggleCompare, wishlistEnabled, compareEnabled]
   );
   return <ListsContext.Provider value={value}>{children}</ListsContext.Provider>;
 };

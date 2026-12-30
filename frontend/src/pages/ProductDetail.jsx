@@ -17,7 +17,7 @@ import { useRequest } from '../hooks/useRequest';
 import useSeo, { breadcrumbLd } from '../hooks/useSeo';
 import { t } from '../i18n';
 import { trackProductView } from '../utils/activity';
-import { imageUrl, productImages } from '../utils/image';
+import { imageUrl, productImages, richHtml } from '../utils/image';
 import { activeVariants, defaultVariant, isAvailable, variantGroups } from '../utils/variants';
 import { saveBuyNow } from '../utils/buyNow';
 import LoadError from './LoadError';
@@ -253,10 +253,10 @@ const ProductDetail = () => {
         <section className="pd-section">
           <h2>{t('აღწერა')}</h2>
           {/* HTML-ს ასუფთავებს სერვერი (utils/sanitize.js) */}
-          <div className="rich-text" dangerouslySetInnerHTML={{ __html: product.description }} />
+          <div className="rich-text" dangerouslySetInnerHTML={{ __html: richHtml(product.description) }} />
         </section>
       )}
-      <Reviews productId={product._id} />
+      {settings.features.reviews && <Reviews productId={product._id} />}
 
       <div className="rails">
         <ProductRail title={t('თავსებადი აქსესუარები')} products={related?.compatible || []} />

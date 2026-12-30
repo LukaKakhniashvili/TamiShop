@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import { productImages } from '../utils/image';
 import { readStore, writeStore } from '../utils/storage';
 import { useAuth } from './AuthContext';
+import { useStore } from './StoreContext';
 import { useToast } from './UIContext';
 
 const CartContext = createContext(null);
@@ -26,11 +27,15 @@ export const cartLine = (product, { quantity = 1, variant } = {}) => {
     quantity,
   };
 };
-const stockLimit = (product, variant) => Math.min(MAX_QUANTITY, (variant || product).stockQuantity ?? MAX_QUANTITY);
+const stockLimit = (product, variant, max) => Math.min(max, (variant || product).stockQuantity ?? max);
 
 export const CartProvider = ({ children }) => {
   const toast = useToast();
   const { user, loading: authLoading } = useAuth();
+  const { settings } = useStore();
+  const maxQuantity = settings.commerce.maxItemQuantity || MAX_QUANTITY;
+  // პარამეტრებში გამორთული სტუმრის კალათა: დამატებასაც და გათვლასაც ანგარიში სჭირდება
+  const loginRequired = settings.commerce.guestCart === false && !user && !authLoading;
   const [items, setItems] = useState(() => readStore('cart', []).filter((i) => i?.productId && i.quantity > 0));
   const [promoCode, setPromoCode] = useState(() => readStore('promoCode', ''));
   const [open, setOpen] = useState(false);
@@ -100,14 +105,14 @@ export const CartProvider = ({ children }) => {
     return () => clearTimeout(timer);
   }, [items, signature, userId]);
 
-  const { quote, loading, error, refresh } = useQuote({ items, promoCode, email: undefined });
+  const { quote, loading, error, refresh } = useQuote({ items, promoCode, enabled: !loginRequired });
   const lines = useMemo(() => withQuote(items, quote), [items, quote]);
 
   const removeFromCart = useCallback((key) => setItems((prev) => prev.filter((i) => lineKey(i) !== key)), []);
   const updateQuantity = useCallback(
     (key, quantity) =>
-      setItems((prev) => (quantity < 1 ? prev.filter((i) => lineKey(i) !== key) : prev.map((i) => (lineKey(i) === key ? { ...i, quantity: Math.min(MAX_QUANTITY, quantity) } : i)))),
-    []
+      setItems((prev) => (quantity < 1 ? prev.filter((i) => lineKey(i) !== key) : prev.map((i) => (lineKey(i) === key ? { ...i, quantity: Math.min(maxQuantity, quantity) } : i)))),
+    [maxQuantity]
   );
   const clearCart = useCallback(() => {
     setItems([]);
@@ -116,9 +121,13 @@ export const CartProvider = ({ children }) => {
 
   const addToCart = useCallback(
     (product, { quantity = 1, variant, silent = false } = {}) => {
+      if (loginRequired) {
+        toast({ type: 'info', title: t('კალათის გამოსაყენებლად შედით ანგარიშში.'), action: { label: t('შესვლა'), to: '/login' } });
+        return false;
+      }
       const line = cartLine(product, { quantity, variant });
       const key = lineKey(line);
-      const limit = stockLimit(product, variant);
+      const limit = stockLimit(product, variant, maxQuantity);
       const existing = itemsRef.current.find((i) => lineKey(i) === key)?.quantity || 0;
       if (existing + quantity > limit) {
         toast({ type: 'error', title: t('მოთხოვნილი რაოდენობა მარაგში არ არის.'), description: [t('მარაგშია მხოლოდ {n} ცალი', { n: limit }), existing && t('კალათაში უკვე გაქვთ {n}', { n: existing })].filter(Boolean).join('. ') });
@@ -138,7 +147,21 @@ export const CartProvider = ({ children }) => {
       }
       return true;
     },
-    [toast]
+    [toast, loginRequired, maxQuantity]
+  );
+
+  /** მზა ხაზები (განმეორებითი შეკვეთა): სახელსა და ფასს სერვერის გათვლა შეავსებს */
+  const addLines = useCallback(
+    (lines) =>
+      setItems((prev) => {
+        const next = new Map(prev.map((i) => [lineKey(i), i]));
+        lines.forEach((l) => {
+          const known = next.get(lineKey(l));
+          next.set(lineKey(l), { name: '', price: 0, image: '', ...known, ...l, variantId: l.variantId || null, quantity: Math.min(maxQuantity, (known?.quantity || 0) + l.quantity) });
+        });
+        return [...next.values()];
+      }),
+    [maxQuantity]
   );
 
   const totalItems = items.reduce((sum, i) => sum + i.quantity, 0);
@@ -151,9 +174,11 @@ export const CartProvider = ({ children }) => {
     quoteLoading: loading,
     quoteError: error,
     refreshQuote: refresh,
+    loginRequired,
     promoCode,
     setPromoCode,
     addToCart,
+    addLines,
     removeFromCart,
     updateQuantity,
     clearCart,

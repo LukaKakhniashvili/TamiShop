@@ -145,7 +145,7 @@ const auditStaffAction = (req, res, next) => {
   if (req.method !== 'GET' || action.endsWith('-export')) {
     // controller-ს შეუძლია ჩანაწერის შევსება: res.locals.audit = { action, target, details, role, previous, next }
     res.on('finish', () => {
-      if (res.statusCode >= 400) return;
+      if (res.statusCode >= 400 || res.locals.audit === false) return; // false — მოქმედება ბიზნესმონაცემს არ ცვლის (გადახედვა, წაკითხვის ნიშანი)
       const { action: name = action, target = req.params.id, details, ...extra } = res.locals.audit || {};
       recordAudit(req, req.staff, name, target, details, extra);
     });

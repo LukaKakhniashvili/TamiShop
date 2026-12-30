@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationsContext';
 import { useStore } from '../../context/StoreContext';
 import { t } from '../../i18n';
 import Icon from '../Icon';
@@ -10,6 +11,8 @@ import LanguageSelect from './LanguageSelect';
 const MobileMenu = ({ open, onClose, onCatalog }) => {
   const { settings } = useStore();
   const { user, logout } = useAuth();
+  const { enabled: notificationsEnabled, unread } = useNotifications();
+  const { wishlist, comparison } = settings.features;
   const info = useInfoLinks();
   const link = (to, icon, label) => (
     <li>
@@ -40,12 +43,13 @@ const MobileMenu = ({ open, onClose, onCatalog }) => {
             <>
               {link('/profile', 'user', t('ჩემი ანგარიში'))}
               {link('/profile?tab=orders', 'receipt', t('ჩემი შეკვეთები'))}
+              {notificationsEnabled && link('/profile?tab=notifications', 'bell', unread ? `${t('შეტყობინებები')} (${unread})` : t('შეტყობინებები'))}
             </>
           ) : (
             link('/login', 'login', t('შესვლა / რეგისტრაცია'))
           )}
-          {link('/wishlist', 'heart', t('სურვილები'))}
-          {link('/compare', 'compare', t('შედარება'))}
+          {wishlist && link('/wishlist', 'heart', t('სურვილები'))}
+          {comparison && link('/compare', 'compare', t('შედარება'))}
           {user && (
             <li>
               <div className="mm-row">

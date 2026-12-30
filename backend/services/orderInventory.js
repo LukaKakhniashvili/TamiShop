@@ -19,10 +19,9 @@ const { inTransaction } = require('../utils/transaction');
  * თითო გადასვლა ერთხელ სრულდება: stockReserved/state ტრანზაქციაშივე მოწმდება, ისტორიის ჩანაწერს კი უნიკალური გასაღები აქვს.
  */
 
-// ბარათით გადაუხდელი შეკვეთის რეზერვის ვადა წუთებში (RESERVATION_MINUTES); ბანკის სესიაზე ნაკლები არ უნდა იყოს
+// ბარათით გადაუხდელი შეკვეთის რეზერვის ვადა წუთებში, თუ პარამეტრებში სხვა არ წერია; ბანკის სესიაზე ნაკლები არ უნდა იყოს
 const minutes = Number(process.env.RESERVATION_MINUTES);
 const RESERVATION_MINUTES = Number.isInteger(minutes) && minutes >= 15 && minutes <= 24 * 60 ? minutes : 60;
-const reservationExpiry = () => new Date(Date.now() + RESERVATION_MINUTES * 60 * 1000);
 
 const setState = (state) => ({ 'inventory.state': state, 'inventory.at': new Date() });
 const flagForReview = (order, missing, session) =>
@@ -74,4 +73,4 @@ const releaseOrderResources = async (orderId, { returned = true, reason = 'შ�
   if (counted) await countSales(counted.items, -1, session);
 };
 
-module.exports = { RESERVATION_MINUTES, reservationExpiry, setState, reserveOrder, deductOrder, claimPromo, releaseOrderResources, countSales };
+module.exports = { RESERVATION_MINUTES, setState, reserveOrder, deductOrder, claimPromo, releaseOrderResources, countSales };

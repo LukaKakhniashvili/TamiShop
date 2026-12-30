@@ -2,11 +2,13 @@ const fs = require('fs');
 const path = require('path');
 const Product = require('../models/Product');
 const Brand = require('../models/Brand');
-const { PAGES } = require('../models/StoreSettings');
+const FaqItem = require('../models/FaqItem');
 const { BRAND_NAME } = require('../constants/brand');
 const { loadCategoryTree } = require('./categoryTree');
 const { publicFilter, CARD_POPULATE } = require('./productService');
-const { getStoreSettings } = require('./storeSettings');
+const { maintenanceState } = require('./maintenance');
+const { loadPages, publicPage } = require('./pages');
+const { storeConfig } = require('./storeSettings');
 const { stripHtml } = require('../utils/sanitize');
 const { isEnabled } = require('./accessGate');
 const { isId } = require('../utils/helpers');
@@ -134,6 +136,8 @@ const PRIVATE = /^\/(cart|checkout|login|register|profile|payment|wishlist|compa
 const resolvePage = async (pathname) => {
   const [, section, slug, extra] = pathname.split('/').map((s) => decodeURIComponent(s));
   if (pathname === '/') return homePage();
+  const cms = pathname.split('/').length === 2 ? await publicPage(pathname === '/payment-methods' ? 'payment' : pathname.slice(1)) : null;
+  if (cms) return { title: `${cms.metaTitle || cms.title} - ${BRAND_NAME}`, description: cms.metaDescription || stripHtml(cms.content).slice(0, 300), path: pathname, body: `<h1>${esc(cms.title)}</h1>${cms.content}` };
   if (STATIC_TITLES[pathname]) return { title: `${STATIC_TITLES[pathname]} - ${BRAND_NAME}`, path: pathname };
   if (PRIVATE.test(pathname)) return { noindex: true };
   if (!slug || extra) return null;
@@ -167,6 +171,7 @@ const frontendHandler = async (req, res, next) => {
     if (!['GET', 'HEAD'].includes(req.method)) return next();
     const template = await fs.promises.readFile(path.join(DIST, 'index.html'), 'utf8');
     if (isGated()) return res.set({ 'Cache-Control': 'no-cache', 'X-Robots-Tag': 'noindex' }).type('html').send(render(template, { noindex: true }));
+    if ((await maintenanceState()).active) return res.status(503).set({ 'Cache-Control': 'no-store', 'Retry-After': '3600' }).type('html').send(render(template, { noindex: true }));
     let page = null;
     try {
       page = await resolvePage(req.path.length > 1 ? req.path.replace(/\/+$/, '') : '/');
@@ -188,12 +193,11 @@ const robots = (req, res) =>
 const sitemap = async (req, res, next) => {
   if (isGated()) return res.sendStatus(404);
   try {
-    const [tree, brands, settings] = await Promise.all([loadCategoryTree(), Brand.find({ isActive: true }).select('slug updatedAt').lean(), getStoreSettings()]);
+    const [tree, brands, pages, faq] = await Promise.all([loadCategoryTree(), Brand.find({ isActive: true }).select('slug updatedAt').lean(), loadPages(), FaqItem.exists({ isActive: true }).then(async (found) => Boolean(found) || (await storeConfig()).faq.length > 0)]);
     const products = await Product.find(publicFilter(tree)).select('slug updatedAt').sort('-updatedAt').limit(49000).lean();
-    const { pages } = settings.toObject();
-    const filled = PAGES.filter((k) => pages[k]).map((k) => (k === 'payment' ? '/payment-methods' : `/${k}`));
+    const filled = pages.map((p) => (p.slug === 'payment' ? '/payment-methods' : `/${p.slug}`));
     const urls = [
-      ...[...new Set(['/', '/products', '/offers', '/brands', '/contact', '/delivery', '/payment-methods', ...filled, ...(settings.faq.length ? ['/faq'] : [])])].map((loc) => ({ loc })),
+      ...[...new Set(['/', '/products', '/offers', '/brands', '/contact', '/delivery', '/payment-methods', ...filled, ...(faq ? ['/faq'] : [])])].map((loc) => ({ loc })),
       ...tree.all.filter((c) => !tree.isHidden(c._id)).map((c) => ({ loc: `/category/${c.slug}`, at: c.updatedAt })),
       ...brands.map((b) => ({ loc: `/brand/${b.slug}`, at: b.updatedAt })),
       ...products.map((p) => ({ loc: `/product/${p.slug}`, at: p.updatedAt })),

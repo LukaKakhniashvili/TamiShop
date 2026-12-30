@@ -196,9 +196,27 @@ const moveOrderStock = async (order, type, { source, reason = '', staff, staffNa
   }
   return missing;
 };
+/** კლიენტის დაბრუნებული საქონელი, ერთხელ თითო ხაზზე. დაზიანებული მხოლოდ ისტორიაში იწერება. false — რაოდენობა არ აღირიცხება */
+const restockReturned = async ({ productId, variantId, quantity, sellable }, context, session) => {
+  if (await alreadyDone(context.idempotencyKey, session)) return true;
+  const product = await Product.findById(productId).session(session);
+  const variant = variantId ? product?.variants.id(variantId) : null;
+  const item = variantId ? variant : product?.variants.length ? null : product;
+  if (!item || !isTracked(item)) return false;
+  const previousQuantity = item.stockQuantity;
+  const newQuantity = assertQuantity(previousQuantity + (sellable ? quantity : 0));
+  const reserved = reservedOf(item);
+  if (sellable) {
+    item.stockQuantity = newQuantity;
+    item.stockUpdatedAt = new Date();
+    await saveStock(product, session);
+  }
+  await writeMovements([movement(product, variant, { type: sellable ? 'return' : 'return_damaged', change: newQuantity - previousQuantity, previousQuantity, newQuantity, previousReserved: reserved, newReserved: reserved, ...context, comment: sellable ? '' : `რაოდენობა: ${quantity}` })], session);
+  return true;
+};
 const insufficient = (line) => httpError(409, `${line.name}: მოთხოვნილი რაოდენობა მარაგში არ არის.`, { code: 'CART_CHANGED' });
 
 module.exports = {
   isTracked, reservedOf, availableOf, isAvailable, thresholdOf, stockStatus, deriveStock, publicStock, resolveAdjustment,
-  adjustStock, disableTracking, stockEdits, writeMovements, activeReservations, moveOrderStock, alreadyDone, loadTarget, displayName,
+  adjustStock, disableTracking, stockEdits, writeMovements, activeReservations, moveOrderStock, restockReturned, alreadyDone, loadTarget, displayName,
 };

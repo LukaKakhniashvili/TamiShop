@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
 import { useLists } from '../context/ListsContext';
+import { useStore } from '../context/StoreContext';
 import { t } from '../i18n';
 import { productImages } from '../utils/image';
 import Icon from './Icon';
@@ -8,7 +9,8 @@ import CardImages from './product/CardImages';
 import { Price, Stars, productDiscount } from './ui';
 
 export const WishlistButton = ({ product, className = 'round-btn', label = false }) => {
-  const { inWishlist, toggleWishlist } = useLists();
+  const { inWishlist, toggleWishlist, wishlistEnabled } = useLists();
+  if (!wishlistEnabled) return null;
   const on = inWishlist(product._id);
   const text = on ? t('სურვილებიდან ამოღება') : t('სურვილებში დამატება');
   return (
@@ -18,7 +20,8 @@ export const WishlistButton = ({ product, className = 'round-btn', label = false
   );
 };
 export const CompareButton = ({ product, className = 'round-btn', label = false }) => {
-  const { inCompare, toggleCompare } = useLists();
+  const { inCompare, toggleCompare, compareEnabled } = useLists();
+  if (!compareEnabled) return null;
   const on = inCompare(product._id);
   const text = on ? t('შედარებიდან ამოღება') : t('შედარებაში დამატება');
   return (
@@ -31,6 +34,7 @@ export const CompareButton = ({ product, className = 'round-btn', label = false 
 /** პროდუქტის ბარათი — ერთი და იგივე ყველა სიაში. onRemove — სურვილების გვერდზე */
 const ProductCard = ({ product, eager = false, onRemove }) => {
   const { addToCart } = useCart();
+  const { reviews: reviewsEnabled } = useStore().settings.features;
   const href = `/product/${product.slug || product._id}`;
   const discount = productDiscount(product);
   const hasVariants = product.variants?.some((v) => v.isActive);
@@ -62,7 +66,7 @@ const ProductCard = ({ product, eager = false, onRemove }) => {
           <Link to={href}>{product.name}</Link>
         </h3>
         {specs.length > 0 && <p className="pc-specs">{specs.map((s) => s.value).join(' · ')}</p>}
-        {product.reviewCount > 0 && <Stars value={product.rating} count={product.reviewCount} />}
+        {reviewsEnabled && product.reviewCount > 0 && <Stars value={product.rating} count={product.reviewCount} />}
         <div className="pc-foot">
           <Price price={product.price} oldPrice={product.oldPrice} onSale={product.onSale} />
           <span className={`pc-stock ${available ? 'in' : 'out'}`}>{product.unavailable ? t('აღარ იყიდება') : !available ? t('ამოწურულია') : product.stockStatus === 'low_stock' ? t('დარჩენილია მცირე რაოდენობა') : t('მარაგშია')}</span>

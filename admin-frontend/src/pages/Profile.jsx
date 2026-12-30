@@ -5,8 +5,8 @@ import { Alert, Field, PasswordInput, Submit, getInitials } from '../components/
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/UIContext';
 import { longDateTime } from '../utils/date';
-import { roleName } from '../utils/i18n';
-import { PASSWORD_HINT, isStrongPassword } from '../utils/password';
+import { roleName, tr } from '../utils/i18n';
+import { passwordHint, isStrongPassword } from '../utils/password';
 import Security from './Security';
 
 const EMPTY = { currentPassword: '', newPassword: '', repeat: '' };
@@ -20,13 +20,13 @@ const PasswordForm = () => {
   const field = (name, autoComplete) => <PasswordInput value={form[name]} onChange={(e) => setForm({ ...form, [name]: e.target.value })} autoComplete={autoComplete} required />;
   const submit = async (e) => {
     e.preventDefault();
-    if (!isStrongPassword(form.newPassword)) return setError(PASSWORD_HINT);
-    if (form.newPassword !== form.repeat) return setError('პაროლები არ ემთხვევა');
+    if (!isStrongPassword(form.newPassword)) return setError(passwordHint());
+    if (form.newPassword !== form.repeat) return setError(tr('პაროლები არ ემთხვევა', 'The passwords do not match'));
     setSaving(true);
     setError('');
     try {
       await changePassword({ currentPassword: form.currentPassword, newPassword: form.newPassword });
-      toast({ title: 'პაროლი შეიცვალა', description: 'სხვა სესიები და სანდო მოწყობილობები გაუქმდა' });
+      toast({ title: tr('პაროლი შეიცვალა', 'Password changed'), description: tr('სხვა სესიები და სანდო მოწყობილობები გაუქმდა', 'Other sessions and trusted devices were cancelled') });
       setForm(EMPTY);
     } catch (err) {
       setError(errorText(err));
@@ -37,10 +37,10 @@ const PasswordForm = () => {
   return (
     <form className="form-stack" onSubmit={submit}>
       <Alert>{error}</Alert>
-      <Field label="მიმდინარე პაროლი">{field('currentPassword', 'current-password')}</Field>
-      <Field label="ახალი პაროლი" hint={PASSWORD_HINT}>{field('newPassword', 'new-password')}</Field>
-      <Field label="გაიმეორეთ ახალი პაროლი">{field('repeat', 'new-password')}</Field>
-      <Submit loading={saving} className="btn-primary">პაროლის შეცვლა</Submit>
+      <Field label={tr('მიმდინარე პაროლი', 'Current password')}>{field('currentPassword', 'current-password')}</Field>
+      <Field label={tr('ახალი პაროლი', 'New password')} hint={passwordHint()}>{field('newPassword', 'new-password')}</Field>
+      <Field label={tr('გაიმეორეთ ახალი პაროლი', 'Repeat the new password')}>{field('repeat', 'new-password')}</Field>
+      <Submit loading={saving} className="btn-primary">{tr('პაროლის შეცვლა', 'Change password')}</Submit>
     </form>
   );
 };
@@ -53,11 +53,11 @@ export const ForcedPasswordChange = () => {
       <div className="card login-card">
         <Logo />
         <div>
-          <h1>შეცვალეთ პაროლი</h1>
-          <p className="muted">გასაგრძელებლად დააყენეთ საკუთარი პაროლი დროებითის ნაცვლად.</p>
+          <h1>{tr('შეცვალეთ პაროლი', 'Change your password')}</h1>
+          <p className="muted">{tr('გასაგრძელებლად დააყენეთ საკუთარი პაროლი დროებითის ნაცვლად.', 'To continue, set your own password instead of the temporary one.')}</p>
         </div>
         <PasswordForm />
-        <button type="button" className="link" onClick={() => logout()}>გასვლა</button>
+        <button type="button" className="link" onClick={() => logout()}>{tr('გასვლა', 'Sign out')}</button>
       </div>
     </div>
   );
@@ -68,7 +68,7 @@ const Profile = () => {
   return (
     <div>
       <div className="admin-head">
-        <h1>პროფილი</h1>
+        <h1>{tr('პროფილი', 'Profile')}</h1>
       </div>
       <div className="profile-grid">
         <div className="profile-side">
@@ -81,13 +81,13 @@ const Profile = () => {
               </div>
             </div>
             <dl className="summary-details">
-              <div><dt>როლი</dt><dd>{roleName(staff.role)}</dd></div>
-              <div><dt>ბოლო შესვლა</dt><dd>{staff.lastLoginAt ? longDateTime(staff.lastLoginAt) : '-'}</dd></div>
-              <div><dt>ანგარიში შექმნილია</dt><dd>{longDateTime(staff.createdAt)}</dd></div>
+              <div><dt>{tr('როლი', 'Role')}</dt><dd>{roleName(staff.role)}</dd></div>
+              <div><dt>{tr('ბოლო შესვლა', 'Last sign-in')}</dt><dd>{staff.lastLoginAt ? longDateTime(staff.lastLoginAt) : '-'}</dd></div>
+              <div><dt>{tr('ანგარიში შექმნილია', 'Account created')}</dt><dd>{longDateTime(staff.createdAt)}</dd></div>
             </dl>
           </section>
           <section className="card card-pad">
-            <h2 className="card-title">პაროლი</h2>
+            <h2 className="card-title">{tr('პაროლი', 'Password')}</h2>
             <PasswordForm />
           </section>
         </div>

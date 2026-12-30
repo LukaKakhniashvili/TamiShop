@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import api, { errorText } from '../api/axios';
-import AddressFields, { validateAddress } from '../components/checkout/AddressFields';
+import AddressFields, { addressPayload, placeOf, savedAddressLine, validateAddress } from '../components/checkout/AddressFields';
 import Icon from '../components/Icon';
 import Overlay from '../components/Overlay';
 import PhoneVerification from '../components/PhoneVerification';
 import ProductCard from '../components/ProductCard';
-import { Alert, EmptyState, Field, Loader, PasswordInput, ProductGridSkeleton, Submit, Tabs, formatPrice, getInitials } from '../components/ui';
-import { paymentMethodLabels, paymentStatusLabels, paymentStatusPill, statusLabels, statusPill } from '../constants';
+import { Alert, EmptyState, Field, Loader, PasswordInput, ProductGridSkeleton, Submit, Tabs, getInitials } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
+import { useNotifications } from '../context/NotificationsContext';
+import { useStore } from '../context/StoreContext';
 import { useConfirm, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import useSeo from '../hooks/useSeo';
@@ -17,7 +18,11 @@ import { longDate } from '../utils/date';
 import { PHONE_RE, hasPhone } from '../utils/phone';
 import { clearViewed, getViewedIds } from '../utils/activity';
 import LoadError from './LoadError';
-import { orderNumber } from './Order';
+import EmailChange from './account/EmailChange';
+import Notifications from './account/Notifications';
+import Orders from './account/Orders';
+import Overview from './account/Overview';
+import Returns from './account/Returns';
 import { PASSWORD_HINT, PASSWORD_RE } from './Password';
 import { WishlistGrid } from './Wishlist';
 
@@ -95,77 +100,31 @@ const Info = () => {
         <Field label={t('გვარი')}>
           <input className="input" name="lastName" value={form.lastName} onChange={onChange} autoComplete="family-name" />
         </Field>
-        <Field label={t('ელ. ფოსტა')} className="span-2">
-          <input className="input" value={user.email} readOnly disabled />
-        </Field>
       </div>
       <div className="form-actions">
         <Submit loading={saving}>{t('ცვლილებების შენახვა')}</Submit>
       </div>
     </form>
+    <section className="card card-pad form-stack">
+      <h2 className="card-title">{t('ელ. ფოსტა')}</h2>
+      <EmailChange />
+    </section>
     <Phone />
     </>
   );
 };
 
-const Orders = () => {
-  const { data: orders, error, reload } = useRequest((signal) => api.get('/order-my-list', { signal }).then((r) => r.data));
-  if (error) return <LoadError error={error} reload={reload} />;
-  if (!orders) return <Loader />;
-  if (!orders.length) {
-    return (
-      <EmptyState icon="receipt" title={t('შეკვეთები ჯერ არ გაქვთ')} text={t('როცა პირველ შეკვეთას გააფორმებთ, ის აქ გამოჩნდება.')}>
-        <Link to="/products" className="btn btn-primary">{t('კატალოგის ნახვა')}</Link>
-      </EmptyState>
-    );
-  }
-  return orders.map((o) => (
-    <article key={o._id} className="card order-card">
-      <div className="order-top">
-        <div>
-          <h2 className="id">
-            <Link to={`/order/${o._id}`}>{t('შეკვეთა')} {orderNumber(o)}</Link>
-          </h2>
-          <div className="date">{longDate(o.createdAt)}</div>
-        </div>
-        <div className="pills">
-          {o.payment?.status && (
-            <span className={`pill ${paymentStatusPill[o.payment.status] || 'pill-neutral'}`}>
-              {paymentMethodLabels[o.payment.method]} · {paymentStatusLabels[o.payment.status]}
-            </span>
-          )}
-          {o.payment?.refundRequired && <span className="pill pill-warning">{t('თანხა დაგიბრუნდებათ')}</span>}
-          <span className={`pill ${statusPill[o.status] || 'pill-neutral'}`}>{statusLabels[o.status] || o.status}</span>
-        </div>
-      </div>
-      <div className="order-lines">
-        {o.items.map((it, i) => (
-          <div key={i}>
-            <span>
-              {it.name} {it.variantLabel && `(${it.variantLabel})`} <span className="muted">× {it.quantity}</span>
-            </span>
-            <span>{formatPrice(it.price * it.quantity)}</span>
-          </div>
-        ))}
-      </div>
-      <div className="order-total">
-        <Link to={`/order/${o._id}`} className="btn btn-sm">{t('დეტალები')}</Link>
-        <span>{formatPrice(o.totalPrice)}</span>
-      </div>
-    </article>
-  ));
-};
+const EMPTY_ADDRESS = { label: '', firstName: '', lastName: '', phone: '', instructions: '', isDefault: false };
 
-const EMPTY_ADDRESS = { label: '', firstName: '', lastName: '', phone: '', city: '', street: '', details: '', postalCode: '', isDefault: false };
-
-const AddressForm = ({ address, cities, onSaved }) => {
-  const [form, setForm] = useState({ ...EMPTY_ADDRESS, ...address });
+const AddressForm = ({ address, places, onSaved }) => {
+  const [form, setForm] = useState(() => ({ ...EMPTY_ADDRESS, ...Object.fromEntries(Object.keys(EMPTY_ADDRESS).map((k) => [k, address[k] ?? EMPTY_ADDRESS[k]])), ...placeOf(address, places) }));
   const [errors, setErrors] = useState({});
   const [saving, save] = useSave();
-  const setField = (name, value) => {
-    setForm((f) => ({ ...f, [name]: value }));
-    setErrors((e) => ({ ...e, [name]: undefined }));
+  const setFields = (values) => {
+    setForm((f) => ({ ...f, ...values }));
+    setErrors({});
   };
+  const setField = (name, value) => setFields({ [name]: value });
   const field = (name) => ({ name, value: form[name] || '', onChange: (e) => setField(name, e.target.value), className: `input ${errors[name] ? 'is-invalid' : ''}` });
   const submit = async (e) => {
     e.preventDefault();
@@ -173,7 +132,8 @@ const AddressForm = ({ address, cities, onSaved }) => {
     setErrors(found);
     if (Object.keys(found).length) return;
     await save(async () => {
-      const { data } = await (address._id ? api.put(`/address-update/${address._id}`, form) : api.post('/address-create', form));
+      const body = { ...Object.fromEntries(Object.keys(EMPTY_ADDRESS).map((k) => [k, form[k]])), ...addressPayload(form) };
+      const { data } = await (address._id ? api.put(`/address-update/${address._id}`, body) : api.post('/address-create', body));
       onSaved(data);
     }, t('მისამართი შენახულია'));
   };
@@ -186,7 +146,16 @@ const AddressForm = ({ address, cities, onSaved }) => {
         <Field label={t('ტელეფონის ნომერი')} error={errors.phone}>
           <input {...field('phone')} type="tel" autoComplete="tel" />
         </Field>
-        <AddressFields cities={cities} form={form} errors={errors} field={field} setField={setField} />
+        <Field label={t('მიმღების სახელი')}>
+          <input {...field('firstName')} maxLength={100} />
+        </Field>
+        <Field label={t('მიმღების გვარი')}>
+          <input {...field('lastName')} maxLength={100} />
+        </Field>
+        <AddressFields places={places} form={form} errors={errors} field={field} setFields={setFields} />
+        <Field label={t('კომენტარი კურიერისთვის')} className="span-2">
+          <textarea {...field('instructions')} className="textarea" rows={2} maxLength={500} />
+        </Field>
       </div>
       <label className="check">
         <input type="checkbox" checked={form.isDefault} onChange={(e) => setField('isDefault', e.target.checked)} />
@@ -201,12 +170,12 @@ const Addresses = () => {
   const confirm = useConfirm();
   const [, save] = useSave();
   const [editing, setEditing] = useState(null);
-  const { data, error, reload, setData } = useRequest((signal) => Promise.all([api.get('/address-list', { signal }), api.get('/order-checkout-options', { signal })]).then(([a, o]) => ({ addresses: a.data, cities: o.data.cities })));
+  const { data, error, reload, setData } = useRequest((signal) => Promise.all([api.get('/address-list', { signal }), api.get('/order-checkout-options', { signal })]).then(([a, o]) => ({ addresses: a.data, places: { cities: o.data.cities, regions: o.data.regions } })));
   if (error) return <LoadError error={error} reload={reload} />;
   if (!data) return <Loader />;
   const update = (addresses) => setData({ ...data, addresses });
   const remove = async (a) => {
-    if (await confirm({ title: t('მისამართის წაშლა?'), message: `${a.city}, ${a.street}` })) save(async () => update((await api.delete(`/address-delete/${a._id}`)).data));
+    if (await confirm({ title: t('მისამართის წაშლა?'), message: savedAddressLine(a, data.places) })) save(async () => update((await api.delete(`/address-delete/${a._id}`)).data));
   };
   return (
     <>
@@ -216,8 +185,8 @@ const Addresses = () => {
             <h2 className="card-title">
               {a.label || a.city} {a.isDefault && <span className="pill pill-neutral no-dot">{t('ძირითადი')}</span>}
             </h2>
-            <p>{[a.city, a.street, a.details, a.postalCode].filter(Boolean).join(', ')}</p>
-            {a.phone && <p className="muted">{a.phone}</p>}
+            <p>{savedAddressLine(a, data.places)}</p>
+            {(a.firstName || a.phone) && <p className="muted">{[[a.firstName, a.lastName].filter(Boolean).join(' '), a.phone].filter(Boolean).join(' · ')}</p>}
             <div className="form-actions">
               <button type="button" className="btn btn-sm" onClick={() => setEditing(a)}>{t('შეცვლა')}</button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(a)}>{t('წაშლა')}</button>
@@ -232,7 +201,7 @@ const Addresses = () => {
         {editing && (
           <AddressForm
             address={editing}
-            cities={data.cities}
+            places={data.places}
             onSaved={(list) => {
               update(list);
               setEditing(null);
@@ -272,18 +241,19 @@ const Viewed = () => {
   );
 };
 
-const NOTIFICATIONS = [
+const PREFERENCES = [
   { key: 'orderUpdates', label: t('შეკვეთის სტატუსის ცვლილება') },
+  { key: 'sms', label: t('SMS შეკვეთის სტატუსზე (როცა სერვისი ხელმისაწვდომია)') },
   { key: 'promotions', label: t('აქციები და შეთავაზებები') },
 ];
-const Notifications = () => {
+const Preferences = () => {
   const { user, updateProfile } = useAuth();
   const [saving, save] = useSave();
   const prefs = user.notificationPreferences || {};
   return (
     <div className="card card-pad form-stack">
-      <p className="muted">{t('რას მიიღებთ ელ. ფოსტაზე. შეკვეთის დადასტურება ყოველთვის იგზავნება.')}</p>
-      {NOTIFICATIONS.map((n) => (
+      <p className="muted">{t('რას მიიღებთ. შეკვეთის დადასტურება, გადახდა, დაბრუნება და უსაფრთხოების შეტყობინება ყოველთვის იგზავნება.')}</p>
+      {PREFERENCES.map((n) => (
         <label className="switch" key={n.key}>
           <input type="checkbox" checked={Boolean(prefs[n.key])} disabled={saving} onChange={(e) => save(() => updateProfile({ notificationPreferences: { [n.key]: e.target.checked } }), t('შენახულია'))} />
           <span className="track" /> {n.label}
@@ -327,19 +297,25 @@ const Security = () => {
 };
 
 const SECTIONS = {
+  overview: { label: t('მიმოხილვა'), icon: 'home', view: Overview },
   info: { label: t('პირადი ინფორმაცია'), icon: 'user', view: Info },
   orders: { label: t('ჩემი შეკვეთები'), icon: 'receipt', view: Orders },
-  wishlist: { label: t('სურვილები'), icon: 'heart', view: WishlistGrid },
+  returns: { label: t('დაბრუნებები'), icon: 'refresh', view: Returns },
+  notifications: { label: t('შეტყობინებები'), icon: 'bell', view: Notifications, feature: 'notifications' },
+  wishlist: { label: t('სურვილები'), icon: 'heart', view: WishlistGrid, feature: 'wishlist' },
   addresses: { label: t('მისამართები'), icon: 'pin', view: Addresses },
   viewed: { label: t('ბოლოს ნანახი'), icon: 'eye', view: Viewed },
-  notifications: { label: t('შეტყობინებები'), icon: 'mail', view: Notifications },
+  preferences: { label: t('გამოწერები'), icon: 'mail', view: Preferences },
   security: { label: t('უსაფრთხოება'), icon: 'lock', view: Security },
 };
 
 const Profile = () => {
   const { user } = useAuth();
   const [params, setParams] = useSearchParams();
-  const tab = Object.hasOwn(SECTIONS, params.get('tab') || '') ? params.get('tab') : 'info';
+  const { features } = useStore().settings;
+  const { unread } = useNotifications();
+  const visible = Object.entries(SECTIONS).filter(([, s]) => !s.feature || features[s.feature]);
+  const tab = visible.some(([id]) => id === params.get('tab')) ? params.get('tab') : 'overview';
   const { view: View, label } = SECTIONS[tab];
   useSeo({ title: label, noindex: true });
   return (
@@ -353,7 +329,7 @@ const Profile = () => {
           <p>{user.email}</p>
         </div>
       </div>
-      <Tabs active={tab} onChange={(id) => setParams(id === 'info' ? {} : { tab: id })} tabs={Object.entries(SECTIONS).map(([id, s]) => ({ id, label: s.label, icon: s.icon }))} />
+      <Tabs active={tab} onChange={(id) => setParams(id === 'overview' ? {} : { tab: id })} tabs={visible.map(([id, s]) => ({ id, label: s.label, icon: s.icon, ...(id === 'notifications' && unread ? { count: unread } : {}) }))} />
       <View />
     </div>
   );

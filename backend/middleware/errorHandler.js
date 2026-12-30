@@ -27,8 +27,10 @@ const errorHandler = (err, req, res, next) => {
 
   // შიდა შეცდომის დეტალები production-ში მხოლოდ ლოგში
   if (statusCode >= 500) {
-    console.error(err);
-    if (process.env.NODE_ENV === 'production') message = 'სერვერის შეცდომა. სცადეთ მოგვიანებით.';
+    const { code } = err.details || {};
+    if (code !== 'MAINTENANCE') console.error(err);
+    // კოდიანი შეცდომის ტექსტი მომხმარებლისთვისაა დაწერილი
+    if (process.env.NODE_ENV === 'production' && !code) message = 'სერვერის შეცდომა. სცადეთ მოგვიანებით.';
   }
 
   res.status(statusCode).json({

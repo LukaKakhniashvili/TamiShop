@@ -1,5 +1,7 @@
+import { tr } from './i18n';
+
 // იგივე წესი, რასაც სერვერი ამოწმებს (backend/utils/password.js)
-export const PASSWORD_HINT = 'მინიმუმ 8 სიმბოლო, დიდი და პატარა ლათინური ასო და ციფრი';
+export const passwordHint = () => tr('მინიმუმ 8 სიმბოლო, დიდი და პატარა ლათინური ასო და ციფრი', 'At least 8 characters with an upper case letter, a lower case letter and a digit');
 export const isStrongPassword = (v) => /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/.test(v);
 
 export const generatePassword = () => {

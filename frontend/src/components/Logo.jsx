@@ -1,5 +1,7 @@
 import { Link } from 'react-router-dom';
 import { BRAND } from '../constants';
+import { useStore } from '../context/StoreContext';
+import { imageUrl } from '../utils/image';
 
 export const LogoMark = ({ size = 36 }) => (
   <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" className="logo-mark">
@@ -10,16 +12,19 @@ export const LogoMark = ({ size = 36 }) => (
 );
 
 /** @param full  სლოგანითაც (footer, ავტორიზაცია) */
-const Logo = ({ full = false }) => (
+const Logo = ({ full = false }) => {
+  const { name = '', logo } = useStore().settings.general;
+  return (
   <Link to="/" className="logo">
-    <LogoMark />
+    {logo ? <img className="logo-img" src={imageUrl(logo)} alt="" /> : <LogoMark />}
     <span className="logo-text">
-      <strong>{BRAND.name}</strong>
+      <strong>{name || BRAND.name}</strong>
       <small lang="ja">
         {BRAND.signature}
         {full && <span lang="en"> · {BRAND.tagline}</span>}
       </small>
     </span>
   </Link>
-);
+  );
+};
 export default Logo;

@@ -9,6 +9,9 @@
 const crypto = require('crypto');
 const { PAYMENT_BANKS } = require('../../constants/checkout');
 
+// ამ თეთრებით დამთავრებული თანხის დაბრუნება სატესტოდ წარუმატებელია (მაგ. 10.13 ₾)
+const REFUND_FAILURE_CENTS = 13;
+
 const SESSION_TTL = 60 * 60 * 1000;
 const sessions = new Map(); // sessionId -> { bank, orderNumber, amount, currency, returnUrls, status, createdAt }
 
@@ -40,7 +43,7 @@ const createSandboxProvider = (bankId) => ({
     const s = sessions.get(sessionId);
     if (!s) return { status: 'cancelled', message: 'სატესტო სესიას ვადა გაუვიდა' };
     if (s.status === 'paid') {
-      return { status: 'paid', transactionId: `sbx_txn_${sessionId.slice(-10)}`, card: { brand: 'visa', last4: '4242' } };
+      return { status: 'paid', amount: s.amount, currency: s.currency, orderRef: s.orderNumber, transactionId: `sbx_txn_${sessionId.slice(-10)}`, card: { brand: 'visa', last4: '4242' } };
     }
     if (s.status === 'failed') return { status: 'failed', message: 'ბანკმა გადახდა უარყო (სატესტო)' };
     if (s.status === 'cancelled') return { status: 'cancelled', message: 'გადახდა გაუქმდა' };
@@ -48,6 +51,10 @@ const createSandboxProvider = (bankId) => ({
   },
 
   extractSessionId: (body) => body?.sessionId || null,
+
+  // თანხის დაბრუნების სიმულაცია: რეალური თანხა არსად მოძრაობს
+  refundPayment: async ({ amountMinor, refundNumber }) =>
+    amountMinor % 100 === REFUND_FAILURE_CENTS ? { status: 'failed', message: 'ბანკმა დაბრუნება უარყო (სატესტო)' } : { status: 'completed', reference: `sbx_refund_${refundNumber}` },
 
   // სესიის გაუქმება — გვერდზე დადასტურება შემდეგ აღარ იმუშავებს
   cancelPayment: async (sessionId) => {
@@ -99,7 +106,7 @@ const renderSandboxPage = (sessionId, session) => {
       <button class="bad" name="result" value="decline">ბანკმა უარყო</button>
       <button name="result" value="cancel">გაუქმება</button>
     </form>
-    <p class="note">ეს გვერდი ჩანს მხოლოდ მაშინ, როცა ${esc(bank.latin)}-ის credentials არ არის მითითებული. რეალურ რეჟიმში აქ ბანკის გადახდის გვერდი ჩაიტვირთება.</p>
+    <p class="note">ეს გვერდი ჩანს მხოლოდ მაშინ, როცა ${esc(bank.latin)}-ის წვდომის გასაღებები არ არის მითითებული. რეალურ რეჟიმში აქ ბანკის გადახდის გვერდი ჩაიტვირთება.</p>
   </div>
 </div></body></html>`;
 };

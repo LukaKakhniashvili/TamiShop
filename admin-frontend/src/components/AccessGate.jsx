@@ -4,6 +4,7 @@ import '../styles/accessGate.css';
 import Icon from './Icon';
 import { LogoMark } from './Logo';
 import { Alert, Loader, PasswordInput, Submit } from './ui';
+import { tr } from '../utils/i18n';
 
 const APP = 'admin';
 // აპლიკაციის კოდი (გვერდები, პროფილი, მონაცემები) მხოლოდ წვდომის დადასტურების შემდეგ იტვირთება
@@ -24,7 +25,7 @@ const Screen = ({ icon, title, text, children }) => (
       <p>{text}</p>
       {children}
     </div>
-    <p className="gate-foot">შეზღუდული წვდომა სატესტო გარემოზე</p>
+    <p className="gate-foot">{tr('შეზღუდული წვდომა სატესტო გარემოზე', 'Restricted access to the test environment')}</p>
   </main>
 );
 
@@ -60,8 +61,8 @@ const CodeForm = ({ onOpen }) => {
   return (
     <form className="gate-form" onSubmit={submit} ref={form} noValidate>
       <Alert>{error}</Alert>
-      <PasswordInput value={code} onChange={(e) => setCode(e.target.value)} placeholder="წვდომის კოდი" aria-label="წვდომის კოდი" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={72} disabled={busy} />
-      <Submit loading={busy} className="btn-primary btn-lg btn-block">შესვლა</Submit>
+      <PasswordInput value={code} onChange={(e) => setCode(e.target.value)} placeholder={tr('წვდომის კოდი', 'Access code')} aria-label={tr('წვდომის კოდი', 'Access code')} autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={72} disabled={busy} />
+      <Submit loading={busy} className="btn-primary btn-lg btn-block">{tr('შესვლა', 'Sign in')}</Submit>
     </form>
   );
 };
@@ -108,13 +109,13 @@ const AccessGate = () => {
       check();
     };
     return (
-      <Screen icon="alert" title="წვდომა ვერ შემოწმდა" text="სერვერთან კავშირი ვერ დამყარდა ან წვდომის შემოწმება მიუწვდომელია.">
-        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={retry}><Icon name="refresh" size={18} /> თავიდან ცდა</button>
+      <Screen icon="alert" title={tr('წვდომა ვერ შემოწმდა', 'Access could not be checked')} text={tr('სერვერთან კავშირი ვერ დამყარდა ან წვდომის შემოწმება მიუწვდომელია.', 'The server could not be reached or the access check is unavailable.')}>
+        <button type="button" className="btn btn-primary btn-lg btn-block" onClick={retry}><Icon name="refresh" size={18} />{tr(' თავიდან ცდა', ' Try again')}</button>
       </Screen>
     );
   }
   return (
-    <Screen icon="shield" title="სატესტო გარემო" text="ეს არის სატესტო გარემო. გასაგრძელებლად შეიყვანეთ წვდომის კოდი.">
+    <Screen icon="shield" title={tr('სატესტო გარემო', 'Test environment')} text={tr('ეს არის სატესტო გარემო. გასაგრძელებლად შეიყვანეთ წვდომის კოდი.', 'This is a test environment. Enter the access code to continue.')}>
       <CodeForm onOpen={open} />
     </Screen>
   );

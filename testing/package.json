@@ -1,0 +1,19 @@
+{
+  "name": "arigato-testing",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Isolated local environment and browser tests",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node environment/start.cjs",
+    "browser:install": "playwright-core install --only-shell chromium",
+    "test": "node browser/run.cjs",
+    "test:isolation": "node --test environment/isolation.test.cjs"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1"
+  },
+  "engines": {
+    "node": ">=20.19.0 <25"
+  }
+}

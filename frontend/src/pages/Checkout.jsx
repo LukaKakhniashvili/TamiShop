@@ -1,30 +1,32 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import api, { errorText } from '../api/axios';
-import AddressFields, { validateAddress } from '../components/checkout/AddressFields';
+import AddressFields, { addressLine, addressPayload, placeOf, validateAddress } from '../components/checkout/AddressFields';
 import PaymentModal from '../components/checkout/PaymentModal';
+import DeliveryOptions, { PickupPoints } from '../components/checkout/DeliveryOptions';
 import PaymentOptions, { isMethodAvailable } from '../components/checkout/PaymentOptions';
 import Icon from '../components/Icon';
 import Img from '../components/Img';
 import PhoneVerification from '../components/PhoneVerification';
+import { quantityIssueText } from '../components/CartLines';
 import { PromoForm, Totals } from '../components/OrderSummary';
 import { Alert, EmptyState, Field, Loader, Submit, formatPrice } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
-import { useStore } from '../context/StoreContext';
 import { useConfirm, useToast } from '../context/UIContext';
 import useQuote, { lineKey, toLines, withQuote } from '../hooks/useQuote';
 import { useRequest } from '../hooks/useRequest';
 import useSeo from '../hooks/useSeo';
-import { t } from '../i18n';
+import { lang, t } from '../i18n';
 import { clearBuyNow, readBuyNow } from '../utils/buyNow';
+import { pagePath } from '../constants';
 import { PHONE_RE, hasPhone } from '../utils/phone';
 import LoadError from './LoadError';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const STEPS = [
   { id: 'contact', label: t('მონაცემები'), fields: ['firstName', 'lastName', 'phone', 'email'] },
-  { id: 'delivery', label: t('მიწოდება'), fields: ['city', 'street', 'recipientName', 'recipientPhone', 'deliveryMethod'] },
+  { id: 'delivery', label: t('მიწოდება'), fields: ['city', 'street', 'recipientName', 'recipientPhone', 'deliveryMethod', 'pickupLocation'] },
   { id: 'payment', label: t('გადახდა'), fields: ['paymentMethod', 'bank'] },
   { id: 'review', label: t('დადასტურება'), fields: ['terms'] },
 ];
@@ -57,48 +59,60 @@ const orderKey = (signature) => {
   return key;
 };
 
+/** მიწოდების მეთოდთან თავსებადი გადახდის მეთოდები; საბოლოოდ სერვერი ამოწმებს */
+const paymentMethodsFor = (options, deliveryId) => {
+  const delivery = options.deliveryMethods.find((m) => m.id === deliveryId);
+  return options.paymentMethods.filter((m) => (!m.deliveryMethods?.length || m.deliveryMethods.includes(deliveryId)) && (!delivery?.paymentMethods?.length || delivery.paymentMethods.includes(m.id)));
+};
+const isPickup = (options, id) => options.deliveryMethods.find((m) => m.id === id)?.type === 'pickup';
+
 /**
  * ფორმა = პროფილის მიმდინარე მონაცემები + ის, რაც მომხმარებელმა ხელით შეცვალა (edits).
  * ამიტომ პროფილის განახლება შევსებულ ველებს არ აუქმებს, ხოლო შეუცვლელი ველი ყოველთვის პროფილიდან მოდის.
  */
 const buildForm = ({ user, addresses, options }, edits) => {
   const first = addresses.find((a) => a.isDefault) || addresses[0] || user.address || {};
-  const enabled = options.paymentMethods.filter(isMethodAvailable);
   const form = {
     firstName: user.firstName || '',
     lastName: user.lastName || '',
     email: user.email || '',
-    city: first.city || '',
-    street: first.street || '',
-    details: first.details || '',
-    postalCode: first.postalCode || '',
-    otherRecipient: false,
-    recipientName: '',
-    recipientPhone: '',
-    instructions: '',
+    addressId: first._id || '',
+    ...placeOf(first, options),
+    otherRecipient: Boolean(first.firstName && first.phone && first.phone !== user.phone),
+    recipientName: [first.firstName, first.lastName].filter(Boolean).join(' '),
+    recipientPhone: first.phone || '',
+    instructions: first.instructions || '',
     saveAddress: false,
     deliveryMethod: options.defaultDeliveryMethod || '',
-    paymentMethod: enabled.length === 1 ? enabled[0].id : '',
+    pickupLocation: options.pickupLocations.length === 1 ? options.pickupLocations[0].id : '',
+    paymentMethod: '',
     bank: '',
     terms: false,
     ...edits,
   };
   // შენახული არჩევანი, რომელიც აღარ არსებობს, იცლება
-  if (!options.cities.some((c) => c.name === form.city)) form.city = '';
+  const city = options.cities.find((c) => c.id === form.cityId);
+  if (!city) Object.assign(form, { cityId: '', areaId: '' });
+  else if (!city.areas?.some((a) => a.id === form.areaId)) form.areaId = '';
+  if (form.addressId && !addresses.some((a) => a._id === form.addressId)) form.addressId = '';
   if (!options.deliveryMethods.some((m) => m.id === form.deliveryMethod)) form.deliveryMethod = options.defaultDeliveryMethod || '';
-  if (!enabled.some((m) => m.id === form.paymentMethod)) form.paymentMethod = '';
+  if (!options.pickupLocations.some((p) => p.id === form.pickupLocation)) form.pickupLocation = '';
+  const enabled = paymentMethodsFor(options, form.deliveryMethod).filter(isMethodAvailable);
+  if (!enabled.some((m) => m.id === form.paymentMethod)) form.paymentMethod = enabled.length === 1 ? enabled[0].id : '';
   if (!options.banks.some((b) => b.id === form.bank && b.mode)) form.bank = '';
   return form;
 };
 
-const validate = (form, user) => {
+const validate = (form, user, options) => {
+  const pickup = isPickup(options, form.deliveryMethod);
   const required = (name, text) => (form[name].trim() ? {} : { [name]: text });
   return {
     ...required('firstName', t('შეიყვანეთ სახელი')),
     ...required('lastName', t('შეიყვანეთ გვარი')),
     ...(hasPhone(user) ? {} : { phone: t('გასაგრძელებლად დაადასტურეთ ტელეფონის ნომერი') }),
     ...(form.email.trim() && !EMAIL_RE.test(form.email.trim()) ? { email: t('შეიყვანეთ სწორი ელ. ფოსტა') } : {}),
-    ...validateAddress(form),
+    ...(pickup ? {} : validateAddress(form)),
+    ...(pickup && !form.pickupLocation ? { pickupLocation: t('აირჩიეთ გატანის წერტილი') } : {}),
     ...(form.otherRecipient ? required('recipientName', t('შეიყვანეთ მიმღების სახელი')) : {}),
     ...(form.otherRecipient && !PHONE_RE.test(form.recipientPhone.trim()) ? { recipientPhone: t('შეიყვანეთ სწორი ტელეფონის ნომერი') } : {}),
     ...(form.deliveryMethod ? {} : { deliveryMethod: t('აირჩიეთ მიწოდების მეთოდი') }),
@@ -138,7 +152,6 @@ const ReviewRow = ({ icon, title, text, onEdit, disabled }) => (
 const CheckoutForm = ({ options, addresses }) => {
   const cart = useCart();
   const { user } = useAuth();
-  const { settings } = useStore();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
@@ -168,21 +181,25 @@ const CheckoutForm = ({ options, addresses }) => {
   const cancelRequest = useRef(null);
 
   const quoteEmail = EMAIL_RE.test(form.email.trim()) ? form.email.trim() : undefined;
-  const { quote, loading: quoting, error: quoteError, refresh } = useQuote({ items: source, promoCode: cart.promoCode, deliveryMethod: form.deliveryMethod, email: quoteEmail });
+  const pickup = isPickup(options, form.deliveryMethod);
+  const { quote, loading: quoting, error: quoteError, refresh } = useQuote({
+    items: source, promoCode: cart.promoCode, deliveryMethod: form.deliveryMethod, locationId: form.areaId || form.cityId || undefined, pickupLocationId: pickup ? form.pickupLocation || undefined : undefined, email: quoteEmail,
+  });
   const items = withQuote(source, quote);
 
-  const all = validate(form, user);
+  const all = validate(form, user, options);
   const firstInvalid = STEPS.findIndex((s) => Object.keys(errorsOf(s, all)).length);
   const reachable = firstInvalid === -1 ? STEPS.length - 1 : firstInvalid;
   const wanted = Math.max(0, STEPS.findIndex((s) => s.id === params.get('step')));
   const step = Math.min(wanted, reachable);
   const bank = options.banks.find((b) => b.id === form.bank && b.mode);
 
-  const setField = (name, value) => {
-    setEdits((f) => ({ ...f, [name]: value }));
-    setErrors((e) => ({ ...e, [name]: undefined }));
+  const setFields = (values) => {
+    setEdits((f) => ({ ...f, ...values }));
+    setErrors((e) => ({ ...e, ...Object.fromEntries(Object.keys(values).map((k) => [k, undefined])), ...('cityId' in values ? { city: undefined } : {}) }));
     setServerError('');
   };
+  const setField = (name, value) => setFields({ [name]: value });
   const field = (name) => ({
     id: `f-${name}`,
     name,
@@ -219,11 +236,12 @@ const CheckoutForm = ({ options, addresses }) => {
       firstName: form.firstName,
       lastName: form.lastName,
       email: form.email,
-      address: { city: form.city, street: form.street, details: form.details, postalCode: form.postalCode },
+      address: pickup ? undefined : addressPayload(form),
       recipient: form.otherRecipient ? { name: form.recipientName, phone: form.recipientPhone } : undefined,
-      instructions: form.instructions,
+      instructions: options.rules.checkoutNotes ? form.instructions : undefined,
     },
     deliveryMethod: form.deliveryMethod,
+    pickupLocationId: pickup ? form.pickupLocation : undefined,
     paymentMethod: form.paymentMethod,
     promoCode: cart.promoCode || undefined,
   };
@@ -237,8 +255,9 @@ const CheckoutForm = ({ options, addresses }) => {
       setPending(null);
       keyStore.clear();
       formStore.clear();
-      if (form.saveAddress) {
-        api.post('/address-create', { firstName: form.firstName, lastName: form.lastName, phone: user.phone, city: form.city, street: form.street, details: form.details, postalCode: form.postalCode }).catch(() => {});
+      if (form.saveAddress && !pickup) {
+        const [firstName, ...lastName] = form.otherRecipient ? form.recipientName.trim().split(/\s+/) : [form.firstName, form.lastName];
+        api.post('/address-create', { firstName, lastName: lastName.join(' '), phone: form.otherRecipient ? form.recipientPhone : user.phone, ...addressPayload(form) }).catch(() => {});
       }
       navigate(`/order/${placed._id}`, { replace: true, state: { placed: true } });
       if (buyMode) {
@@ -246,7 +265,7 @@ const CheckoutForm = ({ options, addresses }) => {
         cart.setPromoCode('');
       } else cart.clearCart();
     },
-    [form, user, buyMode, navigate, cart.clearCart, cart.setPromoCode]
+    [form, user, pickup, buyMode, navigate, cart.clearCart, cart.setPromoCode]
   );
 
   // სესიის ვადა გავიდა: კალათა და ფორმა რჩება, შესვლის შემდეგ მომხმარებელი აქვე ბრუნდება
@@ -303,6 +322,7 @@ const CheckoutForm = ({ options, addresses }) => {
     e.preventDefault();
     const found = errorsOf(STEPS[step], all);
     if (Object.keys(found).length) return showErrors(step, found);
+    if (step === 1 && quote?.deliveryIssue) return setErrors({ deliveryMethod: t(quote.deliveryIssue.message) });
     return go(step + 1);
   };
 
@@ -314,7 +334,7 @@ const CheckoutForm = ({ options, addresses }) => {
     setSubmitting(true);
     try {
       if (await cancelRequest.current) return undefined; // ძველი შეკვეთა ამასობაში გადახდილი აღმოჩნდა
-      const { data } = await api.post('/order-create', { ...payload, bank: form.paymentMethod === 'card' ? form.bank : undefined, termsAccepted: true, expectedTotal: quote.total, idempotencyKey: orderKey(signature) });
+      const { data } = await api.post('/order-create', { ...payload, bank: form.paymentMethod === 'card' ? form.bank : undefined, termsAccepted: true, language: lang, expectedTotal: quote.total, idempotencyKey: orderKey(signature) });
       if (data.payment.status === 'pending' && data.status !== 'cancelled') {
         setPending({ order: data, signature });
         setPaymentOpen(true);
@@ -354,10 +374,14 @@ const CheckoutForm = ({ options, addresses }) => {
     );
   }
 
-  const delivery = options.deliveryMethods.find((m) => m.id === form.deliveryMethod);
+  const deliveryOptions = quote?.deliveryOptions || options.deliveryMethods;
+  const delivery = deliveryOptions.find((m) => m.id === form.deliveryMethod);
+  const point = options.pickupLocations.find((p) => p.id === form.pickupLocation);
+  const city = options.cities.find((c) => c.id === form.cityId);
+  const address = addressLine({ ...form, region: '', city: city?.name, area: city?.areas?.find((a) => a.id === form.areaId)?.name });
   const payment = options.paymentMethods.find((m) => m.id === form.paymentMethod);
   const promoInvalid = Boolean(cart.promoCode && quote && !quote.promo?.valid);
-  const blocked = !quote || quoting || quote.hasIssues || promoInvalid;
+  const blocked = !quote || quoting || quote.hasIssues || promoInvalid || Boolean(quote.orderIssue) || !quote.delivery;
   const heading = (text) => (
     <h2 className="card-title" ref={headingRef} tabIndex={-1}>
       {text}
@@ -378,7 +402,6 @@ const CheckoutForm = ({ options, addresses }) => {
       {t('გაგრძელება')} <Icon name="arrowRight" size={18} />
     </button>
   );
-  const consentLinks = ['terms', 'privacy'].filter((p) => settings.availablePages.includes(p));
 
   return (
     <>
@@ -436,30 +459,43 @@ const CheckoutForm = ({ options, addresses }) => {
           {step === 1 && (
             <>
               {heading(t('მიწოდება'))}
-              {addresses.length > 0 && (
+              {options.pickupLocations.length > 0 && deliveryOptions.some((m) => m.type === 'pickup') && (
+                <div className="segmented" role="radiogroup" aria-label={t('როგორ მიიღებთ შეკვეთას')}>
+                  {[['delivery', 'truck', t('მიწოდება მისამართზე')], ['pickup', 'pin', t('თავად გატანა')]].map(([type, icon, label]) => (
+                    <button key={type} type="button" role="radio" aria-checked={(type === 'pickup') === pickup} className={(type === 'pickup') === pickup ? 'active' : ''} onClick={() => (type === 'pickup') !== pickup && setField('deliveryMethod', deliveryOptions.find((m) => (m.type === 'pickup') === (type === 'pickup') && m.available !== false)?.id || '')}>
+                      <Icon name={icon} size={18} /> {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {pickup && <PickupPoints points={options.pickupLocations} value={form.pickupLocation} onChange={(id) => setField('pickupLocation', id)} error={errors.pickupLocation} />}
+              {!pickup && addresses.length > 0 && (
                 <Field label={t('შენახული მისამართები')}>
                   <select
                     className="select"
-                    value={addresses.find((a) => a.city === form.city && a.street === form.street)?._id || ''}
+                    value={form.addressId}
                     onChange={(e) => {
                       const a = addresses.find((x) => x._id === e.target.value);
-                      setEdits((f) => ({ ...f, city: a?.city || '', street: a?.street || '', details: a?.details || '', postalCode: a?.postalCode || '' }));
+                      const other = Boolean(a?.firstName && a.phone && a.phone !== user.phone);
+                      setEdits((f) => ({ ...f, addressId: a?._id || '', ...placeOf(a, options), saveAddress: false, otherRecipient: other, recipientName: other ? [a.firstName, a.lastName].filter(Boolean).join(' ') : '', recipientPhone: other ? a.phone : '', instructions: a?.instructions || '' }));
                       setErrors({});
                     }}
                   >
                     <option value="">{t('ახალი მისამართი')}</option>
                     {addresses.map((a) => (
                       <option key={a._id} value={a._id}>
-                        {[a.label, a.city, a.street].filter(Boolean).join(', ')}
+                        {[a.label, a.city, [a.street, a.building].filter(Boolean).join(' ')].filter(Boolean).join(', ')}
                       </option>
                     ))}
                   </select>
                 </Field>
               )}
-              <div className="form-grid">
-                <AddressFields cities={options.cities} form={form} errors={errors} field={field} setField={setField} />
-              </div>
-              {!addresses.some((a) => a.city === form.city && a.street === form.street) && (
+              {!pickup && (
+                <div className="form-grid">
+                  <AddressFields places={options} form={form} errors={errors} field={field} setFields={setFields} />
+                </div>
+              )}
+              {!pickup && !form.addressId && (
                 <label className="check">
                   <input type="checkbox" checked={form.saveAddress} onChange={(e) => setField('saveAddress', e.target.checked)} />
                   <span>{t('მისამართის შენახვა ანგარიშში')}</span>
@@ -479,24 +515,12 @@ const CheckoutForm = ({ options, addresses }) => {
                   </Field>
                 </div>
               )}
-              <Field label={t('კომენტარი კურიერისთვის')}>
-                <textarea {...field('instructions')} className="textarea" rows={2} maxLength={500} />
-              </Field>
-              <div className="pay-methods" role="radiogroup" aria-label={t('მიწოდების მეთოდი')}>
-                {options.deliveryMethods.map((m) => (
-                  <label key={m.id} className={`pay-method ${form.deliveryMethod === m.id ? 'selected' : ''}`}>
-                    <input type="radio" name="deliveryMethod" value={m.id} checked={form.deliveryMethod === m.id} onChange={() => setField('deliveryMethod', m.id)} />
-                    <span className="pay-radio" />
-                    <span className="pay-method-text">
-                      <strong>{t(m.label)}</strong>
-                      <small>
-                        {[m.estimate && t(m.estimate), m.coverage && t(m.coverage), m.cost > 0 && m.freeFrom > 0 && t('უფასოა {sum}-დან', { sum: formatPrice(m.freeFrom) })].filter(Boolean).join(' · ')}
-                      </small>
-                    </span>
-                    <strong>{m.cost > 0 ? formatPrice(m.cost) : t('უფასო')}</strong>
-                  </label>
-                ))}
-              </div>
+              {options.rules.checkoutNotes && (
+                <Field label={pickup ? t('კომენტარი') : t('კომენტარი კურიერისთვის')}>
+                  <textarea {...field('instructions')} className="textarea" rows={2} maxLength={500} />
+                </Field>
+              )}
+              <DeliveryOptions options={deliveryOptions.filter((m) => (m.type === 'pickup') === pickup)} value={form.deliveryMethod} onChange={(id) => setField('deliveryMethod', id)} loading={quoting} error={errors.deliveryMethod} />
               {buttons(nextButton)}
             </>
           )}
@@ -505,7 +529,7 @@ const CheckoutForm = ({ options, addresses }) => {
             <>
               {heading(t('გადახდის მეთოდი'))}
               <PaymentOptions
-                options={options}
+                options={{ ...options, paymentMethods: paymentMethodsFor(options, form.deliveryMethod) }}
                 method={form.paymentMethod}
                 bank={form.bank}
                 errors={errors}
@@ -523,27 +547,29 @@ const CheckoutForm = ({ options, addresses }) => {
                 <ReviewRow icon="user" title={`${form.firstName} ${form.lastName}`} text={[user.phone, form.email].filter(Boolean).join(' · ')} onEdit={() => go(0)} disabled={submitting} />
                 <ReviewRow
                   icon="pin"
-                  title={[form.city, form.street, form.details, form.postalCode].filter(Boolean).join(', ')}
-                  text={[form.otherRecipient && `${t('მიმღები')}: ${form.recipientName}, ${form.recipientPhone}`, form.instructions].filter(Boolean).join(' · ')}
+                  title={pickup ? point && `${point.name}, ${point.address}` : address}
+                  text={[form.otherRecipient && `${t('მიმღები')}: ${form.recipientName}, ${form.recipientPhone}`, options.rules.checkoutNotes && form.instructions].filter(Boolean).join(' · ')}
                   onEdit={() => go(1)}
                   disabled={submitting}
                 />
-                <ReviewRow icon="truck" title={delivery && t(delivery.label)} text={delivery?.estimate && t(delivery.estimate)} onEdit={() => go(1)} disabled={submitting} />
+                <ReviewRow icon="truck" title={delivery && t(delivery.label)} text={[delivery?.estimate && t(delivery.estimate), quote?.delivery && (quote.delivery.cost > 0 ? formatPrice(quote.delivery.cost) : t('უფასო'))].filter(Boolean).join(' · ')} onEdit={() => go(1)} disabled={submitting} />
                 <ReviewRow icon="card" title={payment && t(payment.label)} text={form.paymentMethod === 'card' ? bank && t(bank.name) : ''} onEdit={() => go(2)} disabled={submitting} />
               </div>
               <label className="check">
                 <input id="f-terms" type="checkbox" checked={form.terms} onChange={(e) => setField('terms', e.target.checked)} aria-invalid={errors.terms ? true : undefined} />
                 <span>
-                  {consentLinks.length ? t('ვადასტურებ შეკვეთას და ვეთანხმები:') : t('ვადასტურებ შეკვეთას და მითითებულ მონაცემებს')}
-                  {consentLinks.map((p) => (
-                    <span key={p}>
-                      {' '}
-                      <Link to={`/${p}`} target="_blank" className="link">{p === 'terms' ? t('წესები და პირობები') : t('კონფიდენციალურობის პოლიტიკა')}</Link>
+                  {options.acknowledgements.length ? t('ვადასტურებ შეკვეთას და ვეთანხმები:') : t('ვადასტურებ შეკვეთას და მითითებულ მონაცემებს')}
+                  {options.acknowledgements.map((p, i) => (
+                    <span key={p.slug}>
+                      {i ? ', ' : ' '}
+                      <Link to={pagePath(p.slug)} target="_blank" className="link">{t(p.title)}</Link>
                     </span>
                   ))}
                 </span>
               </label>
               {errors.terms && <p className="field-error" role="alert">{errors.terms}</p>}
+              {payment?.instructions && <Alert type="info"><span className="pre-line">{payment.instructions}</span></Alert>}
+              {quote?.deliveryIssue && <Alert>{t(quote.deliveryIssue.message)} <button type="button" className="link" onClick={() => go(1)}>{t('შეცვლა')}</button></Alert>}
               <Alert>{serverError}</Alert>
               {buttons(
                 <Submit loading={submitting} disabled={submitting || blocked}>
@@ -569,7 +595,7 @@ const CheckoutForm = ({ options, addresses }) => {
                   <span className="name">{i.name}</span>
                   {i.variantLabel && <span className="unit">{i.variantLabel}</span>}
                   {i.sku && <span className="unit">{t('კოდი: {sku}', { sku: i.sku })}</span>}
-                  {i.issue && <span className="field-error" role="alert">{i.issue.code === 'INSUFFICIENT_STOCK' ? t('მარაგშია მხოლოდ {n} ცალი', { n: i.available }) : t(i.issue.message)}</span>}
+                  {i.issue && <span className="field-error" role="alert">{quantityIssueText(i.issue, i.available)}</span>}
                 </div>
                 <strong>{formatPrice(i.price * i.quantity)}</strong>
               </li>

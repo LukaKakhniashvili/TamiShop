@@ -58,6 +58,8 @@ const limits = {
   export: limiter(5, 20, { byUser: true }),
   import: limiter(5, 30, { byUser: true }), // ფაილის დამუშავება მძიმეა
   review: limiter(60, 20),
+  document: limiter(5, 40), // PDF-ის აგება
+  upload: limiter(5, 120, { byUser: true }),
   // პრომოკოდების გამოცნობისგან დაცვა; კოდის გარეშე გადათვლა არ იზღუდება (ერთ IP-ს ბევრი მობილური მომხმარებელი იყოფს)
   promo: limiter(5, 60, { skip: (req) => !req.body?.promoCode }),
 };

@@ -1,6 +1,8 @@
 import { useCallback, useSyncExternalStore } from 'react';
 
-/** ორენოვანი ტექსტები როლების გვერდისთვის. პანელის დანარჩენი ნაწილი ქართულია */
+/*
+ * პანელის ენა. როლების გვერდის ტექსტები აქვეა (TEXT); დანარჩენი ორენოვანი გვერდები წყვილს ადგილზე წერენ: tr('შენახვა', 'Save').
+ */
 const TEXT = {
   ka: {
     language: 'English', title: 'როლები და უფლებები', subtitle: 'რა შეუძლია თითოეულ თანამშრომელს პანელში', add: 'ახალი როლის დამატება',
@@ -56,6 +58,33 @@ try {
 } catch {
   /* localStorage მიუწვდომელია */
 }
+document.documentElement.lang = lang;
+/* სერვერის შეტყობინება ქართულად მოდის; ინგლისურ რეჟიმში ითარგმნება serverMessages.js-ით, უცნობი ტექსტი უცვლელი რჩება */
+let messages = {};
+let patterns = [];
+const loadMessages = () =>
+  import('./serverMessages.js').then((m) => {
+    messages = m.default;
+    patterns = Object.entries(messages)
+      .filter(([ka]) => /\{\d\}/.test(ka))
+      .map(([ka, en]) => {
+        const parts = ka.split(/\{\d\}/);
+        return { en, order: ka.match(/\{\d\}/g), size: parts.join('').length, regex: new RegExp(`^${parts.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('([^]*?)')}$`) };
+      })
+      .sort((a, b) => b.size - a.size); // ყველაზე ზუსტი ნიმუში პირველი
+  }, () => {});
+if (lang === 'en') loadMessages();
+
+export const serverText = (text) => {
+  if (lang !== 'en' || !text) return text;
+  if (messages[text]) return messages[text];
+  for (const { en, order, regex } of patterns) {
+    const found = regex.exec(text);
+    if (found) return en.replace(/\{\d\}/g, (slot) => serverText(found[order.indexOf(slot) + 1]));
+  }
+  return text;
+};
+
 const subscribe = (fn) => {
   listeners.add(fn);
   return () => listeners.delete(fn);
@@ -65,6 +94,8 @@ export const useLanguage = () => {
   const current = useSyncExternalStore(subscribe, () => lang);
   const toggle = useCallback(() => {
     lang = lang === 'ka' ? 'en' : 'ka';
+    document.documentElement.lang = lang;
+    if (lang === 'en') loadMessages();
     try {
       localStorage.setItem(KEY, lang);
     } catch {
@@ -74,5 +105,12 @@ export const useLanguage = () => {
   }, []);
   return { lang: current, t: TEXT[current], toggle };
 };
+/** ტექსტი პანელის მიმდინარე ენაზე. კომპონენტი, რომელიც ენის შეცვლას უნდა გამოეხმაუროს, useTr()-ს იძახებს */
+export const tr = (ka, en) => (lang === 'en' ? en : ka);
+export const useTr = () => ({ lang: useLanguage().lang, tr });
+/** { გასაღები: [ka, en] } → { გასაღები: ტექსტი მიმდინარე ენაზე } */
+export const bilingual = (pairs) => Object.defineProperties({}, Object.fromEntries(Object.entries(pairs).map(([key, [ka, en]]) => [key, { enumerable: true, get: () => tr(ka, en) }])));
+/** ჩანაწერის ველი (name / nameEn) არჩეულ ენაზე; თარგმანის გარეშე — ქართული */
+export const localized = (item, field) => (lang === 'en' && item?.[`${field}En`]) || item?.[field] || '';
 /** როლის დასახელება არჩეულ ენაზე */
-export const roleName = (role, language = 'ka') => (role ? (language === 'en' && role.nameEn) || role.name : '-');
+export const roleName = (role, language = lang) => (role ? (language === 'en' && role.nameEn) || role.name : '-');

@@ -59,7 +59,8 @@ test('სტატუსები: მხოლოდ თანმიმდე�
   for (let i = 0; i < flow.length; i++) {
     const details = (await h.get(`order-admin-details/${order._id}`, { token: manager.token })).data;
     assert.equal(details.status, flow[i]);
-    assert.deepEqual(details.allowedTransitions, [flow[i + 1], 'cancelled'].filter(Boolean));
+    // ready ახალი უფლებაა და მენეჯერს თავისით არ ემატება; დასრულებულ შეკვეთას დაბრუნების პროცესი ემსახურება
+    assert.deepEqual(details.allowedTransitions, { pending: ['processing', 'cancelled'], processing: ['shipped', 'cancelled'], shipped: ['completed', 'cancelled'], completed: [] }[flow[i]]);
     for (const s of flow.filter((_, n) => n !== i + 1)) {
       const r = await setStatus(order._id, s);
       assert.deepEqual([r.status, r.data.code], [409, 'INVALID_STATUS_TRANSITION'], `${flow[i]} → ${s}`);
@@ -76,9 +77,9 @@ test('სტატუსები: მხოლოდ თანმიმდე�
   }
 });
 
-test('გაუქმება ნებისმიერი ეტაპიდან; მარაგი ერთხელ ბრუნდება, გაგზავნილის - მხოლოდ დადასტურებით; აღდგენა შეუძლებელია; გადახდა არ ბრუნდება ავტომატურად', async () => {
+test('გაუქმება დასრულებამდე ნებისმიერი ეტაპიდან; მარაგი ერთხელ ბრუნდება, გაგზავნილის - მხოლოდ დადასტურებით; აღდგენა შეუძლებელია; გადახდა არ ბრუნდება ავტომატურად', async () => {
   const shipped = ['processing', 'shipped'];
-  const cases = [[[], 10], [['processing'], 10], [shipped, 8], [shipped, 10, true], [[...shipped, 'completed'], 8], [[...shipped, 'completed'], 10, true]];
+  const cases = [[[], 10], [['processing'], 10], [shipped, 8], [shipped, 10, true], [['processing', 'ready'], 10]];
   for (const [steps, left, stockReturned] of cases) {
     const { order, product } = await makeOrder();
     for (const s of steps) assert.equal((await setStatus(order._id, s)).status, 200);
@@ -93,6 +94,12 @@ test('გაუქმება ნებისმიერი ეტაპიდ
     for (const s of ['pending', 'processing', 'shipped', 'completed', 'cancelled']) assert.equal((await setStatus(order._id, s)).data.code, 'ORDER_CANCELLED');
     assert.deepEqual((await h.get(`order-admin-details/${order._id}`, { token: admin.token })).data.allowedTransitions, []);
   }
+});
+
+test('დასრულებული შეკვეთა ჩვეულებრივ აღარ უქმდება', async () => {
+  const { order, product } = await makeOrder();
+  for (const s of ['processing', 'ready', 'shipped', 'completed']) assert.equal((await setStatus(order._id, s)).status, 200, s);
+  assert.deepEqual([(await setStatus(order._id, 'cancelled', { stockReturned: true })).data.code, (await h.Product.findById(product._id)).stockQuantity], ['INVALID_STATUS_TRANSITION', 8]);
 });
 
 test('პარალელური და მოძველებული სტატუსის ცვლილება უარყოფილია', async () => {

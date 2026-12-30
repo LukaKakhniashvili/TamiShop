@@ -7,6 +7,7 @@ import { AuthProvider, useAuth } from './context/AuthContext';
 import { UIProvider } from './context/UIContext';
 import AdminLayout from './layout/AdminLayout';
 import { MODULES } from './modules';
+import { useTr, tr } from './utils/i18n';
 import Login from './pages/Login';
 import Profile, { ForcedPasswordChange } from './pages/Profile';
 
@@ -38,14 +39,17 @@ const Start = () => {
 
 const Titles = () => {
   const { pathname } = useLocation();
+  const { lang } = useTr();
   useEffect(() => {
     const label = MODULES.find((m) => m.path === pathname)?.label;
     document.title = label ? `${label} - Arigato Admin` : 'Arigato Admin';
-  }, [pathname]);
+  }, [pathname, lang]);
   return null;
 };
 
-const App = () => (
+const App = () => {
+  useTr(); // ენის შეცვლა მთელ ხეს ხელახლა ხატავს, ამიტომ გვერდებს ცალკე გამოწერა არ სჭირდება
+  return (
   <UIProvider>
     <AuthProvider>
       <Titles />
@@ -63,10 +67,11 @@ const App = () => (
             <Route key={path} path={path} element={<Guarded key={path} permission={permission}><Page /></Guarded>} />
           ))}
           <Route path="/profile" element={<Profile />} />
-          <Route path="*" element={<EmptyState icon="search" title="გვერდი ვერ მოიძებნა" />} />
+          <Route path="*" element={<EmptyState icon="search" title={tr('გვერდი ვერ მოიძებნა', 'Page not found')} />} />
         </Route>
       </Routes>
     </AuthProvider>
   </UIProvider>
-);
+  );
+};
 export default App;

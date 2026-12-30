@@ -14,10 +14,11 @@ const { httpError, isId, uniqueSlug, escapeRegex } = require('./helpers');
  * @param {object}  [p.clean]     field -> (value) => value (სანიტიზაცია)
  * @param {string}  [p.slugFrom]  ამ ველიდან იქმნება slug (შექმნისას; შემდეგ უცვლელია, რომ ბმულები არ გაფუჭდეს)
  * @param {string}  [p.searchField]
+ * @param {Function}[p.validate] (doc, req) => Promise — შენახვამდე; httpError აჩერებს
  * @param {Function}[p.beforeDelete] (doc) => Promise
  * @param {Function}[p.afterChange] (doc, previous|null) => Promise
  */
-const crud = (Model, { module, entity, translated = [], fields: ownFields, clean: ownClean = {}, slugFrom, sort = '-createdAt', populate, searchField, beforeDelete, afterChange }) => {
+const crud = (Model, { module, entity, translated = [], fields: ownFields, clean: ownClean = {}, slugFrom, sort = '-createdAt', populate, searchField, validate, beforeDelete, afterChange }) => {
   const fields = [...new Set([...ownFields, ...withTranslations(translated)])];
   // თარგმანი იმავე წესებით სუფთავდება, რითაც ქართული ველი
   const clean = { ...ownClean, ...Object.fromEntries(translated.flatMap((f) => (ownClean[f] ? withTranslations([f]).map((name) => [name, ownClean[f]]) : []))) };
@@ -54,7 +55,9 @@ const crud = (Model, { module, entity, translated = [], fields: ownFields, clean
       const data = pick(req.body);
       data.isActive = authorizeActivation(req, module, undefined, data.isActive ?? true, req.body.isActive);
       if (slugFrom && data[slugFrom]) data.slug = await uniqueSlug(Model, data[slugFrom]);
-      const doc = await Model.create(data);
+      const doc = new Model(data);
+      if (validate) await validate(doc, req);
+      await doc.save();
       if (afterChange) await afterChange(doc, null);
       res.status(201).json(doc);
     }),
@@ -64,6 +67,7 @@ const crud = (Model, { module, entity, translated = [], fields: ownFields, clean
       doc.set(pick(req.body));
       authorizeActivation(req, module, previous.isActive, doc.isActive);
       if (doc.modifiedPaths().some((p) => p !== 'isActive')) assertPermission(req, `${module}.update`);
+      if (validate) await validate(doc, req);
       await doc.save();
       if (afterChange) await afterChange(doc, previous);
       const name = doc[slugFrom] || doc.title || doc.code || '';

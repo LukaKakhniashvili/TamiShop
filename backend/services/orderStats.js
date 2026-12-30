@@ -1,6 +1,7 @@
 const Order = require('../models/Order');
+const { RECEIVED } = require('./ledger');
 
-/** ზოგადი სტატისტიკა. შემოსავალში არ ითვლება გაუქმებული და ბარათით გადაუხდელი შეკვეთები */
+/** ზოგადი სტატისტიკა. შემოსავალში არ ითვლება გაუქმებული და ონლაინ გადაუხდელი შეკვეთები; დაბრუნებული თანხა აკლდება */
 const orderTotals = async () => {
   const [row] = await Order.aggregate([
     {
@@ -10,7 +11,7 @@ const orderTotals = async () => {
         pending: { $sum: { $cond: [{ $eq: ['$status', 'pending'] }, 1, 0] } },
         revenue: {
           $sum: {
-            $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $or: [{ $ne: ['$payment.method', 'card'] }, { $eq: ['$payment.status', 'paid'] }] }] }, '$totalPrice', 0],
+            $cond: [{ $and: [{ $ne: ['$status', 'cancelled'] }, { $or: [{ $not: [{ $in: ['$payment.method', ['card', 'bank_transfer']] }] }, { $in: ['$payment.status', RECEIVED] }] }] }, { $subtract: ['$totalPrice', { $ifNull: ['$refundedTotal', 0] }] }, 0],
           },
         },
       },

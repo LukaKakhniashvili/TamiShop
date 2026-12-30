@@ -4,16 +4,17 @@ import Breadcrumbs from '../components/Breadcrumbs';
 import Icon from '../components/Icon';
 import { useInfoLinks } from '../components/layout/Footer';
 import { EmptyState, Loader, formatPrice } from '../components/ui';
-import { INFO_PAGES } from '../constants';
+import { INFO_PAGES, pagePath } from '../constants';
 import { useStore } from '../context/StoreContext';
 import { useRequest } from '../hooks/useRequest';
 import useSeo from '../hooks/useSeo';
 import { t } from '../i18n';
+import { richHtml } from '../utils/image';
 import LoadError from './LoadError';
 
-const InfoLayout = ({ title, path, jsonLd, children }) => {
+const InfoLayout = ({ title, path, jsonLd, seo, children }) => {
   const links = useInfoLinks();
-  useSeo({ title, path, jsonLd });
+  useSeo({ title, path, jsonLd, ...seo });
   return (
     <div className="container page">
       <Breadcrumbs items={[{ name: title }]} />
@@ -43,7 +44,7 @@ const DeliveryFacts = () => {
     <ul className="info-facts">
       {settings.deliveryMethods.map((m) => (
         <li key={m.id}>
-          <Icon name="truck" size={22} />
+          <Icon name={m.type === 'pickup' ? 'pin' : 'truck'} size={22} />
           <div>
             <strong>{t(m.label)}</strong>
             <span>{[m.estimate && t(m.estimate), m.coverage && t(m.coverage)].filter(Boolean).join(' · ')}</span>
@@ -52,6 +53,16 @@ const DeliveryFacts = () => {
             {m.cost > 0 ? formatPrice(m.cost) : t('უფასო')}
             {m.cost > 0 && m.freeFrom > 0 && <small>{t('უფასოა {sum}-დან', { sum: formatPrice(m.freeFrom) })}</small>}
           </strong>
+        </li>
+      ))}
+      {settings.pickupLocations.map((p) => (
+        <li key={p.id}>
+          <Icon name="pin" size={22} />
+          <div>
+            <strong>{p.name}</strong>
+            <span>{[p.city, p.address, p.workingHours].filter(Boolean).join(' · ')}</span>
+            {p.instructions && <span className="pre-line">{p.instructions}</span>}
+          </div>
         </li>
       ))}
     </ul>
@@ -76,15 +87,18 @@ const PaymentFacts = () => {
 };
 const FACTS = { delivery: DeliveryFacts, payment: PaymentFacts };
 
-export const InfoPage = ({ page }) => {
-  const { title, path } = INFO_PAGES[page];
+export const InfoPage = ({ page, notFound }) => {
+  const { pages } = useStore().settings;
   const { data, error, reload } = usePage(page);
   const Facts = FACTS[page];
+  if (error?.response?.status === 404 && notFound) return notFound;
   if (error) return <LoadError error={error} reload={reload} />;
+  const title = data?.title || pages.find((p) => p.slug === page)?.title || INFO_PAGES[page]?.title;
+  if (!title) return <Loader />; // უცნობი მისამართი: ჯერ არ ვიცით, არსებობს თუ არა
   return (
-    <InfoLayout title={title} path={path}>
+    <InfoLayout title={title} path={pagePath(page)} seo={{ title: data?.metaTitle || title, description: data?.metaDescription || undefined }}>
       {Facts && <Facts />}
-      {!data ? <Loader /> : data.content ? <div className="rich-text" dangerouslySetInnerHTML={{ __html: data.content }} /> : !Facts && <NotFilled />}
+      {!data ? <Loader /> : data.content ? <div className="rich-text" dangerouslySetInnerHTML={{ __html: richHtml(data.content) }} /> : !Facts && <NotFilled />}
     </InfoLayout>
   );
 };
@@ -92,6 +106,7 @@ export const InfoPage = ({ page }) => {
 export const Faq = () => {
   const { data, error, reload } = usePage('faq');
   if (error) return <LoadError error={error} reload={reload} />;
+  const groups = [...new Set((data?.faq || []).map((f) => f.category || ''))];
   const jsonLd = data?.faq.length
     ? { '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: data.faq.map((f) => ({ '@type': 'Question', name: f.question, acceptedAnswer: { '@type': 'Answer', text: f.answer } })) }
     : undefined;
@@ -100,16 +115,19 @@ export const Faq = () => {
       {!data ? (
         <Loader />
       ) : data.faq.length ? (
-        <div className="faq">
-          {data.faq.map((f, i) => (
-            <details key={i}>
-              <summary>
-                {f.question} <Icon name="chevronDown" size={18} />
-              </summary>
-              <p>{f.answer}</p>
-            </details>
-          ))}
-        </div>
+        groups.map((name) => (
+          <section className="faq" key={name}>
+            {name && <h2>{name}</h2>}
+            {data.faq.filter((f) => (f.category || '') === name).map((f, i) => (
+              <details key={i}>
+                <summary>
+                  {f.question} <Icon name="chevronDown" size={18} />
+                </summary>
+                <p>{f.answer}</p>
+              </details>
+            ))}
+          </section>
+        ))
       ) : (
         <NotFilled />
       )}
@@ -118,12 +136,15 @@ export const Faq = () => {
 };
 
 export const Contact = () => {
-  const { contact } = useStore().settings;
+  const { contact, general } = useStore().settings;
+  const support = { phone: general.supportPhone !== contact.phone && general.supportPhone, email: general.supportEmail !== contact.email && general.supportEmail };
   const rows = [
     contact.phone && { icon: 'phone', label: t('ტელეფონი'), value: <a href={`tel:${contact.phone.replace(/[^\d+]/g, '')}`}>{contact.phone}</a> },
     contact.email && { icon: 'mail', label: t('ელ. ფოსტა'), value: <a href={`mailto:${contact.email}`}>{contact.email}</a> },
     contact.address && { icon: 'pin', label: t('მისამართი'), value: contact.address },
     contact.workingHours && { icon: 'clock', label: t('სამუშაო საათები'), value: contact.workingHours },
+    support.phone && { icon: 'phone', label: t('მხარდაჭერა'), value: <a href={`tel:${support.phone.replace(/[^\d+]/g, '')}`}>{support.phone}</a> },
+    support.email && { icon: 'mail', label: t('მხარდაჭერის ელ. ფოსტა'), value: <a href={`mailto:${support.email}`}>{support.email}</a> },
   ].filter(Boolean);
   return (
     <InfoLayout title={t('კონტაქტი')} path="/contact">

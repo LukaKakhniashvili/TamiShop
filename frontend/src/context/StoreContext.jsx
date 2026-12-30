@@ -1,8 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import api from '../api/axios';
+import api, { MAINTENANCE } from '../api/axios';
+import { LANGUAGES, hasSavedLanguage, lang, setLanguage } from '../i18n';
+import { imageUrl } from '../utils/image';
 
 const StoreContext = createContext(null);
-const EMPTY_SETTINGS = { contact: {}, social: {}, topBarText: '', deliveryMethods: [], availablePages: [], hasFaq: false };
+// პარამეტრების ჩატვირთვამდე (ან შეცდომისას) ყველა მოდული ჩანს: შეზღუდვას მაინც სერვერი ამოწმებს
+const EMPTY_SETTINGS = {
+  contact: {}, social: {}, general: {}, topBarText: '', deliveryMethods: [], pickupLocations: [], pages: [], availablePages: [], hasFaq: false, commerce: {}, maintenance: { active: false },
+  features: { wishlist: true, reviews: true, promotions: true, comparison: true, pickup: true, returns: false, notifications: true },
+};
 
 const STALE_MS = 60 * 1000;
 const homePosition = (c) => c.homeOrder ?? Infinity;
@@ -26,6 +32,29 @@ export const StoreProvider = ({ children }) => {
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [reload]);
+
+  const { active: maintenance } = settings.maintenance;
+  // ტექნიკური რეჟიმი: 503 პასუხზე ეკრანი მაშინვე ჩანს, დასრულება კი წუთში ერთხელ მოწმდება
+  useEffect(() => {
+    if (maintenance) {
+      const timer = setInterval(reload, STALE_MS);
+      return () => clearInterval(timer);
+    }
+    const onMaintenance = () => Date.now() - loadedAt.current > 3000 && reload();
+    window.addEventListener(MAINTENANCE, onMaintenance);
+    return () => window.removeEventListener(MAINTENANCE, onMaintenance);
+  }, [maintenance, reload]);
+
+  const { favicon, defaultLanguage } = settings.general;
+  useEffect(() => {
+    if (!favicon) return;
+    document.head.querySelectorAll('link[rel="icon"]').forEach((el) => el.remove());
+    document.head.append(Object.assign(document.createElement('link'), { rel: 'icon', href: imageUrl(favicon) }));
+  }, [favicon]);
+  // პირველი ვიზიტი: მაღაზიის ნაგულისხმევი ენა. მომხმარებლის არჩევანი ყოველთვის უპირატესია
+  useEffect(() => {
+    if (LANGUAGES[defaultLanguage] && defaultLanguage !== lang && !hasSavedLanguage) setLanguage(defaultLanguage);
+  }, [defaultLanguage]);
 
   const value = useMemo(() => {
     const all = categories || [];

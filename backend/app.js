@@ -42,7 +42,8 @@ app.use(
   })
 );
 app.use(compression());
-app.use(express.json({ limit: '10mb' }));
+// ბანკის ხელმოწერა უცვლელ სხეულზე მოწმდება (paymentController.paymentCallback)
+app.use(express.json({ limit: '10mb', verify: (req, res, buffer) => { if (req.originalUrl.startsWith('/api/payments/callback/')) req.rawBody = buffer; } }));
 app.use(cookieParser());
 app.use(noSqlGuard);
 // მოთხოვნების ლოგში ელ. ფოსტა და ტოკენი არ იწერება

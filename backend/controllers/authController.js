@@ -5,7 +5,8 @@ const User = require('../models/User');
 const Otp = require('../models/Otp');
 const { sendVerificationEmail, sendPasswordResetEmail } = require('../services/email/emailService');
 const { signCustomerToken: generateToken } = require('../services/tokens');
-const { httpError } = require('../utils/helpers');
+const { httpError, text } = require('../utils/helpers');
+const { notify } = require('../services/notifications/outbox');
 const { PASSWORD_MESSAGE, isStrongPassword } = require('../utils/password');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -18,6 +19,10 @@ const sessionUser = (user) => {
 
 // ძველი თანამშრომლის ჩანაწერი User-ში (utils/migrateStaff.js) კლიენტად ვერ შედის
 const isCustomer = (user) => User.CUSTOMERS.role.$in.includes(user.role);
+
+/** მისალმება ფონურად: შეტყობინების შეცდომა რეგისტრაციას არ აჩერებს */
+const welcome = (user, language) =>
+  notify('customer.registered', { key: `registered/${user._id}`, user: user._id, data: { language: language === 'en' ? 'en' : 'ka' } }).catch((err) => console.error('[notifications] welcome failed:', err.message));
 
 // @desc    Google-ით ავტორიზაცია (frontend გვაწვდის Google ID token-ს)
 // @route   POST /api/auth/google
@@ -57,6 +62,7 @@ const googleLogin = asyncHandler(async (req, res) => {
       lastName: family_name || '',
       avatar: picture || '',
     });
+    welcome(user, req.body.language);
   } else if (!isCustomer(user)) {
     res.status(401);
     throw new Error('Google ავტორიზაცია ვერ მოხერხდა');
@@ -127,6 +133,7 @@ const register = asyncHandler(async (req, res) => {
       postalCode: '',
     },
   });
+  welcome(user, req.body.language);
 
   res.status(201).json({
     token: generateToken(user._id),
@@ -323,16 +330,19 @@ const updateMe = asyncHandler(async (req, res) => {
     throw new Error('მომხმარებელი ვერ მოიძებნა');
   }
 
-  if (firstName !== undefined) user.firstName = firstName;
-  if (lastName !== undefined) user.lastName = lastName;
+  if (firstName !== undefined) {
+    user.firstName = text(firstName, 100);
+    if (!user.firstName) throw httpError(400, 'შეიყვანეთ სახელი', { fields: { firstName: 'შეიყვანეთ სახელი' } });
+  }
+  if (lastName !== undefined) user.lastName = text(lastName, 100);
   // ნომერი იცვლება მხოლოდ SMS კოდით — phone-verification-send / phone-verification-verify
   if (phone !== undefined && phone !== user.phone) {
     throw httpError(400, 'ტელეფონის ნომრის შესაცვლელად საჭიროა დადასტურება კოდით', { code: 'PHONE_VERIFICATION_REQUIRED' });
   }
-  if (address !== undefined) user.address = { ...user.address.toObject(), ...address };
+  if (address !== undefined) user.address = { ...user.address.toObject(), ...Object.fromEntries(['city', 'street', 'postalCode'].filter((k) => address?.[k] !== undefined).map((k) => [k, text(address[k], 300)])) };
 
   if (notificationPreferences) {
-    for (const key of ['orderUpdates', 'promotions']) {
+    for (const key of ['orderUpdates', 'promotions', 'sms']) {
       if (typeof notificationPreferences[key] === 'boolean') user.notificationPreferences[key] = notificationPreferences[key];
     }
   }

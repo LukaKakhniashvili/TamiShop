@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { useCart } from '../context/CartContext';
+import { useStore } from '../context/StoreContext';
 import { t } from '../i18n';
 import Icon from './Icon';
 import { formatPrice } from './ui';
 
 export const PromoForm = ({ promo }) => {
   const { promoCode, setPromoCode } = useCart();
+  const { settings } = useStore();
   const [value, setValue] = useState('');
+  if (!settings.features.promotions && !promoCode) return null;
   if (promoCode) {
     return (
       <div className="promo">
@@ -54,11 +57,17 @@ export const Totals = ({ quote, children }) => (
       <Row key={b.bundleId} className="discount" label={`${t('კომპლექტი')}: ${b.title}`} value={`−${formatPrice(b.amount)}`} />
     ))}
     {quote.promoDiscount > 0 && <Row className="discount" label={t('პრომოკოდი')} value={`−${formatPrice(quote.promoDiscount)}`} />}
-    <Row label={t('მიწოდება')} value={!quote.delivery ? '-' : quote.delivery.cost > 0 ? formatPrice(quote.delivery.cost) : t('უფასო')} />
+    <Row label={quote.delivery?.type === 'pickup' ? t('გატანა') : t('მიწოდება')} value={!quote.delivery ? '-' : quote.delivery.baseCost > 0 ? formatPrice(quote.delivery.baseCost) : t('უფასო')} />
+    {quote.delivery?.discount > 0 && <Row className="discount" label={t('მიწოდების ფასდაკლება')} value={`−${formatPrice(quote.delivery.discount)}`} />}
     {children}
     <div className="summary-total">
       <span>{t('ჯამი')}</span>
       <strong>{formatPrice(quote.total)}</strong>
     </div>
+    {quote.orderIssue && (
+      <p className="field-error" role="alert">
+        {t('შეკვეთის მინიმალური თანხაა {sum}', { sum: formatPrice(quote.orderIssue.amount) })}
+      </p>
+    )}
   </div>
 );

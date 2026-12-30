@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { pagePath } from '../../constants';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useLists } from '../../context/ListsContext';
+import { useNotifications } from '../../context/NotificationsContext';
 import { useStore } from '../../context/StoreContext';
 import useTheme from '../../hooks/useTheme';
 import { t } from '../../i18n';
@@ -22,6 +24,7 @@ const Count = ({ n }) => (n > 0 ? <span className="count" aria-hidden="true" key
 const TopBar = () => {
   const { settings } = useStore();
   const { phone, email, address } = settings.contact;
+  const pages = settings.pages.filter((p) => p.inHeader);
   return (
     <aside className="topbar" aria-label={t('დამხმარე ბმულები')}>
       <div className="container">
@@ -34,7 +37,8 @@ const TopBar = () => {
         <nav aria-label={t('ინფორმაცია')}>
           <Link to="/offers">{t('შეთავაზებები')}</Link>
           <Link to="/brands">{t('ბრენდები')}</Link>
-          <Link to="/delivery">{t('მიწოდება')}</Link>
+          {pages.map((p) => <Link key={p.slug} to={pagePath(p.slug)}>{p.title}</Link>)}
+          {!pages.some((p) => p.slug === 'delivery') && <Link to="/delivery">{t('მიწოდება')}</Link>}
           {settings.hasFaq && <Link to="/faq">{t('ხშირი კითხვები')}</Link>}
           {(phone || email || address) && <Link to="/contact">{t('კონტაქტი')}</Link>}
         </nav>
@@ -83,6 +87,7 @@ const AccountMenu = () => {
           {item('/profile', 'user', t('ჩემი ანგარიში'))}
           {item('/profile?tab=orders', 'receipt', t('ჩემი შეკვეთები'))}
           {item('/profile?tab=addresses', 'pin', t('მისამართები'))}
+          {item('/profile?tab=security', 'lock', t('უსაფრთხოება'))}
           <button type="button" className="dropdown-item danger" onClick={logout}>
             <Icon name="logout" size={18} /> {t('გასვლა')}
           </button>
@@ -94,7 +99,8 @@ const AccountMenu = () => {
 
 const Header = () => {
   const { totalItems, setDrawerOpen } = useCart();
-  const { wishlist, compare } = useLists();
+  const { wishlist, compare, wishlistEnabled, compareEnabled } = useLists();
+  const { enabled: notificationsEnabled, unread } = useNotifications();
   const { user } = useAuth();
   const [theme, toggleTheme] = useTheme();
   const location = useLocation();
@@ -144,16 +150,27 @@ const Header = () => {
             <button type="button" className="head-action" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
               <Icon name={theme === 'light' ? 'moon' : 'sun'} size={21} />
             </button>
-            <Link to="/compare" className="head-action desktop-only" aria-label={t('შედარება ({n})', { n: compare.length })}>
-              <Icon name="compare" size={22} />
-              <Count n={compare.length} />
-              <span>{t('შედარება')}</span>
-            </Link>
-            <Link to="/wishlist" className="head-action desktop-only" aria-label={t('სურვილები ({n})', { n: wishlist.length })}>
-              <Icon name="heart" size={22} />
-              <Count n={wishlist.length} />
-              <span>{t('სურვილები')}</span>
-            </Link>
+            {compareEnabled && (
+              <Link to="/compare" className="head-action desktop-only" aria-label={t('შედარება ({n})', { n: compare.length })}>
+                <Icon name="compare" size={22} />
+                <Count n={compare.length} />
+                <span>{t('შედარება')}</span>
+              </Link>
+            )}
+            {wishlistEnabled && (
+              <Link to="/wishlist" className="head-action desktop-only" aria-label={t('სურვილები ({n})', { n: wishlist.length })}>
+                <Icon name="heart" size={22} />
+                <Count n={wishlist.length} />
+                <span>{t('სურვილები')}</span>
+              </Link>
+            )}
+            {notificationsEnabled && (
+              <Link to="/profile?tab=notifications" className="head-action" aria-label={t('შეტყობინებები ({n})', { n: unread })}>
+                <Icon name="bell" size={22} />
+                <Count n={unread} />
+                <span>{t('სიახლე')}</span>
+              </Link>
+            )}
             <button type="button" className="head-action" onClick={() => setDrawerOpen(true)} aria-label={t('კალათა ({n})', { n: totalItems })}>
               <Icon name="cart" size={22} />
               <Count n={totalItems} />
@@ -189,11 +206,13 @@ const Header = () => {
           <Count n={totalItems} />
           <span>{t('კალათა')}</span>
         </NavLink>
-        <NavLink to="/wishlist" className={bottomItem}>
-          <Icon name="heart" size={22} />
-          <Count n={wishlist.length} />
-          <span>{t('სურვილები')}</span>
-        </NavLink>
+        {wishlistEnabled && (
+          <NavLink to="/wishlist" className={bottomItem}>
+            <Icon name="heart" size={22} />
+            <Count n={wishlist.length} />
+            <span>{t('სურვილები')}</span>
+          </NavLink>
+        )}
         <NavLink to={user ? '/profile' : '/login'} className={bottomItem}>
           <Icon name="user" size={22} />
           <span>{user ? t('ანგარიში') : t('შესვლა')}</span>

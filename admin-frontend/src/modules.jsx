@@ -1,25 +1,57 @@
 import { lazy } from 'react';
+import { tr } from './utils/i18n';
 
 const page = (load, name = 'default') => lazy(() => load().then((m) => ({ default: m[name] })));
 const resource = (name) => page(() => import('./pages/resources'), name);
+const module = (path, ka, en, icon, permission, Page) => ({ path, icon, permission, Page, get label() { return tr(ka, en); } });
+const group = (key, ka, en, items) => ({ key, items, get label() { return tr(ka, en); } });
+
+/** შეტყობინებების ცენტრი ყველას უჩანს, ვისაც მინიმუმ ერთი მოვლენის ნახვის უფლება აქვს (backend/constants/notifications.js, STAFF_EVENTS) */
+export const NOTIFICATION_PERMISSIONS = ['orders.view', 'transactions.view', 'returns.view', 'refunds.view', 'inventory.view', 'notifications.history.view'];
 
 /** პანელის მოდულები — ერთადერთი წყარო როუტებისთვის, მენიუსთვის და შესვლის შემდეგ გადამისამართებისთვის. უფლებები: backend/constants/permissions.js */
-export const MODULES = [
-  { path: '/dashboard', label: 'მთავარი', icon: 'dashboard', permission: 'dashboard.view', Page: page(() => import('./pages/Dashboard')) },
-  { path: '/orders', label: 'შეკვეთები', icon: 'receipt', permission: 'orders.view', Page: page(() => import('./pages/AdminOrders')) },
-  { path: '/products', label: 'პროდუქტები', icon: 'box', permission: 'products.view', group: 'კატალოგი', Page: page(() => import('./pages/AdminProducts')) },
-  { path: '/categories', label: 'კატეგორიები', icon: 'grid', permission: 'categories.view', Page: page(() => import('./pages/AdminCategories')) },
-  { path: '/brands', label: 'ბრენდები', icon: 'tag', permission: 'brands.view', Page: resource('AdminBrands') },
-  { path: '/inventory', label: 'მარაგების მართვა', icon: 'list', permission: 'inventory.view', Page: page(() => import('./pages/Inventory')) },
-  { path: '/import-export', label: 'იმპორტი და ექსპორტი', icon: 'upload', permission: ['products.import', 'products.export', 'products.import.history.view'], Page: page(() => import('./pages/ImportExport')) },
-  { path: '/reviews', label: 'შეფასებები', icon: 'star', permission: 'reviews.view', Page: page(() => import('./pages/AdminReviews')) },
-  { path: '/banners', label: 'ბანერები', icon: 'monitor', permission: 'banners.view', group: 'მარკეტინგი', Page: resource('AdminBanners') },
-  { path: '/campaigns', label: 'კამპანიები', icon: 'clock', permission: 'campaigns.view', Page: resource('AdminCampaigns') },
-  { path: '/promo-codes', label: 'პრომოკოდები', icon: 'gift', permission: 'promo-codes.view', Page: resource('AdminPromoCodes') },
-  { path: '/bundles', label: 'კომპლექტები', icon: 'plus', permission: 'bundles.view', Page: resource('AdminBundles') },
-  { path: '/customers', label: 'კლიენტები', icon: 'users', permission: 'customers.view', group: 'ანგარიშები', Page: page(() => import('./pages/Customers')) },
-  { path: '/users', label: 'თანამშრომლები', icon: 'user', permission: 'staff.view', Page: page(() => import('./pages/Users')) },
-  { path: '/roles', label: 'როლები და უფლებები', icon: 'shield', permission: 'roles.view', Page: page(() => import('./pages/Roles')) },
-  { path: '/audit', label: 'აუდიტი', icon: 'list', permission: 'audit.view', group: 'სისტემა', Page: page(() => import('./pages/Audit')) },
-  { path: '/settings', label: 'მაღაზიის პარამეტრები', icon: 'settings', permission: 'settings.view', Page: page(() => import('./pages/AdminSettings')) },
+export const GROUPS = [
+  group('main', '', '', [module('/dashboard', 'მთავარი', 'Dashboard', 'dashboard', 'dashboard.view', page(() => import('./pages/Dashboard')))]),
+  group('commerce', 'გაყიდვები', 'Commerce', [
+    module('/orders', 'შეკვეთები', 'Orders', 'receipt', 'orders.view', page(() => import('./pages/AdminOrders'))),
+    module('/transactions', 'ტრანზაქციები', 'Transactions', 'card', 'transactions.view', page(() => import('./pages/Transactions'))),
+    module('/returns', 'დაბრუნება და გაცვლა', 'Returns and refunds', 'refresh', ['returns.view', 'refunds.view', 'return-reasons.view'], page(() => import('./pages/Returns'))),
+    module('/payment-methods', 'გადახდის მეთოდები', 'Payment methods', 'lock', 'payment-methods.view', page(() => import('./pages/PaymentMethods'))),
+    module('/delivery-methods', 'მიწოდების მეთოდები', 'Delivery methods', 'truck', 'shipping-methods.view', page(() => import('./pages/DeliveryMethods'))),
+    module('/delivery-locations', 'მიწოდების ლოკაციები', 'Delivery locations', 'pin', 'shipping-locations.view', page(() => import('./pages/Locations'))),
+    module('/pickup-locations', 'გატანის წერტილები', 'Pickup locations', 'home', 'pickup-locations.view', resource('AdminPickupLocations')),
+  ]),
+  group('catalog', 'კატალოგი', 'Catalog', [
+    module('/products', 'პროდუქტები', 'Products', 'box', 'products.view', page(() => import('./pages/AdminProducts'))),
+    module('/categories', 'კატეგორიები', 'Categories', 'grid', 'categories.view', page(() => import('./pages/AdminCategories'))),
+    module('/brands', 'ბრენდები', 'Brands', 'tag', 'brands.view', resource('AdminBrands')),
+    module('/inventory', 'მარაგების მართვა', 'Inventory', 'list', 'inventory.view', page(() => import('./pages/Inventory'))),
+    module('/import-export', 'იმპორტი და ექსპორტი', 'Import and export', 'upload', ['products.import', 'products.export', 'products.import.history.view'], page(() => import('./pages/ImportExport'))),
+  ]),
+  group('customers', 'კლიენტები', 'Customers', [
+    module('/customers', 'კლიენტები', 'Customers', 'users', 'customers.view', page(() => import('./pages/Customers'))),
+    module('/reviews', 'შეფასებები', 'Reviews', 'star', 'reviews.view', page(() => import('./pages/AdminReviews'))),
+  ]),
+  group('content', 'მარკეტინგი და შიგთავსი', 'Marketing and content', [
+    module('/homepage', 'მთავარი გვერდი', 'Homepage', 'monitor', 'homepage.view', page(() => import('./pages/HomepageBuilder'))),
+    module('/banners', 'ბანერები', 'Banners', 'camera', 'banners.view', resource('AdminBanners')),
+    module('/campaigns', 'კამპანიები', 'Campaigns', 'clock', 'campaigns.view', resource('AdminCampaigns')),
+    module('/promo-codes', 'პრომოკოდები', 'Promo codes', 'gift', 'promo-codes.view', resource('AdminPromoCodes')),
+    module('/bundles', 'კომპლექტები', 'Bundles', 'plus', 'bundles.view', resource('AdminBundles')),
+    module('/pages', 'გვერდები', 'Pages', 'file', 'pages.view', page(() => import('./pages/Pages'))),
+    module('/faq', 'ხშირი კითხვები', 'FAQ', 'info', 'faq.view', resource('AdminFaq')),
+    module('/media', 'მედიის ბიბლიოთეკა', 'Media library', 'image', 'media.view', page(() => import('./pages/MediaLibrary'))),
+  ]),
+  group('communications', 'კომუნიკაცია', 'Communications', [
+    module('/notifications', 'შეტყობინებები', 'Notifications', 'bell', NOTIFICATION_PERMISSIONS, page(() => import('./pages/Notifications'))),
+    module('/notification-templates', 'შეტყობინების შაბლონები', 'Notification templates', 'edit', 'notifications.view', page(() => import('./pages/NotificationTemplates'))),
+    module('/notification-history', 'გაგზავნის ისტორია', 'Delivery history', 'mail', 'notifications.history.view', page(() => import('./pages/NotificationHistory'))),
+  ]),
+  group('administration', 'ადმინისტრირება', 'Administration', [
+    module('/settings', 'მაღაზიის პარამეტრები', 'System settings', 'settings', 'settings.view', page(() => import('./pages/AdminSettings'))),
+    module('/users', 'თანამშრომლები', 'Staff', 'user', 'staff.view', page(() => import('./pages/Users'))),
+    module('/roles', 'როლები და უფლებები', 'Roles and permissions', 'shield', 'roles.view', page(() => import('./pages/Roles'))),
+    module('/audit', 'აუდიტი', 'Audit log', 'eye', 'audit.view', page(() => import('./pages/Audit'))),
+  ]),
 ];
+export const MODULES = GROUPS.flatMap((g) => g.items);

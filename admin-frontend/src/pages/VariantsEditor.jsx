@@ -3,8 +3,10 @@ import Img from '../components/Img';
 import { Field } from '../components/ui';
 import { errorText } from '../api/axios';
 import { useToast } from '../context/UIContext';
+import { MediaButton } from '../components/MediaPicker';
 import { Toggle, useUpload } from './fields';
 import SkuField, { generateSkus } from './SkuField';
+import { tr } from '../utils/i18n';
 
 /** API-ის ვარიანტები ↔ ფორმა: { keys: ['ფერი'], keysEn: ['Color'], rows: [{ values: ['შავი'], valuesEn: ['Black'], price, … }] } */
 export const toVariantForm = (variants = []) => {
@@ -44,16 +46,17 @@ const VariantImages = ({ images, onChange, disabled }) => {
   return (
     <div className="image-field">
       {images.map((src) => (
-        <button type="button" key={src} className="variant-img" disabled={disabled} onClick={() => onChange(images.filter((s) => s !== src))} aria-label="სურათის წაშლა" title="წაშლა">
+        <button type="button" key={src} className="variant-img" disabled={disabled} onClick={() => onChange(images.filter((s) => s !== src))} aria-label={tr('სურათის წაშლა', 'Delete image')} title={tr('წაშლა', 'Delete')}>
           <Img src={src} small />
         </button>
       ))}
       {!disabled && (
         <label className="btn btn-sm">
-          {uploading ? <span className="spinner" /> : <Icon name="upload" size={15} />} სურათი
+          {uploading ? <span className="spinner" /> : <Icon name="upload" size={15} />}{tr(' სურათი', ' Image')}
           <input type="file" accept="image/*" multiple className="sr-only" onChange={async (e) => onChange([...images, ...(await upload(e.target.files))])} />
         </label>
       )}
+      {!disabled && <MediaButton multiple onSelect={(urls) => onChange([...new Set([...images, ...urls])])} />}
     </div>
   );
 };
@@ -76,7 +79,7 @@ const VariantsEditor = ({ value, onChange, basePrice, access, parentSku, saved, 
       const skus = await generateSkus({ parent: parentSku, count: missingSkus, exclude: rows.map((r) => r.sku).filter(Boolean) });
       update({ rows: rows.map((r) => (r.sku ? r : { ...r, sku: skus.shift() || '' })) });
     } catch (err) {
-      toast({ type: 'error', title: 'SKU ვერ შეიქმნა', description: errorText(err) });
+      toast({ type: 'error', title: tr('SKU ვერ შეიქმნა', 'Could not create the SKU'), description: errorText(err) });
     }
   };
   const number = (row, i, name, label, props = {}) => (
@@ -85,26 +88,26 @@ const VariantsEditor = ({ value, onChange, basePrice, access, parentSku, saved, 
     </Field>
   );
   if (!keys.length) {
-    if (!access.variants) return <p className="muted">ვარიანტები არ არის.</p>;
+    if (!access.variants) return <p className="muted">{tr('ვარიანტები არ არის.', 'No variants.')}</p>;
     return (
       <button type="button" className="btn btn-sm" onClick={() => onChange({ keys: ['ფერი'], keysEn: ['Color'], rows: [] })}>
-        <Icon name="plus" size={16} /> ვარიანტების ჩართვა
+        <Icon name="plus" size={16} />{tr(' ვარიანტების ჩართვა', ' Turn on variants')}
       </button>
     );
   }
   return (
     <div className="form-stack">
-      <p className="muted">პროდუქტის ფასი და მარაგი ვარიანტებიდან გამოითვლება.</p>
+      <p className="muted">{tr('პროდუქტის ფასი და მარაგი ვარიანტებიდან გამოითვლება.', 'The product price and stock are calculated from its variants.')}</p>
       <div className="image-field">
         {keys.map((k, i) => (
           <span key={i} className="variant-key">
-            <input className="input input-sm" value={k} aria-label={`მახასიათებელი ${i + 1} (KA)`} onChange={(e) => update({ keys: at(keys, i, e.target.value) })} disabled={!access.variants} required />
-            <input className="input input-sm" value={keysEn[i] || ''} placeholder="EN" lang="en" aria-label={`მახასიათებელი ${i + 1} (EN)`} onChange={(e) => update({ keysEn: at(keysEn, i, e.target.value) })} disabled={!access.variants} />
+            <input className="input input-sm" value={k} aria-label={tr(`მახასიათებელი ${i + 1} (KA)`, `Attribute ${i + 1} (KA)`)} onChange={(e) => update({ keys: at(keys, i, e.target.value) })} disabled={!access.variants} required />
+            <input className="input input-sm" value={keysEn[i] || ''} placeholder="EN" lang="en" aria-label={tr(`მახასიათებელი ${i + 1} (EN)`, `Attribute ${i + 1} (EN)`)} onChange={(e) => update({ keysEn: at(keysEn, i, e.target.value) })} disabled={!access.variants} />
           </span>
         ))}
         {keys.length < 3 && access.variants && (
           <button type="button" className="btn btn-sm" onClick={() => update({ keys: [...keys, ''], keysEn: [...keysEn, ''] })}>
-            <Icon name="plus" size={15} /> მახასიათებელი
+            <Icon name="plus" size={15} />{tr(' მახასიათებელი', ' Attribute')}
           </button>
         )}
         <button
@@ -113,11 +116,11 @@ const VariantsEditor = ({ value, onChange, basePrice, access, parentSku, saved, 
           disabled={!access.variants}
           onClick={() => onChange(keys.length > 1 ? { keys: keys.slice(0, -1), keysEn: keysEn.slice(0, keys.length - 1), rows: rows.map((r) => ({ ...r, values: r.values.slice(0, keys.length - 1), valuesEn: r.valuesEn.slice(0, keys.length - 1) })) } : { keys: [], keysEn: [], rows: [] })}
         >
-          {keys.length > 1 ? 'ბოლოს მოხსნა' : 'ვარიანტების გამორთვა'}
+          {keys.length > 1 ? tr('ბოლოს მოხსნა', 'Remove the last one') : tr('ვარიანტების გამორთვა', 'Turn off variants')}
         </button>
         {access.sku && missingSkus > 0 && (
           <button type="button" className="btn btn-sm" onClick={generateMissing}>
-            <Icon name="sparkle" size={15} /> აკლია SKU: გენერაცია ({missingSkus})
+            <Icon name="sparkle" size={15} />{tr(' აკლია SKU: გენერაცია (', ' Missing SKU: generate (')}{missingSkus})
           </button>
         )}
       </div>
@@ -130,16 +133,16 @@ const VariantsEditor = ({ value, onChange, basePrice, access, parentSku, saved, 
                 <input className="input input-sm" disabled={!access.variants} value={row.valuesEn[n] || ''} placeholder="EN" lang="en" aria-label={`${k || '-'} (EN)`} onChange={(e) => setValueEn(i, n, e.target.value)} />
               </Field>
             ))}
-            {number(row, i, 'price', 'ფასი (₾)', { required: true, disabled: !access.price })}
-            {number(row, i, 'oldPrice', 'ძველი ფასი', { disabled: !access.price })}
-            {number(row, i, 'stockQuantity', 'მარაგი', { step: '1', disabled: !access.stock, placeholder: 'არ აღირიცხება' })}
+            {number(row, i, 'price', tr('ფასი (₾)', 'Price (₾)'), { required: true, disabled: !access.price })}
+            {number(row, i, 'oldPrice', tr('ძველი ფასი', 'Old price'), { disabled: !access.price })}
+            {number(row, i, 'stockQuantity', tr('მარაგი', 'Stock'), { step: '1', disabled: !access.stock, placeholder: tr('არ აღირიცხება', 'Not tracked') })}
           </div>
           <SkuField small label="SKU" value={row.sku} original={saved?.variants[row._id]} onChange={(sku) => setRow(i, { sku })} disabled={!access.sku} others={[parentSku, ...rows.filter((_, n) => n !== i).map((r) => r.sku)]} parent={parentSku} productId={productId} />
           <div className="variant-foot">
             <VariantImages disabled={!access.images} images={row.images} onChange={(images) => setRow(i, { images })} />
-            <Toggle checked={row.isActive} onChange={(isActive) => setRow(i, { isActive })} disabled={!access.variants}>აქტიური</Toggle>
-            {row.stockQuantity === '' && <Toggle checked={row.inStock} onChange={(inStock) => setRow(i, { inStock })} disabled={!access.stock}>მარაგშია</Toggle>}
-            <button type="button" className="icon-btn danger" disabled={!access.variants} aria-label="ვარიანტის წაშლა" onClick={() => update({ rows: rows.filter((_, n) => n !== i) })}>
+            <Toggle checked={row.isActive} onChange={(isActive) => setRow(i, { isActive })} disabled={!access.variants}>{tr('აქტიური', 'Active')}</Toggle>
+            {row.stockQuantity === '' && <Toggle checked={row.inStock} onChange={(inStock) => setRow(i, { inStock })} disabled={!access.stock}>{tr('მარაგშია', 'In stock')}</Toggle>}
+            <button type="button" className="icon-btn danger" disabled={!access.variants} aria-label={tr('ვარიანტის წაშლა', 'Delete variant')} onClick={() => update({ rows: rows.filter((_, n) => n !== i) })}>
               <Icon name="trash" size={16} />
             </button>
           </div>
@@ -151,7 +154,7 @@ const VariantsEditor = ({ value, onChange, basePrice, access, parentSku, saved, 
         disabled={!access.variants || !access.price}
         onClick={() => update({ rows: [...rows, { values: keys.map(() => ''), valuesEn: keys.map(() => ''), sku: '', price: rows.at(-1)?.price ?? basePrice ?? '', oldPrice: '', stockQuantity: 0, inStock: true, images: [], isActive: true }] })}
       >
-        <Icon name="plus" size={16} /> ვარიანტის დამატება
+        <Icon name="plus" size={16} />{tr(' ვარიანტის დამატება', ' Add variant')}
       </button>
     </div>
   );

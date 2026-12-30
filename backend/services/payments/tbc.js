@@ -50,7 +50,8 @@ const createPayment = async ({ order, amount, currency, returnUrl, callbackUrl }
 const STATUS_MAP = {
   Succeeded: 'paid',
   Failed: 'failed',
-  Expired: 'cancelled',
+  Expired: 'expired',
+  Processing: 'processing',
   CancelPaymentProcessCompleted: 'cancelled',
   Returned: 'failed',
   PartialReturned: 'failed',
@@ -66,6 +67,8 @@ const getPaymentStatus = async (sessionId) => {
     transactionId: data.transactionId,
     card: masked ? { brand: undefined, last4: masked.slice(-4) } : undefined,
     message: data.resultCode && data.status !== 'Succeeded' ? `TBC: ${data.resultCode}` : undefined,
+    amount: Number.isFinite(data.amount) ? data.amount : undefined,
+    currency: data.currency || undefined,
   };
 };
 

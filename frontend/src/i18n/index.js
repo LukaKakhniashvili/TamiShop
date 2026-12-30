@@ -13,6 +13,7 @@ const saved = (() => {
     return null;
   }
 })();
+export const hasSavedLanguage = Boolean(LANGUAGES[saved]);
 export const lang = LANGUAGES[saved] ? saved : 'ka';
 let dictionary = {};
 
@@ -30,7 +31,7 @@ const translateNumbered = (text) => {
 // სერვერის ტექსტი პროდუქტის სახელით: „iPhone: მოთხოვნილი რაოდენობა მარაგში არ არის."
 const translatePrefixed = (text) => {
   const at = String(text || '').indexOf(': ');
-  const rest = at > 0 && dictionary[text.slice(at + 2)];
+  const rest = at > 0 && (dictionary[text.slice(at + 2)] ?? translateNumbered(text.slice(at + 2)));
   return rest ? `${text.slice(0, at)}: ${rest}` : undefined;
 };
 const lookup = (text) => dictionary[text] ?? translateNumbered(text) ?? translatePrefixed(text);
@@ -42,6 +43,10 @@ export const t = (text, vars) => {
 };
 
 export const setLanguage = (next) => {
-  localStorage.setItem(KEY, next);
+  try {
+    localStorage.setItem(KEY, next);
+  } catch {
+    return; // შენახვის გარეშე გვერდის გადატვირთვა ენას ვერ შეცვლის
+  }
   window.location.reload();
 };

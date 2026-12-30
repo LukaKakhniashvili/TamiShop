@@ -6,15 +6,19 @@ import Icon from './Icon';
 import Img from './Img';
 import { QuantityStepper, formatPrice } from './ui';
 
+/** რაოდენობის შემცირებით გამოსწორებადი პრობლემა */
+const isQuantityIssue = (issue) => ['INSUFFICIENT_STOCK', 'QUANTITY_LIMIT'].includes(issue?.code);
+export const quantityIssueText = (issue, available) => (issue.code === 'QUANTITY_LIMIT' ? t('ერთ შეკვეთაში მაქსიმუმ {n} ცალი', { n: available }) : issue.code === 'INSUFFICIENT_STOCK' ? t('მარაგშია მხოლოდ {n} ცალი', { n: available }) : t(issue.message));
+
 /** კალათის ხაზები — კალათის გვერდი და drawer */
 const CartLines = ({ compact = false }) => {
   const { items, updateQuantity, removeFromCart } = useCart();
-  const { inWishlist, toggleWishlist } = useLists();
+  const { inWishlist, toggleWishlist, wishlistEnabled } = useLists();
   return (
     <ul className={`cart-items ${compact ? 'compact' : ''}`}>
       {items.map((item) => {
         const key = lineKey(item);
-        const blocked = item.issue && item.issue.code !== 'INSUFFICIENT_STOCK';
+        const blocked = item.issue && !isQuantityIssue(item.issue);
         const href = `/product/${item.slug || item.productId}${item.variantId ? `?variant=${item.variantId}` : ''}`;
         return (
           <li className={`cart-row ${blocked ? 'blocked' : ''}`} key={key}>
@@ -29,9 +33,9 @@ const CartLines = ({ compact = false }) => {
               {item.sku && !compact && <span className="cart-row-unit sku">{t('კოდი: {sku}', { sku: item.sku })}</span>}
               {item.issue && (
                 <span className="field-error" role="status">
-                  {item.issue.code === 'INSUFFICIENT_STOCK' ? (
+                  {isQuantityIssue(item.issue) ? (
                     <>
-                      {t('მარაგშია მხოლოდ {n} ცალი', { n: item.available })}{' '}
+                      {quantityIssueText(item.issue, item.available)}{' '}
                       <button type="button" className="link" onClick={() => updateQuantity(key, item.available)}>
                         {t('შემცირება')}
                       </button>
@@ -51,7 +55,7 @@ const CartLines = ({ compact = false }) => {
                     label={item.name}
                   />
                 )}
-                {!compact && !inWishlist(item.productId) && (
+                {!compact && wishlistEnabled && !inWishlist(item.productId) && (
                   <button
                     type="button"
                     className="remove-btn"

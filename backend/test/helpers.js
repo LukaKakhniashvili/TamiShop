@@ -12,7 +12,7 @@ const { Secret, TOTP } = require('otpauth');
 const { MongoMemoryReplSet } = require('mongodb-memory-server');
 const app = require('../app');
 const { signCustomerToken, signStaffToken } = require('../services/tokens');
-const models = Object.fromEntries(['User', 'Product', 'Category', 'Brand', 'Order', 'Review', 'Bundle', 'PromoCode', 'Banner', 'Promotion', 'StoreSettings', 'Image', 'Otp', 'StaffUser', 'StaffSession', 'StaffAudit', 'StaffMfaChallenge', 'StaffTrustedDevice', 'PhoneVerification', 'Wishlist', 'Role', 'InventoryMovement', 'SkuEntry', 'Counter', 'ImportPlan', 'ImportBatch', 'ImportRecord'].map((m) => [m, require(`../models/${m}`)]));
+const models = Object.fromEntries(['User', 'Product', 'Category', 'Brand', 'Order', 'Review', 'Bundle', 'PromoCode', 'Banner', 'Promotion', 'StoreSettings', 'Image', 'Otp', 'StaffUser', 'StaffSession', 'StaffAudit', 'Location', 'DeliveryMethod', 'PickupLocation', 'PaymentMethod', 'PaymentTransaction', 'PaymentEvent', 'Refund', 'ReturnReason', 'ReturnRequest', 'Notification', 'NotificationEvent', 'NotificationDelivery', 'NotificationTemplate', 'Page', 'FaqItem', 'Homepage', 'EmailChange', 'StaffMfaChallenge', 'StaffTrustedDevice', 'PhoneVerification', 'Wishlist', 'Role', 'InventoryMovement', 'SkuEntry', 'Counter', 'ImportPlan', 'ImportBatch', 'ImportRecord'].map((m) => [m, require(`../models/${m}`)]));
 const { withDependencies } = require('../constants/permissions');
 const { encrypt } = require('../services/staffMfa');
 const migrateRoles = require('../utils/migrateRoles');
@@ -111,7 +111,8 @@ const staffLogin = async (email, password = 'Passw0rd1') => {
 const makeBuyer = (fields = {}) => makeUser({ phone: '+995599123456', phoneVerified: true, ...fields });
 const makeCategory = (fields = {}) => models.Category.create({ name: `კატეგორია ${++n}`, slug: `cat-${n}`, ...fields });
 const makeProduct = async (fields = {}) => {
-  const p = await models.Product.create({ name: `პროდუქტი ${++n}`, slug: `p-${n}`, price: 100, stockQuantity: 10, ...fields });
+  const category = fields.category || (await models.Category.findOne({ slug: 'default-cat' })) || (await makeCategory({ slug: 'default-cat' }));
+  const p = await models.Product.create({ name: `პროდუქტი ${++n}`, slug: `p-${n}`, price: 100, stockQuantity: 10, ...fields, category: category._id || category });
   await reindexProducts({ _id: p._id });
   return p;
 };

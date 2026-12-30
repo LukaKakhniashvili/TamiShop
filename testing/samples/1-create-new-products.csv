@@ -1,0 +1,5 @@
+﻿template_version,row_type,sku,name_ka,name_en,category,price,stock_quantity,status,parent_sku,options
+1,product,IMP-MUG-01,იმპორტირებული ფინჯანი,Imported mug,cups,19.9,40,active,,
+1,product,IMP-TEE,იმპორტირებული მაისური,Imported T-shirt,mens-t-shirts,,,active,,
+1,variant,IMP-TEE-M,,,,49,10,active,IMP-TEE,ზომა | Size | M
+1,variant,IMP-TEE-L,,,,49,5,active,IMP-TEE,ზომა | Size | L

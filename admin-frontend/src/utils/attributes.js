@@ -1,3 +1,5 @@
+import { tr } from './i18n';
+
 /*
  * კატეგორიის მახასიათებლები ფორმებში. წესები იგივეა, რაც სერვერზე (backend/services/attributes.js): აქ მხოლოდ ჩვენებისა და
  * მინიშნებისთვის, საბოლოოდ ყოველთვის სერვერი ამოწმებს.
@@ -117,6 +119,6 @@ export const variantKeys = (variants) => new Set((variants?.rows?.length ? varia
 export const attributesProblem = (attributes, form, stored) => {
   if (!attributes) return null;
   const extra = incompatibleRows(attributes, form.attributes, stored).filter((r) => !r.saved);
-  if (extra.length) return `ამ კატეგორიას არ შეესაბამება: ${extra.map((r) => `${r.def?.label || r.row.key} - ${r.row.value}`).join(', ')}. მოხსენით ეს მნიშვნელობები ან აირჩიეთ სხვა კატეგორია.`;
+  if (extra.length) return tr(`ამ კატეგორიას არ შეესაბამება: ${extra.map((r) => `${r.def?.label || r.row.key} - ${r.row.value}`).join(', ')}. მოხსენით ეს მნიშვნელობები ან აირჩიეთ სხვა კატეგორია.`, `Does not match this category: ${extra.map((r) => `${r.def?.label || r.row.key} - ${r.row.value}`).join(', ')}. Remove these values or choose another category.`);
   return null;
 };

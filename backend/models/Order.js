@@ -1,6 +1,6 @@
 const mongoose = require('mongoose');
 const { PAYMENT_METHODS, PAYMENT_BANKS, PAYMENT_STATUSES } = require('../constants/checkout');
-const { ORDER_STATUSES } = require('../constants/orderStatus');
+const { ORDER_STATUSES, FULFILLMENT_STATUSES, RETURN_SUMMARIES } = require('../constants/orderStatus');
 
 const orderItemSchema = new mongoose.Schema(
   {
@@ -23,6 +23,12 @@ const orderItemSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const str = { type: String, default: '' };
+/** გატანისას საცხოვრებელი მისამართი საჭირო არ არის */
+function needsAddress() {
+  return this.delivery?.type !== 'pickup';
+}
+
 const orderSchema = new mongoose.Schema(
   {
     // ადამიანისთვის წაკითხვადი ნომერი (მაგ. AR-260930-4K7QA; ძველებს აქვთ TM-); ძველ შეკვეთებს შეიძლება არ ჰქონდეთ
@@ -40,6 +46,7 @@ const orderSchema = new mongoose.Schema(
       bundle: { type: Number, default: 0 },
       promo: { type: Number, default: 0 },
       promoCode: { type: String },
+      exchange: { type: Number, default: 0 }, // გაცვლა: დაბრუნებული ნივთების ღირებულება, რომელიც ამ შეკვეთას ეკლება
     },
 
     customerInfo: {
@@ -48,11 +55,23 @@ const orderSchema = new mongoose.Schema(
       phone: { type: String, required: true },
       email: { type: String, default: '', lowercase: true, trim: true },
       address: {
-        city: { type: String, required: true },
+        city: { type: String, required: needsAddress },
         // დეტალური მისამართი: ქუჩა, სახლი, ბინა...
-        street: { type: String, required: true },
+        street: { type: String, required: needsAddress },
         details: { type: String, default: '' },
         postalCode: { type: String, default: '' },
+        building: str,
+        apartment: str,
+        floor: str,
+        // ადგილის სახელები შეკვეთის მომენტში; ძველ შეკვეთებს მხოლოდ city აქვთ
+        cityEn: str,
+        country: str,
+        countryEn: str,
+        region: str,
+        regionEn: str,
+        area: str,
+        areaEn: str,
+        locationId: str,
       },
       // თუ მიმღები სხვა ადამიანია
       recipient: { name: { type: String, default: '' }, phone: { type: String, default: '' } },
@@ -66,12 +85,43 @@ const orderSchema = new mongoose.Schema(
       cost: { type: Number, default: 0 },
       estimate: { type: String },
       estimateEn: { type: String },
+      type: { type: String, enum: ['delivery', 'pickup'], default: 'delivery' },
+      baseCost: { type: Number }, // ტარიფი ფასდაკლებამდე
+      discount: { type: Number, default: 0 },
+      freeReason: { type: String, enum: ['threshold', 'promo', null] },
+      minTime: { type: Number },
+      maxTime: { type: Number },
+      timeUnit: { type: String },
+      instructions: { type: String },
+      instructionsEn: { type: String },
+      // გატანის წერტილის ასლი
+      pickup: { type: new mongoose.Schema({ id: String, name: String, nameEn: String, address: String, addressEn: String, city: String, cityEn: String, phone: String, email: String, workingHours: String, workingHoursEn: String, instructions: String, instructionsEn: String }, { _id: false }), default: undefined },
+    },
+
+    // მიწოდების მდგომარეობა — შეკვეთისა და გადახდის სტატუსისგან დამოუკიდებელი (constants/orderStatus.js)
+    fulfillment: {
+      status: { type: String, enum: FULFILLMENT_STATUSES },
+      at: { type: Date },
+      courier: str,
+      trackingNumber: str,
+      trackingUrl: str,
+      dispatchedAt: { type: Date },
+      estimatedAt: { type: Date },
+      deliveredAt: { type: Date },
+      internalNote: str,
+      customerNote: str,
     },
 
     // ბარათის მონაცემებს მხოლოდ ბანკი იღებს. აქ ინახება მხოლოდ ბანკის სესიის ID,
     // ტრანზაქციის ID და (თუ ბანკი აბრუნებს) ბარათის ბრენდი/ბოლო 4 ციფრი.
     payment: {
-      method: { type: String, enum: Object.keys(PAYMENT_METHODS) },
+      // exchange — ჩანაცვლების შეკვეთა, რომელსაც დამატებითი გადახდა არ სჭირდება
+      method: { type: String, enum: [...Object.keys(PAYMENT_METHODS), 'exchange'] },
+      // სახელი და ინსტრუქცია შეკვეთის მომენტში
+      label: { type: String },
+      labelEn: { type: String },
+      instructions: { type: String },
+      instructionsEn: { type: String },
       status: { type: String, enum: PAYMENT_STATUSES, default: 'pending' },
       provider: { type: String, enum: [...Object.keys(PAYMENT_BANKS), 'mock'] },
       mode: { type: String, enum: ['live', 'sandbox'] },
@@ -102,6 +152,7 @@ const orderSchema = new mongoose.Schema(
             actor: { type: String, enum: ['admin', 'customer', 'system'] },
             admin: { type: mongoose.Schema.Types.ObjectId, ref: 'StaffUser' },
             adminName: String,
+            reason: String,
           },
           { _id: false }
         ),
@@ -109,6 +160,21 @@ const orderSchema = new mongoose.Schema(
       default: [],
     },
     termsAcceptedAt: { type: Date },
+    // რომელი პოლიტიკის რომელ ვერსიას დაეთანხმა. ჩანაწერი შემდეგ აღარ იცვლება
+    acknowledgements: { type: [new mongoose.Schema({ page: mongoose.Schema.Types.ObjectId, slug: String, title: String, version: Number, language: String, at: Date }, { _id: false })], default: undefined },
+    // დაბრუნების წესი შეკვეთის მომენტში (services/returns.js)
+    returnPolicy: { type: new mongoose.Schema({ enabled: Boolean, periodDays: Number, statuses: [String], exchanges: Boolean, page: String, version: Number }, { _id: false }), default: undefined },
+    language: { type: String, enum: ['ka', 'en'] }, // რომელ ენაზე გააფორმა კლიენტმა — შეტყობინებებისთვის
+
+    assignee: { staff: { type: mongoose.Schema.Types.ObjectId, ref: 'StaffUser' }, name: String, at: Date },
+    // internal კლიენტს არასდროს ეგზავნება (services/orderAccess.js)
+    notes: { type: [new mongoose.Schema({ text: { type: String, required: true, maxlength: 1000 }, visibility: { type: String, enum: ['internal', 'customer'], required: true }, staff: { type: mongoose.Schema.Types.ObjectId, ref: 'StaffUser' }, staffName: String, at: { type: Date, default: Date.now } })], default: undefined },
+
+    // დაბრუნებისა და თანხის დაბრუნების შეჯამება; წყარო — returns და refunds კოლექციები
+    returnStatus: { type: String, enum: RETURN_SUMMARIES },
+    refundedTotal: { type: Number },
+    // ჩანაცვლების შეკვეთა: რომელი შეკვეთისა და მოთხოვნის გაცვლაა
+    exchangeOf: { order: { type: mongoose.Schema.Types.ObjectId, ref: 'Order' }, orderNumber: String, returnRequest: { type: mongoose.Schema.Types.ObjectId, ref: 'ReturnRequest' }, returnNumber: String },
 
     // შიდა მდგომარეობა — ერთჯერადი ეფექტების დასაცავად (services/orderInventory.js)
     // stockReserved — შეკვეთას მარაგი უჭირავს (რეზერვი ან ჩამოწერა). inventory.state: reserved → deducted | released | restocked | not_returned.
@@ -133,6 +199,8 @@ const orderSchema = new mongoose.Schema(
 );
 
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ user: 1, createdAt: -1 });
+orderSchema.index({ 'assignee.staff': 1, status: 1 }, { sparse: true });
 orderSchema.index({ 'discounts.promoCode': 1 }, { sparse: true });
 orderSchema.index({ reservationExpiresAt: 1 }, { sparse: true });
 

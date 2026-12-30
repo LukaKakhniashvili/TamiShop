@@ -10,10 +10,11 @@ import { useConfirmAction, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import { longDateTime, shortDate } from '../utils/date';
 import { downloadFile } from '../utils/download';
+import { tr } from '../utils/i18n';
 
 const PAGE_SIZE = 10;
 const emptyFilters = { search: '', status: '', from: '', to: '' };
-const AccountStatus = ({ active }) => <span className={`pill ${active ? 'pill-success' : 'pill-danger'}`}>{active ? 'აქტიური' : 'გამორთული'}</span>;
+const AccountStatus = ({ active }) => <span className={`pill ${active ? 'pill-success' : 'pill-danger'}`}>{active ? tr('აქტიური', 'Active') : tr('გამორთული', 'Inactive')}</span>;
 
 const CustomerModal = ({ id, onClose, onChanged }) => {
   const { can } = useAuth();
@@ -25,11 +26,11 @@ const CustomerModal = ({ id, onClose, onChanged }) => {
     const isActive = c.isActive === false;
     setSaving(true);
     try {
-      const done = await confirmAction(() => api.put(`/customer-status-update/${id}`, { isActive }), { level: isActive ? 'none' : 'confirmation', title: 'ანგარიშის გათიშვა', message: `${c.email} ვეღარ შევა მაღაზიაში და ვერ შეუკვეთავს.`, confirmText: 'გათიშვა' });
+      const done = await confirmAction(() => api.put(`/customer-status-update/${id}`, { isActive }), { level: isActive ? 'none' : 'confirmation', title: tr('ანგარიშის გათიშვა', 'Deactivate account'), message: tr(`${c.email} ვეღარ შევა მაღაზიაში და ვერ შეუკვეთავს.`, `${c.email} will no longer be able to sign in or order in the store.`), confirmText: tr('გათიშვა', 'Deactivate') });
       if (!done) return setSaving(false);
       setData({ ...c, isActive });
       onChanged(id, { isActive });
-      toast({ title: isActive ? 'ანგარიში გააქტიურდა' : 'ანგარიში გაითიშა' });
+      toast({ title: isActive ? tr('ანგარიში გააქტიურდა', 'Account activated') : tr('ანგარიში გაითიშა', 'Account deactivated') });
     } catch (err) {
       toast({ type: 'error', title: errorText(err) });
     }
@@ -38,11 +39,11 @@ const CustomerModal = ({ id, onClose, onChanged }) => {
   const active = c?.isActive !== false;
   const footer = c && can(active ? 'customers.deactivate' : 'customers.activate') && (
     <button type="button" className={`btn ${active ? 'btn-danger' : 'btn-primary'}`} onClick={toggle} disabled={saving}>
-      {saving && <span className="spinner" />} {active ? 'ანგარიშის გათიშვა' : 'გააქტიურება'}
+      {saving && <span className="spinner" />} {active ? tr('ანგარიშის გათიშვა', 'Deactivate account') : tr('გააქტიურება', 'Activate')}
     </button>
   );
   return (
-    <Overlay open onClose={onClose} side="center" title="კლიენტი" footer={footer}>
+    <Overlay open onClose={onClose} side="center" title={tr('კლიენტი', 'Customer')} footer={footer}>
       {error ? (
         <LoadError error={error} reload={reload} />
       ) : !c ? (
@@ -50,16 +51,16 @@ const CustomerModal = ({ id, onClose, onChanged }) => {
       ) : (
         <div className="form-stack">
           <dl className="summary-details">
-            <div><dt>სახელი და გვარი</dt><dd>{c.firstName} {c.lastName}</dd></div>
-            <div><dt>ელ. ფოსტა</dt><dd>{c.email}</dd></div>
-            <div><dt>ტელეფონი</dt><dd>{c.phone ? `${c.phone}${c.phoneVerified ? ' · დადასტურებული' : ''}` : '-'}</dd></div>
-            <div><dt>სტატუსი</dt><dd><AccountStatus active={active} /></dd></div>
-            <div><dt>რეგისტრაცია</dt><dd>{longDateTime(c.createdAt)}</dd></div>
+            <div><dt>{tr('სახელი და გვარი', 'Full name')}</dt><dd>{c.firstName} {c.lastName}</dd></div>
+            <div><dt>{tr('ელ. ფოსტა', 'Email')}</dt><dd>{c.email}</dd></div>
+            <div><dt>{tr('ტელეფონი', 'Phone')}</dt><dd>{c.phone ? `${c.phone}${c.phoneVerified ? tr(' · დადასტურებული', ' · verified') : ''}` : '-'}</dd></div>
+            <div><dt>{tr('სტატუსი', 'Status')}</dt><dd><AccountStatus active={active} /></dd></div>
+            <div><dt>{tr('რეგისტრაცია', 'Registered')}</dt><dd>{longDateTime(c.createdAt)}</dd></div>
             {c.addresses.map((a) => (
-              <div key={a._id}><dt>{a.label || 'მისამართი'}</dt><dd>{[a.city, a.street, a.details].filter(Boolean).join(', ')}</dd></div>
+              <div key={a._id}><dt>{a.label || tr('მისამართი', 'Address')}</dt><dd>{[a.city, a.street, a.details].filter(Boolean).join(', ')}</dd></div>
             ))}
           </dl>
-          {c.orders && <h3 className="card-title">შეკვეთები ({c.orderCount})</h3>}
+          {c.orders && <h3 className="card-title">{tr('შეკვეთები (', 'Orders (')}{c.orderCount})</h3>}
           {c.orders && <ul className="recent-orders">
             {c.orders.map((o) => (
               <li key={o._id}>
@@ -71,7 +72,7 @@ const CustomerModal = ({ id, onClose, onChanged }) => {
                 <strong>{formatPrice(o.totalPrice)}</strong>
               </li>
             ))}
-            {!c.orders.length && <li className="muted">შეკვეთები ჯერ არ არის</li>}
+            {!c.orders.length && <li className="muted">{tr('შეკვეთები ჯერ არ არის', 'No orders yet')}</li>}
           </ul>}
         </div>
       )}
@@ -112,10 +113,10 @@ const Customers = () => {
     setExporting(true);
     try {
       await downloadFile('/customer-export', Object.fromEntries(Object.entries(filters).filter(([, v]) => v.trim())));
-      toast({ title: 'ექსპორტი დასრულდა' });
+      toast({ title: tr('ექსპორტი დასრულდა', 'Export complete') });
     } catch (err) {
       const empty = err.response?.data?.code === 'EXPORT_EMPTY';
-      toast({ type: empty ? 'info' : 'error', title: empty ? 'კლიენტები ვერ მოიძებნა' : 'ექსპორტი ვერ მოხერხდა', description: errorText(err) });
+      toast({ type: empty ? 'info' : 'error', title: empty ? tr('კლიენტები ვერ მოიძებნა', 'No customers found') : tr('ექსპორტი ვერ მოხერხდა', 'Export failed'), description: errorText(err) });
     } finally {
       setExporting(false);
     }
@@ -125,31 +126,31 @@ const Customers = () => {
     <div>
       <div className="admin-head">
         <div>
-          <h1>კლიენტები</h1>
-          <p>მაღაზიაში რეგისტრირებული მომხმარებლები{data ? ` - ${data.length}` : ''}</p>
+          <h1>{tr('კლიენტები', 'Customers')}</h1>
+          <p>{tr('მაღაზიაში რეგისტრირებული მომხმარებლები', 'Registered store users')}{data ? ` - ${data.length}` : ''}</p>
         </div>
         {can('customers.export') && (
           <button type="button" className="btn" onClick={exportCustomers} disabled={exporting}>
-            {exporting ? <span className="spinner" /> : <Icon name="download" size={18} />} კლიენტების ექსპორტი (CSV)
+            {exporting ? <span className="spinner" /> : <Icon name="download" size={18} />}{tr(' კლიენტების ექსპორტი (CSV)', ' Export customers (CSV)')}
           </button>
         )}
       </div>
       <div className="card filters">
         <div className="filters-grid">
-          <Field label="ძიება">
-            <input className="input input-sm" type="search" placeholder="სახელი, ელ. ფოსტა ან ტელეფონი..." value={filters.search} onChange={setFilter('search')} />
+          <Field label={tr('ძიება', 'Search')}>
+            <input className="input input-sm" type="search" placeholder={tr('სახელი, ელ. ფოსტა ან ტელეფონი...', 'Name, email or phone...')} value={filters.search} onChange={setFilter('search')} />
           </Field>
-          <Field label="ანგარიშის სტატუსი">
+          <Field label={tr('ანგარიშის სტატუსი', 'Account status')}>
             <select className="select input-sm" value={filters.status} onChange={setFilter('status')}>
-              <option value="">ყველა</option>
-              <option value="active">აქტიური</option>
-              <option value="inactive">გამორთული</option>
+              <option value="">{tr('ყველა', 'All')}</option>
+              <option value="active">{tr('აქტიური', 'Active')}</option>
+              <option value="inactive">{tr('გამორთული', 'Inactive')}</option>
             </select>
           </Field>
-          <Field label="რეგისტრაცია თარიღიდან">
+          <Field label={tr('რეგისტრაცია თარიღიდან', 'Registered from')}>
             <input className="input input-sm" type="date" value={filters.from} onChange={setFilter('from')} />
           </Field>
-          <Field label="რეგისტრაცია თარიღამდე">
+          <Field label={tr('რეგისტრაცია თარიღამდე', 'Registered until')}>
             <input className="input input-sm" type="date" value={filters.to} onChange={setFilter('to')} />
           </Field>
         </div>
@@ -161,11 +162,11 @@ const Customers = () => {
           <table className="table">
             <thead>
               <tr>
-                <th>კლიენტი</th>
-                <th>ტელეფონი</th>
-                <th>მისამართი</th>
-                <th>სტატუსი</th>
-                <th>რეგისტრაცია</th>
+                <th>{tr('კლიენტი', 'Customer')}</th>
+                <th>{tr('ტელეფონი', 'Phone')}</th>
+                <th>{tr('მისამართი', 'Address')}</th>
+                <th>{tr('სტატუსი', 'Status')}</th>
+                <th>{tr('რეგისტრაცია', 'Registered')}</th>
               </tr>
             </thead>
             <tbody>
@@ -182,7 +183,7 @@ const Customers = () => {
                   </td>
                   <td className="nowrap">
                     {u.phone || '-'}
-                    {u.phone && u.phoneVerified && <span className="sub">დადასტურებული</span>}
+                    {u.phone && u.phoneVerified && <span className="sub">{tr('დადასტურებული', 'Verified')}</span>}
                   </td>
                   <td>{u.address?.city && u.address?.street ? `${u.address.city}, ${u.address.street}` : '-'}</td>
                   <td><AccountStatus active={u.isActive !== false} /></td>
@@ -191,7 +192,7 @@ const Customers = () => {
               ))}
               {!customers.length && (
                 <tr>
-                  <td colSpan="5" className="empty">კლიენტები ვერ მოიძებნა</td>
+                  <td colSpan="5" className="empty">{tr('კლიენტები ვერ მოიძებნა', 'No customers found')}</td>
                 </tr>
               )}
             </tbody>

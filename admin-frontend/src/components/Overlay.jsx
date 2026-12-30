@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Icon from './Icon';
+import { tr } from '../utils/i18n';
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 let locks = 0;
@@ -45,7 +46,7 @@ const Panel = ({ onClose, side, title, className = '', children, footer }) => {
       <div className={`overlay-panel ${className}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={ref}>
         <header className="overlay-head">
           <strong>{title}</strong>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="დახურვა">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={tr('დახურვა', 'Close')}>
             <Icon name="x" size={20} />
           </button>
         </header>

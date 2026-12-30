@@ -28,6 +28,8 @@ const MOVEMENTS = {
   release: { ka: 'რეზერვის გათავისუფლება', en: 'Reservation released' },
   deduct: { ka: 'შეკვეთით ჩამოწერა', en: 'Order stock deduction' },
   restock: { ka: 'გაუქმებული შეკვეთის დაბრუნება', en: 'Order cancellation restock' },
+  return: { ka: 'კლიენტის დაბრუნება', en: 'Customer return' },
+  return_damaged: { ka: 'დაბრუნდა დაზიანებული', en: 'Returned damaged' },
   import: { ka: 'იმპორტი', en: 'Import adjustment' },
   tracking_off: { ka: 'აღრიცხვის გამორთვა', en: 'Tracking disabled' },
 };

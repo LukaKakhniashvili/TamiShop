@@ -73,9 +73,12 @@ test('გადატანის შემდეგ: ვარიანტი�
   const placed = await h.post('order-create', orderBody([line(variantProduct, 1, variantId)]), { token: buyer.token });
   assert.deepEqual([placed.status, placed.data.items[0].variantLabel, await stock()], [201, 'წითელი', 3]);
 
+  // დასრულებული შეკვეთა აღარ უქმდება; გაგზავნილის გაუქმებისას ძველი ჩამოწერილი მარაგი ბრუნდება
+  assert.equal((await h.put(`order-status-update/${order._id}`, { status: 'cancelled', stockReturned: true }, { token: admin.token })).data.code, 'INVALID_STATUS_TRANSITION');
+  await h.Order.collection.updateOne({ _id: order._id }, { $set: { status: 'shipped' } });
   const { data } = await h.put(`order-status-update/${order._id}`, { status: 'cancelled', stockReturned: true }, { token: admin.token });
   assert.equal(await stock(), 4);
-  assert.deepEqual(data.statusHistory.map((e) => [e.from, e.status, e.adminName]), [['pending', 'processing', 'გია'], ['processing', 'completed', 'გია'], ['completed', 'cancelled', 'გია']]);
+  assert.deepEqual(data.statusHistory.map((e) => [e.from, e.status, e.adminName]), [['pending', 'processing', 'გია'], ['processing', 'completed', 'გია'], ['shipped', 'cancelled', 'გია']]);
   assert.equal((await h.get(`product-details/${plain._id}`)).data.brand.name, 'Arigato Home');
   const review = (await h.get(`review-list/${plain._id}`)).data;
   assert.deepEqual([review.total, review.reviews[0].text, review.reviews[0].isVerifiedPurchase], [1, 'კარგია', true]);

@@ -1,30 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import api, { errorText } from '../api/axios';
+import api from '../api/axios';
 import Icon from '../components/Icon';
 import Img from '../components/Img';
 import RichTextEditor from '../components/RichTextEditor';
 import { Field, formatPrice } from '../components/ui';
-import { useToast } from '../context/UIContext';
+import { MediaButton } from '../components/MediaPicker';
+import { tr } from '../utils/i18n';
+import { useUpload } from '../utils/upload';
+import { fromDateTimeInput, toDateTimeInput } from '../utils/date';
 import { TRANSLATION, isMissing, translationOf } from '../utils/translation';
 
-export const uploadImage = async (file) => (await api.post('/image-upload', file, { headers: { 'Content-Type': file.type } })).data.url;
-
-/** ფაილების ატვირთვა სერვერზე; upload(files) → მისამართები (ვერ ატვირთული გამოტოვებულია შეტყობინებით) */
-export const useUpload = () => {
-  const toast = useToast();
-  const [uploading, setUploading] = useState(false);
-  const upload = async (files) => {
-    const images = [...files].filter((f) => f.type.startsWith('image/'));
-    if (!images.length) return [];
-    setUploading(true);
-    const results = await Promise.allSettled(images.map(uploadImage));
-    setUploading(false);
-    const failed = results.find((r) => r.status === 'rejected');
-    if (failed) toast({ type: 'error', title: 'სურათი ვერ აიტვირთა', description: errorText(failed.reason) });
-    return results.filter((r) => r.status === 'fulfilled').map((r) => r.value);
-  };
-  return [uploading, upload];
-};
+export { useUpload };
 
 export const Toggle = ({ checked, onChange, disabled = false, children }) => (
   <label className="switch">
@@ -34,7 +20,7 @@ export const Toggle = ({ checked, onChange, disabled = false, children }) => (
   </label>
 );
 
-const MISSING_HINT = 'თარგმანი აკლია - საიტზე გამოჩნდება ქართული';
+const missingHint = () => tr('თარგმანი აკლია - საიტზე გამოჩნდება ქართული', 'No translation yet - the store will show Georgian');
 
 /** ტექსტი ორ ენაზე გვერდიგვერდ: name და nameEn. ინგლისური არასავალდებულოა. onChange({ ველი: მნიშვნელობა }) */
 export const BilingualField = ({ label, name, form, onChange, required, hint, multiline = false, placeholder, ...props }) => {
@@ -48,7 +34,7 @@ export const BilingualField = ({ label, name, form, onChange, required, hint, mu
   return (
     <div className="bilingual">
       <Field label={`${label} (KA)`} required={required} hint={hint}>{input(name, { required, placeholder })}</Field>
-      <Field label={`${label} (EN)`} hint={isMissing(form[name], form[en]) ? MISSING_HINT : undefined}>{input(en, { lang: 'en' })}</Field>
+      <Field label={`${label} (EN)`} hint={isMissing(form[name], form[en]) ? missingHint() : undefined}>{input(en, { lang: 'en' })}</Field>
     </div>
   );
 };
@@ -58,13 +44,13 @@ export const BilingualRichText = ({ value, valueEn, onChange, onChangeEn }) => {
   const [lang, setLang] = useState('ka');
   return (
     <div className="form-stack rich-bilingual">
-      <div className="language-tabs" role="group" aria-label="ტექსტის ენა">
+      <div className="language-tabs" role="group" aria-label={tr('ტექსტის ენა', 'Text language')}>
         {[['ka', 'ქართული'], ['en', 'English']].map(([code, label]) => (
           <button key={code} type="button" className={`btn btn-sm ${lang === code ? 'btn-primary' : ''}`} aria-pressed={lang === code} onClick={() => setLang(code)}>
             {label}
           </button>
         ))}
-        {isMissing(value, valueEn) && <span className="field-hint">{MISSING_HINT}</span>}
+        {isMissing(value, valueEn) && <span className="field-hint">{missingHint()}</span>}
       </div>
       <div hidden={lang !== 'ka'}><RichTextEditor defaultValue={value} onChange={onChange} /></div>
       <div hidden={lang !== 'en'} lang="en"><RichTextEditor defaultValue={valueEn} onChange={onChangeEn} /></div>
@@ -74,12 +60,12 @@ export const BilingualRichText = ({ value, valueEn, onChange, onChangeEn }) => {
 
 export const TranslationPill = ({ item }) => {
   const [label, pill] = translationOf(item);
-  return <span className={`pill no-dot ${pill}`} title={`ინგლისური: ${label}`}>EN {{ full: '✓', partial: '½' }[item.translationStatus] || '-'}<span className="sr-only"> {label}</span></span>;
+  return <span className={`pill no-dot ${pill}`} title={tr(`ინგლისური: ${label}`, `English: ${label}`)}>EN {{ full: '✓', partial: '½' }[item.translationStatus] || '-'}<span className="sr-only"> {label}</span></span>;
 };
 export const TranslationFilter = ({ value, onChange }) => (
-  <Field label="თარგმანი">
+  <Field label={tr('თარგმანი', 'Translation')}>
     <select className="select input-sm" value={value} onChange={(e) => onChange(e.target.value)}>
-      <option value="">ყველა</option>
+      <option value="">{tr('ყველა', 'All')}</option>
       {Object.entries(TRANSLATION).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
     </select>
   </Field>
@@ -93,7 +79,7 @@ export const ImageField = ({ label, hint, value, onChange }) => {
       <div className="image-field">
         {value && <Img src={value} small />}
         <label className="btn btn-sm">
-          {uploading ? <span className="spinner" /> : <Icon name="upload" size={16} />} {value ? 'შეცვლა' : 'ატვირთვა'}
+          {uploading ? <span className="spinner" /> : <Icon name="upload" size={16} />} {value ? tr('შეცვლა', 'Replace') : tr('ატვირთვა', 'Upload')}
           <input
             type="file"
             accept="image/*"
@@ -105,9 +91,10 @@ export const ImageField = ({ label, hint, value, onChange }) => {
             }}
           />
         </label>
+        <MediaButton onSelect={([url]) => onChange(url)} />
         {value && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => onChange('')}>
-            წაშლა
+            {tr('წაშლა', 'Remove')}
           </button>
         )}
       </div>
@@ -142,14 +129,14 @@ export const ProductPicker = ({ label, hint, value = [], onChange, exclude }) =>
             <li key={p._id}>
               <Img src={p.image} small />
               <span>{p.name}</span>
-              <button type="button" className="icon-btn" aria-label={`${p.name} - ამოღება`} onClick={() => onChange(value.filter((x) => x._id !== p._id))}>
+              <button type="button" className="icon-btn" aria-label={`${p.name} - ${tr('ამოღება', 'remove')}`} onClick={() => onChange(value.filter((x) => x._id !== p._id))}>
                 <Icon name="x" size={16} />
               </button>
             </li>
           ))}
         </ul>
       )}
-      <input className="input input-sm" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="მოძებნეთ სახელით ან კოდით" aria-label={`${label}: ძებნა`} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
+      <input className="input input-sm" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder={tr('მოძებნეთ სახელით ან კოდით', 'Search by name or code')} aria-label={`${label}: ${tr('ძებნა', 'search')}`} onKeyDown={(e) => e.key === 'Enter' && e.preventDefault()} />
       {options.length > 0 && (
         <ul className="picker-options">
           {options.map((p) => (
@@ -174,13 +161,8 @@ export const ProductPicker = ({ label, hint, value = [], onChange, exclude }) =>
   );
 };
 
-// datetime-local ↔ ISO, ადმინის ლოკალურ დროში
-const toLocal = (iso) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-};
-export const DateTimeInput = ({ value, onChange }) => <input className="input" type="datetime-local" value={toLocal(value)} onChange={(e) => onChange(e.target.value ? new Date(e.target.value).toISOString() : '')} />;
+/** თბილისის დრო; ინახება UTC-ში */
+export const DateTimeInput = ({ value, onChange }) => <input className="input" type="datetime-local" value={toDateTimeInput(value)} onChange={(e) => onChange(fromDateTimeInput(e.target.value))} />;
 
 /** სტრიქონების რედაქტორი (მახასიათებლები, ფილტრები, FAQ). cols — რამდენი ველია ერთ ხაზში; columns: [{ key, placeholder, list?, multiline? }]; list — მინიშნებები: მასივი ან (row) => მასივი */
 export const RowsEditor = ({ rows, onChange, columns, addLabel, cols = columns.length }) => {
@@ -212,7 +194,7 @@ export const RowsEditor = ({ rows, onChange, columns, addLabel, cols = columns.l
               ))}
             </datalist>
           ))}
-          <button type="button" className="icon-btn danger" aria-label="წაშლა" onClick={() => onChange(rows.filter((_, n) => n !== i))}>
+          <button type="button" className="icon-btn danger" aria-label={tr('წაშლა', 'Delete')} onClick={() => onChange(rows.filter((_, n) => n !== i))}>
             <Icon name="trash" size={16} />
           </button>
         </div>
@@ -248,6 +230,7 @@ const INPUTS = {
 };
 /** ველი კონფიგურაციით — AdminCrud */
 export const FormField = ({ field, form, value, onChange, onPatch }) => {
+  if (field.render) return field.render({ form, value, onChange, onPatch });
   if (field.bilingual) return <BilingualField label={field.label} name={field.name} form={form} onChange={onPatch} required={field.required} hint={field.hint} placeholder={field.placeholder} multiline={field.type === 'textarea'} />;
   if (field.type === 'toggle') return <Toggle checked={value} onChange={onChange}>{field.label}</Toggle>;
   if (field.type === 'image') return <ImageField label={field.label} hint={field.hint} value={value} onChange={onChange} />;
