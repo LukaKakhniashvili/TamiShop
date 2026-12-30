@@ -2,6 +2,7 @@
 const { test, before, after } = require('node:test');
 const assert = require('node:assert/strict');
 const h = require('./helpers');
+const { insertLegacyNotifications } = require('./legacyNotifications');
 const outbox = require('../services/notifications/outbox');
 const { orderBody, line } = h;
 
@@ -43,6 +44,30 @@ test('კლიენტი მხოლოდ საკუთარს ხე�
   await h.post(`notification-read/${data.items[0]._id}`, {}, a);
   assert.equal((await h.get('notification-count', a)).data.unread, 0);
   assert.equal((await h.get('notification-list')).status, 401);
+});
+
+test('წინა ვერსიის შეტყობინებები (key-ის გარეშე) ახალ ცენტრს არ უშლის და უცვლელი რჩება', async () => {
+  const buyer = await h.makeBuyer();
+  const [staffBefore, legacy] = [(await h.get('admin-notification-list', as())).data, await insertLegacyNotifications(buyer.user._id, 5)];
+  const list = async (query = '') => (await h.get(`notification-list${query}`, buyer)).data;
+  assert.deepEqual([(await list()).total, (await h.get('notification-count', buyer)).data.unread], [0, 0]);
+
+  // ერთი მოვლენის პარალელური დამუშავება: ერთი შეტყობინება
+  await outbox.emit('customer.registered', { key: 'reg-legacy', user: buyer.user._id });
+  await Promise.all([outbox.processOutbox(), outbox.processOutbox(), outbox.processOutbox()]);
+  await h.waitFor(() => h.NotificationEvent.findOne({ key: 'reg-legacy', status: 'done' }));
+  const shown = await list('?unread=true');
+  assert.deepEqual([shown.total, shown.unread], [1, 1]);
+
+  assert.equal((await h.post(`notification-read/${legacy[0]._id}`, {}, buyer)).status, 404);
+  assert.equal((await h.post('notification-read-all', {}, buyer)).data.unread, 0);
+  const staff = await h.get('admin-notification-list', as());
+  assert.deepEqual([staff.status, staff.data.items.filter((n) => !n.event).length], [200, 0]);
+  assert.ok(staff.data.total <= staffBefore.total + 1);
+  await h.post('admin-notification-read', {}, as());
+  const collection = h.Notification.collection;
+  assert.deepEqual(await collection.find({ key: { $exists: false } }).sort({ _id: 1 }).toArray(), legacy);
+  await collection.deleteMany({ _id: { $in: legacy.map((n) => n._id) } });
 });
 
 test('თანამშრომლის შეტყობინება მხოლოდ შესაბამისი უფლებით ჩანს', async () => {

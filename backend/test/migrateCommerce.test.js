@@ -4,6 +4,7 @@ const mongoose = require('mongoose');
 const h = require('./helpers');
 const { invalidate } = require('../utils/configCache');
 const { confirmWriteTarget } = require('../utils/dbTarget');
+const { insertLegacyNotifications } = require('./legacyNotifications');
 const { REGIONS, plan, print, apply, verify } = require('../utils/migrateCommerce');
 const { GEORGIAN_CITIES } = require('../constants/checkout');
 const { orderBody, line } = h;
@@ -92,4 +93,79 @@ test('არასწორი მონაცემი ყველაფერ
   const connection = (name) => ({ db: { databaseName: name }, host: 'x' });
   assert.throws(() => confirmWriteTarget(connection('tamishop_dev'), [], { authorizedDb: 'tamishop_dev' }), /confirm-db/);
   assert.throws(() => confirmWriteTarget(connection('tamishop'), ['--confirm-db=tamishop'], { authorizedDb: 'tamishop_dev' }), /აკრძალულია/);
+});
+
+test('წინა ვერსიის შეტყობინებები (key-ის გარეშე) მიგრაციას არ აჩერებს და უცვლელი რჩება', async () => {
+  const Notification = h.Notification;
+  await raw('notifications').dropIndex('key_1');
+  const legacy = await insertLegacyNotifications(buyer.user._id, 254);
+  const lines = [];
+  const before = await dump();
+  const report = await plan();
+  print(report, (l) => lines.push(l));
+  assert.equal(await dump(), before);
+  assert.deepEqual([report.blockers, report.indexes.missing], [[], ['notifications.key_1']]);
+  assert.match(lines.join('\n'), /254 ძველი სტრუქტურის ჩანაწერი უცვლელი რჩება[^]*createdAt_1[^]*წაშლის/);
+  assert.ok(!(await raw('notifications').indexes()).some((i) => i.name === 'key_1'), 'საცდელი გაშვება ინდექსს არ ქმნის');
+
+  await apply(quiet);
+  await apply(quiet);
+  assert.deepEqual(await verify(quiet), []);
+  assert.deepEqual(await raw('notifications').find().sort({ _id: 1 }).toArray(), legacy);
+  const fresh = { key: 'x:customer', audience: 'customer', user: buyer.user._id, event: 'order.confirmed', title: 'x' };
+  await Notification.create(fresh);
+  await assert.rejects(Notification.create(fresh), { code: 11000 });
+  await assert.rejects(Notification.create({ ...fresh, key: undefined }), /key/);
+  const plan_ = JSON.stringify((await raw('notifications').find({ key: 'x:customer' }).explain()).queryPlanner.winningPlan);
+  assert.ok(plan_.includes('key_1') && !plan_.includes('COLLSCAN'), plan_);
+});
+
+test('ინდექსის კონფლიქტი წინასწარ ჩანს და ბაზა უცვლელი რჩება', async () => {
+  const { checkIndexes } = require('../utils/indexPreflight');
+  const col = raw('notifications');
+  const restore = async () => {
+    await col.dropIndex('key_1').catch(() => {});
+    await h.Notification.createIndexes();
+  };
+  const stopped = async (pattern) => {
+    const before = await dump();
+    const indexes = JSON.stringify(await col.indexes());
+    assert.match((await plan()).blockers.join('\n'), pattern);
+    await assert.rejects(apply(quiet), /ბაზა უცვლელია/);
+    assert.deepEqual([await dump(), JSON.stringify(await col.indexes())], [before, indexes]);
+  };
+  try {
+    await col.dropIndex('key_1');
+    await col.insertMany([{ key: 'same' }, { key: 'same' }, { key: 'other' }]);
+    await stopped(/notifications: უნიკალური ინდექსი „key_1" ვერ შეიქმნება - 2 ჩანაწერში 1 მნიშვნელობა მეორდება/);
+    await col.deleteMany({});
+    await col.createIndex({ key: 1 }, { unique: true });
+    await stopped(/„key_1" სხვა პარამეტრებით უკვე არსებობს/);
+    await col.dropIndex('key_1');
+    await col.createIndex({ key: 1 }, { unique: true, partialFilterExpression: { key: { $gt: '' } }, name: 'custom' });
+    await stopped(/სხვა სახელით უკვე არსებობს: „custom"/);
+    await col.dropIndex('custom');
+  } finally {
+    await restore();
+  }
+
+  // ჩვეულებრივი, sparse და შედგენილი უნიკალური ინდექსი: შემოწმება იმავეს ამბობს, რასაც MongoDB
+  const { connection } = mongoose;
+  const schema = new mongoose.Schema({ a: String, b: String }, { autoIndex: false, autoCreate: false });
+  const cases = [
+    [{ a: 1 }, { unique: true }, [{ b: '1' }, { a: null }], 1],
+    [{ a: 1 }, { unique: true, sparse: true }, [{ b: '1' }, { b: '2' }], 0],
+    [{ a: 1 }, { unique: true, sparse: true }, [{ a: null }, { a: null }], 1],
+    [{ a: 1, b: 1 }, { unique: true }, [{ a: 'x', b: '1' }, { a: 'x', b: '2' }], 0],
+    [{ a: 1, b: 1 }, { unique: true }, [{ a: 'x' }, { a: 'x', b: null }], 1],
+  ];
+  for (const [i, [keys, options, docs, expected]] of cases.entries()) {
+    const Model = connection.model(`IndexCase${i}`, schema.clone().index(keys, options), `index_case_${i}`);
+    assert.deepEqual((await checkIndexes([Model])).problems, []);
+    await Model.collection.insertMany(docs);
+    assert.equal((await checkIndexes([Model])).problems.length, expected, `შემთხვევა ${i}`);
+    assert.equal(await Model.createIndexes().then(() => 0, () => 1), expected, `MongoDB, შემთხვევა ${i}`);
+    await Model.collection.drop();
+    connection.deleteModel(`IndexCase${i}`);
+  }
 });

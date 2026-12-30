@@ -30,10 +30,13 @@ const { legacy } = require('../services/paymentMethods');
 const { ensureTransaction } = require('../services/refunds');
 const { cleanHtml } = require('./sanitize');
 const { confirmWriteTarget } = require('./dbTarget');
+const { checkIndexes } = require('./indexPreflight');
 const { inTransaction } = require('./transaction');
 
 const AUTHORIZED_DB = 'tamishop_dev';
 const NEW_MODELS = [Location, DeliveryMethod, PaymentMethod, Page, Page.PageRevision, FaqItem, ReturnReason, PaymentTransaction, ...['PickupLocation', 'PaymentEvent', 'Refund', 'ReturnRequest', 'NotificationEvent', 'Notification', 'NotificationDelivery', 'NotificationTemplate', 'Homepage', 'EmailChange'].map((m) => require(`../models/${m}`))];
+/** არსებული კოლექციები, რომლებსაც ამ რელიზში სქემა შეეცვალა: მიგრაცია არ ეხება, ინდექსები კი მოწმდება */
+const CHANGED_MODELS = [Order, StoreSettings, ...['Image', 'PromoCode', 'User'].map((m) => require(`../models/${m}`))];
 /** შინაარსიდან მიღებული ID: იგივე ჩანაწერი მეორედ ვერ ჩაიწერება */
 const stableId = (...parts) => new mongoose.Types.ObjectId(crypto.createHash('sha256').update(parts.join('|')).digest('hex').slice(0, 24));
 
@@ -115,11 +118,14 @@ const plan = async ({ transactions = false, session = null } = {}) => {
     const codes = s.docs.map((d) => d.code || d.slug || String(d._id));
     if (new Set(codes).size !== codes.length) blockers.push(`${s.name}: კოდი მეორდება`);
   }
+  // ტრანზაქციაში ინდექსების სია არ იკითხება; იქამდე უკვე შემოწმებულია
+  const indexes = session ? { problems: [], missing: [], notes: [] } : await checkIndexes([...NEW_MODELS, ...CHANGED_MODELS]);
+  blockers.push(...indexes.problems);
   const paid = transactions ? (await Order.find({ 'payment.status': 'paid' }).session(session).select('_id').lean()).map((o) => o._id) : [];
   const covered = new Set((await PaymentTransaction.distinct('order', { order: { $in: paid } }).session(session)).map(String));
   const orders = paid.filter((id) => !covered.has(String(id)));
   const [orderCount, imports] = await Promise.all([Order.countDocuments().session(session), ImportBatch.countDocuments({ status: 'completed' }).session(session)]);
-  return { steps, blockers, transactions, orders, orderCount, imports, writes: steps.filter((s) => !s.exists).reduce((n, s) => n + s.docs.length, 0) + orders.length };
+  return { steps, blockers, indexes, transactions, orders, orderCount, imports, writes: steps.filter((s) => !s.exists).reduce((n, s) => n + s.docs.length, 0) + orders.length };
 };
 
 const print = (r, log = console.log) => {
@@ -130,6 +136,8 @@ const print = (r, log = console.log) => {
   log(`გადახდის ჩანაწერები: ${r.transactions ? `შეიქმნება ${r.orders.length} (უკვე გადახდილი შეკვეთები)` : 'არ იქმნება (--with-transactions)'}`);
   log(`უცვლელი რჩება: შეკვეთები (${r.orderCount}), პროდუქტები, კატეგორიები, ბრენდები, მარაგი, მომხმარებლები, როლები, პარამეტრები`);
   log(`კატალოგის იმპორტები (${r.imports}): გავლენა არ აქვს - გაუქმება იმავე პირობებით შეიძლება`);
+  log(`ინდექსები: ${r.indexes.missing.length ? `შესაქმნელია ${r.indexes.missing.length} (${r.indexes.missing.join(', ')})` : 'ყველა ადგილზეა'}`);
+  r.indexes.notes.forEach((n) => log(`    ! ${n}`));
   log(r.blockers.length ? `შეუძლებელია:\n${r.blockers.map((b) => `  ✗ ${b}`).join('\n')}` : `შემაფერხებელი არ არის; ჩაიწერება: ${r.writes}`);
 };
 
@@ -144,7 +152,9 @@ const apply = async ({ log = console.log, ...options } = {}) => {
   // კოლექცია და ინდექსი ტრანზაქციამდე: უნიკალურობა პარალელურ გაშვებასაც აჩერებს
   for (const Model of NEW_MODELS) {
     await Model.createCollection();
-    await Model.createIndexes();
+    await Model.createIndexes().catch((err) => {
+      throw new Error(`${Model.collection.name}: ინდექსი ვერ შეიქმნა (${err.message}). არსებული ჩანაწერები უცვლელია, კონფიგურაცია არ ჩაწერილა`);
+    });
   }
   if (!initial.writes) {
     log('ყველაფერი უკვე ადგილზეა - ბაზა უცვლელია');
@@ -179,7 +189,7 @@ const apply = async ({ log = console.log, ...options } = {}) => {
 
 const verify = async ({ log = console.log, ...options } = {}) => {
   const r = await plan(options);
-  const problems = [...r.blockers, ...r.steps.filter((s) => !s.exists && s.docs.length).map((s) => `ცარიელია: ${s.name}`), ...(r.orders.length ? [`გადახდის ჩანაწერი არ აქვს: ${r.orders.length} შეკვეთა`] : [])];
+  const problems = [...r.blockers, ...r.indexes.missing.map((i) => `ინდექსი არ არსებობს: ${i}`), ...r.steps.filter((s) => !s.exists && s.docs.length).map((s) => `ცარიელია: ${s.name}`), ...(r.orders.length ? [`გადახდის ჩანაწერი არ აქვს: ${r.orders.length} შეკვეთა`] : [])];
   if (!problems.length) {
     const ids = new Set((await Location.find().select('_id').lean()).map((l) => String(l._id)));
     const orphans = await Location.countDocuments({ type: { $ne: 'country' }, parent: { $nin: [...ids] } });

@@ -3,7 +3,7 @@ const mongoose = require('mongoose');
 /** შეტყობინება აპლიკაციაში. კლიენტისა მხოლოდ მისია (user); თანამშრომლისას მხოლოდ permission-ის მფლობელი ხედავს */
 const notificationSchema = new mongoose.Schema(
   {
-    key: { type: String, required: true, unique: true },
+    key: { type: String, required: true },
     audience: { type: String, enum: ['customer', 'staff'], required: true },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
     permission: { type: String },
@@ -20,6 +20,9 @@ const notificationSchema = new mongoose.Schema(
   },
   { collection: 'notifications' }
 );
+// კოლექციაში წინა ვერსიის შეტყობინებებიცაა, key-ის გარეშე: უნიკალურობა მხოლოდ ტექსტურ key-ს ეხება.
+// $gt: '' და არა $type: 'string' — მეორეს შემთხვევაში key-ით ძებნა ინდექსს ვერ იყენებს
+notificationSchema.index({ key: 1 }, { unique: true, partialFilterExpression: { key: { $gt: '' } } });
 notificationSchema.index({ user: 1, createdAt: -1 });
 notificationSchema.index({ user: 1, readAt: 1 });
 notificationSchema.index({ audience: 1, permission: 1, createdAt: -1 });
