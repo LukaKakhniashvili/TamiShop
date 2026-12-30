@@ -7,7 +7,7 @@
 | ჩანაწერი | ველები |
 |---|---|
 | პროდუქტი | `name`, `shortDescription`, `description`, `warranty`, `features[].text`, `specifications[].key/value`, `attributes[].value`, `variants[].options[].key/value` |
-| კატეგორია | `name`, `description`, `filterConfiguration[].label` |
+| კატეგორია | `name`, `description`, `filterConfiguration[]`: `label`, `unit`, `values[].value`, `cardSuffix`; `searchAliases[].text` ([დეტალები](category-attributes-search.md)) |
 | ბრენდი | `name`, `description` |
 | ბანერი | `title`, `subtitle`, `ctaText` |
 | კამპანია | `title`, `description` |

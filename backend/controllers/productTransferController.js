@@ -7,6 +7,7 @@ const { hasPermission, recordAudit, staffName } = require('../middleware/auth');
 const { LIMITS, MODES, PLAN_MINUTES } = require('../constants/transfer');
 const { STOCK_STATUSES } = require('../constants/inventory');
 const { buildConditions, combine } = require('./productController');
+const { loadCategoryTree } = require('../services/categoryTree');
 const { statusOf } = require('../services/transfer/columns');
 const { exportFile, templateFile } = require('../services/transfer/exporter');
 const { readFile } = require('../services/transfer/fileReader');
@@ -39,10 +40,10 @@ const exportProducts = asyncHandler(async (req, res) => {
 });
 
 // @route GET /api/product-import-template?format=
-const downloadTemplate = (req, res) => {
+const downloadTemplate = asyncHandler(async (req, res) => {
   const format = formatOf(req.query.format);
-  sendFile(res, templateFile(format), 'arigato_products_template_v1', format);
-};
+  sendFile(res, templateFile(format, await loadCategoryTree()), 'arigato_products_template_v1', format);
+});
 
 const fileNameOf = (req) => {
   let name = '';
@@ -94,6 +95,7 @@ const executeImport = asyncHandler(async (req, res) => {
     context, can,
     actor: { staff: req.staff._id, staffName: staffName(req.staff) },
     onSku: (product, { previous, next }) => recordAudit(req, req.staff, 'product-sku-change', product._id, product.name, { previous: { sku: previous }, next: { sku: next } }),
+    onAttributes: (product, { previous, next }) => recordAudit(req, req.staff, 'product-attribute-update', product._id, product.name, { previous: previous.split('\n').filter(Boolean), next: next.split('\n').filter(Boolean) }),
     onFinish: (status, result) => recordAudit(req, req.staff, 'product-import-finish', batch._id, `${batch.fileName}: ${status}`, { next: result, ...(status === 'completed' ? {} : { result: 'failed' }) }),
   });
 });

@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import api, { errorText } from '../api/axios';
 import Icon from '../components/Icon';
 import Img from '../components/Img';
-import { Alert, Field, Submit } from '../components/ui';
+import { Alert, Field, Submit, Tabs } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
-import { inheritedFilters } from '../utils/categoryFilters';
+import { useConfirm } from '../context/UIContext';
+import { attributesPayload, rebase } from '../utils/attributes';
+import { ATTRIBUTE_TEXT } from '../utils/attributeText';
 import { CATEGORY_ICONS, categoryIcon } from '../utils/categoryIcon';
 import { visibilityOf } from '../utils/categoryNavigation';
+import CategoryAttributes from './CategoryAttributes';
 import { BilingualField, ImageField, RowsEditor, Toggle } from './fields';
 
-const GENERAL = { name: '', nameEn: '', description: '', descriptionEn: '', parentId: '', icon: '', image: '', filterConfiguration: [] };
+const GENERAL = { name: '', nameEn: '', description: '', descriptionEn: '', parentId: '', icon: '', image: '', searchAliases: [] };
 const NAVIGATION = { showInCatalog: true, order: '', isFeatured: false, homeOrder: '' };
 const pick = (source, defaults) => Object.fromEntries(Object.keys(defaults).map((k) => [k, source?.[k] ?? defaults[k]]));
 
@@ -46,8 +49,21 @@ const Preview = ({ t, form, ancestors, isNew }) => {
   );
 };
 
+/** რომელ პროდუქტებს ეხება მახასიათებლის ცვლილება (სერვერის 409 ATTRIBUTE_IMPACT) */
+const ImpactList = ({ a, lang, impact }) => (
+  <>
+    {impact.map((i) => (
+      <span key={`${i.key}-${i.reason}`} className="impact-row">
+        <strong>{(lang === 'en' && i.labelEn) || i.label}</strong> {a.impact[i.reason]}{i.values.length > 0 && ` (${i.values.slice(0, 5).join(', ')})`} · {a.products(i.products)}
+        <small>{i.examples.slice(0, 3).join(', ')}{i.products > 3 && ' ...'}</small>
+      </span>
+    ))}
+    <span className="impact-row">{a.impactKept}</span>
+  </>
+);
+
 /** category — რედაქტირება; parent — ახალი ქვეკატეგორია; ორივეს გარეშე — ახალი მთავარი */
-const CategoryForm = ({ t, tree, category, parent, onSaved, onCancel }) => {
+const CategoryForm = ({ t, lang, tree, category, parent, onSaved, onCancel }) => {
   const { can } = useAuth();
   const [form, setForm] = useState(() => (category ? { ...pick(category, { ...GENERAL, ...NAVIGATION }), isActive: category.isActive } : { ...GENERAL, ...NAVIGATION, parentId: parent?._id || '', isActive: can('categories.activate') }));
   const [saving, setSaving] = useState(false);
@@ -58,10 +74,38 @@ const CategoryForm = ({ t, tree, category, parent, onSaved, onCancel }) => {
   const canNavigation = can('categories.navigation.manage');
   const patch = (changes) => setForm((f) => ({ ...f, ...changes }));
 
+  const a = ATTRIBUTE_TEXT[lang];
+  const confirm = useConfirm();
+  const canAttributes = can('categories.attributes.view');
+  const rights = { manage: can('categories.attributes.manage'), activate: can('categories.attributes.activate'), filters: can('categories.filters.manage'), cards: can('categories.cards.manage') };
+  const [tab, setTab] = useState('general'); // general | attributes
+  const [details, setDetails] = useState({}); // GET /category-attribute-details + შეუნახავი ცვლილებები
+  const stored = useRef(null); // რა იყო შენახული: უცვლელი კონფიგურაცია არ იგზავნება, რომ სხვისი ცვლილება არ გადაიწეროს
+  const loadAttributes = useCallback(async () => {
+    if (!canAttributes) return;
+    try {
+      const { data } = await api.get('/category-attribute-details', { params: { category: category?._id, parent: form.parentId || '' } });
+      stored.current ??= { attributes: JSON.stringify(attributesPayload(data.attributes)), cardSpecLimit: data.cardSpecLimit };
+      setDetails((d) => (d.attributes ? { ...data, attributes: rebase(d.attributes, data.attributes), cardSpecLimit: d.cardSpecLimit } : data));
+    } catch {
+      setDetails((d) => ({ ...d, error: true }));
+    }
+  }, [canAttributes, category?._id, form.parentId]);
+  useEffect(() => {
+    loadAttributes();
+  }, [loadAttributes]);
+
   const ancestors = form.parentId ? tree.path(form.parentId) : [];
-  const parentFilters = inheritedFilters(tree.all, form.parentId);
   const parents = tree.rows.filter((c) => !category || !tree.path(c._id).some((x) => x._id === category._id));
 
+  const attributeChanges = () => {
+    if (!details.attributes || details.error) return {};
+    const rows = attributesPayload(details.attributes);
+    return {
+      ...(JSON.stringify(rows) !== stored.current.attributes ? { filterConfiguration: rows } : {}),
+      ...(details.cardSpecLimit !== stored.current.cardSpecLimit ? { cardSpecLimit: details.cardSpecLimit } : {}),
+    };
+  };
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
@@ -69,9 +113,18 @@ const CategoryForm = ({ t, tree, category, parent, onSaved, onCancel }) => {
     // ნავიგაციიდან მხოლოდ შეცვლილი ველი იგზავნება: ფორმის გახსნის შემდეგ სხვისი გადალაგება არ უნდა დაიკარგოს
     const initial = pick(category, NAVIGATION);
     const navigation = Object.fromEntries(Object.keys(NAVIGATION).filter((k) => String(form[k]) !== String(initial[k])).map((k) => [k, form[k]]));
-    const payload = { ...(canFields ? pick(form, GENERAL) : {}), ...(canStatus ? { isActive: form.isActive } : {}), ...(canNavigation ? navigation : {}) };
+    const payload = { ...(canFields ? pick(form, GENERAL) : {}), ...(canStatus ? { isActive: form.isActive } : {}), ...(canNavigation ? navigation : {}), ...attributeChanges() };
+    const save = (extra) => (category ? api.put(`/category-update/${category._id}`, { ...payload, ...extra }) : api.post('/category-create', payload));
     try {
-      await (category ? api.put(`/category-update/${category._id}`, payload) : api.post('/category-create', payload));
+      try {
+        await save();
+      } catch (err) {
+        const { code, impact } = err.response?.data || {};
+        if (code !== 'ATTRIBUTE_IMPACT') throw err;
+        const sure = await confirm({ title: a.impactTitle, message: <ImpactList a={a} lang={lang} impact={impact} />, confirmText: a.impactConfirm, cancelText: a.cancel });
+        if (!sure) return setSaving(false);
+        await save({ confirmAttributeImpact: true });
+      }
       onSaved(form);
     } catch (err) {
       setError(errorText(err));
@@ -83,7 +136,17 @@ const CategoryForm = ({ t, tree, category, parent, onSaved, onCancel }) => {
   return (
     <form className="card card-pad form-stack category-form" onSubmit={submit}>
       <h2 className="card-title">{category ? t.formEdit : t.formAdd}</h2>
+      <Tabs
+        active={tab}
+        onChange={setTab}
+        tabs={[
+          { id: 'general', label: a.generalTab, icon: 'edit' },
+          ...(canAttributes ? [{ id: 'attributes', label: a.tab, icon: 'tag', count: details.attributes?.length }] : []),
+        ]}
+      />
       <Alert>{error}</Alert>
+      {tab === 'attributes' && <CategoryAttributes t={a} lang={lang} state={details} rights={rights} hasParent={Boolean(form.parentId)} onChange={(changes) => setDetails((d) => ({ ...d, ...changes }))} onRetry={loadAttributes} />}
+      <div className="form-stack" hidden={tab !== 'general'}>
       <Section title={t.general}>
         <fieldset className="plain form-stack" disabled={!canFields}>
           <BilingualField label={t.name} name="name" form={form} onChange={patch} required maxLength={120} />
@@ -132,13 +195,13 @@ const CategoryForm = ({ t, tree, category, parent, onSaved, onCancel }) => {
       </Section>
       <Preview t={t} form={form} ancestors={ancestors} isNew={!category} />
 
-      <Section title={t.filters} disabled={!canFields}>
+      <Section title={a.aliases} disabled={!canFields}>
         <div className="field">
-          <span className="field-hint">{t.filtersHint}</span>
-          {parentFilters.length > 0 && <span className="field-hint">{t.filtersInherited(parentFilters.map((f) => f.label).join(', '))}</span>}
-          <RowsEditor rows={form.filterConfiguration} onChange={(filterConfiguration) => patch({ filterConfiguration })} addLabel={t.addFilter} columns={['key', 'label', 'labelEn', 'unit'].map((key, i) => ({ key, placeholder: t.filterColumns[i] }))} />
+          <span className="field-hint">{a.aliasesHint}</span>
+          <RowsEditor rows={form.searchAliases} onChange={(searchAliases) => patch({ searchAliases })} addLabel={a.addAlias} columns={['text', 'textEn'].map((key, i) => ({ key, placeholder: a.aliasColumns[i] }))} />
         </div>
       </Section>
+      </div>
 
       <div className="form-actions">
         <Submit loading={saving} className="btn-primary">{category ? t.save : t.create}</Submit>

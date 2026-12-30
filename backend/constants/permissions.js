@@ -42,6 +42,7 @@ const MODULES = [
       op('stock.update', 'მარაგის შეცვლა', 'Change stock', 'რაოდენობა და ხელმისაწვდომობა, ვარიანტებისაც', 'Quantity and availability, including variants'),
       op('images.manage', 'სურათების მართვა', 'Manage images', 'ატვირთვა, წაშლა და მთავარი სურათი', 'Upload, removal and the main image'),
       op('variants.manage', 'ვარიანტების მართვა', 'Manage variants', 'ვარიანტის დამატება, წაშლა და თვისებები. ახალ ვარიანტს ფასის უფლებაც სჭირდება', 'Add, remove and edit variants. A new variant also needs the price permission'),
+      op('attributes.manage', 'მახასიათებლების შევსება', 'Manage attribute values', 'კატეგორიის მახასიათებლების მნიშვნელობები პროდუქტზე, იმპორტითაც', 'Values of category attributes on a product, including by import', { optIn: true, trackDenied: true }),
       op('sku.manage', 'SKU-ს მართვა', 'Manage SKU', 'პროდუქტისა და ვარიანტის კოდის ხელით მითითება, შეცვლა და გენერაცია', 'Enter, change and generate product and variant codes', { optIn: true, trackDenied: true }),
       op('import', 'იმპორტი', 'Import', 'CSV და XLSX ფაილი. თითოეულ ცვლილებას თავისი უფლებაც სჭირდება: ფასს - ფასის, SKU-ს - SKU-ს, რაოდენობას - მარაგის კორექტირების', 'CSV and XLSX files. Every change also needs its own permission: price, SKU, stock adjustment and so on', { optIn: true, trackDenied: true }),
       op('export', 'ექსპორტი', 'Export', 'კატალოგის ჩამოტვირთვა CSV ან XLSX ფაილად', 'Download the catalogue as CSV or XLSX', { optIn: true, trackDenied: true }),
@@ -61,8 +62,13 @@ const MODULES = [
     ],
   },
   { key: 'categories', ka: 'კატეგორიები', en: 'Categories', operations: [
-    ...crud({ update: ['ტექსტი, მშობელი, ხატულა, სურათი და ფილტრები', 'Text, parent, icon, image and filters'], delete: ['მხოლოდ ცარიელი კატეგორია', 'Empty categories only'] }),
+    ...crud({ update: ['ტექსტი, მშობელი, ხატულა, სურათი და საძიებო სინონიმები', 'Text, parent, icon, image and search synonyms'], delete: ['მხოლოდ ცარიელი კატეგორია', 'Empty categories only'] }),
     op('navigation.manage', 'ნავიგაციის მართვა', 'Manage navigation', 'კატალოგსა და მთავარ გვერდზე გამოჩენა და რიგითობა', 'Visibility and order in the catalogue menu and on the homepage', { optIn: true }),
+    op('attributes.view', 'მახასიათებლების ნახვა', 'View attributes', 'კატეგორიის მახასიათებლები, ფილტრები და ბარათის პარამეტრები', 'Category attributes, filter and product card settings', { optIn: true }),
+    op('attributes.manage', 'მახასიათებლების მართვა', 'Manage attributes', 'დამატება, რედაქტირება, წაშლა და რიგითობა', 'Add, edit, delete and reorder', { optIn: true, trackDenied: true, requires: ['categories.attributes.view'] }),
+    op('attributes.activate', 'მახასიათებლის ჩართვა და გამორთვა', 'Activate and deactivate attributes', 'გამორთული მახასიათებელი საიტზე არ ჩანს; მნიშვნელობები პროდუქტებში რჩება', 'An inactive attribute is not shown in the store; product values are kept', { optIn: true, trackDenied: true, requires: ['categories.attributes.view'] }),
+    op('filters.manage', 'ფილტრების მართვა', 'Manage filters', 'რომელი მახასიათებელი ჩანს ფილტრში, რა რიგით და იძებნება თუ არა', 'Which attributes are filters, their order and whether they are searchable', { optIn: true, trackDenied: true, requires: ['categories.attributes.view'] }),
+    op('cards.manage', 'პროდუქტის ბარათის მართვა', 'Manage product cards', 'რომელი მახასიათებელი ჩანს ბარათზე, რა რიგით და რამდენი', 'Which attributes appear on product cards, their order and number', { optIn: true, trackDenied: true, requires: ['categories.attributes.view'] }),
   ] },
   { key: 'brands', ka: 'ბრენდები', en: 'Brands', operations: crud({ delete: ['მხოლოდ პროდუქტების გარეშე', 'Only without products'] }) },
   {

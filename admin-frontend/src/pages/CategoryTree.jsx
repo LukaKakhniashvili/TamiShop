@@ -19,7 +19,7 @@ export const MoveButtons = ({ t, name, index, total, busy, onMove }) =>
 /** კატეგორიების გასაშლელი ხე. rows — ხილული ხაზები (AdminCategories), onMove(category, ახალი ინდექსი) */
 const CategoryTree = ({ t, tree, rows, expanded, forceOpen, onToggle, canOrder, busy, onMove, onRejected, onEdit, onAddChild, onDelete }) => {
   const { can, hasAnyPermission } = useAuth();
-  const canOpen = hasAnyPermission(['categories.update', 'categories.activate', 'categories.deactivate', 'categories.navigation.manage']);
+  const canOpen = hasAnyPermission(['categories.update', 'categories.activate', 'categories.deactivate', 'categories.navigation.manage', 'categories.attributes.view']);
   const [dragged, setDragged] = useState(null);
   const [over, setOver] = useState(null);
   const sameParent = (c) => dragged && (dragged.parentId || null) === (c.parentId || null);

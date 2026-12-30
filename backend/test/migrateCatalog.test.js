@@ -60,7 +60,7 @@ test('დუბლიკატი, არასწორი რაოდენ�
 });
 
 test('apply: არსებული მნიშვნელობები უცვლელია, აკლდა მხოლოდ კოდები და ისტორია; განმეორება არაფერს ცვლის', async () => {
-  const strip = ({ sku, facets, searchText, translationStatus, variants, ...p }) => ({ ...p, variants: variants?.map(({ sku: s, ...v }) => v) });
+  const strip = ({ sku, facets, searchText, search, translationStatus, variants, ...p }) => ({ ...p, variants: variants?.map(({ sku: s, ...v }) => v) });
   const products = async () => (await col('products').find().sort({ _id: 1 }).toArray());
   const before = (await products()).map(strip);
   const others = async () => JSON.stringify(await Promise.all(['users', 'staff_users', 'roles', 'orders', 'categories'].map((n) => col(n).find().sort({ _id: 1 }).toArray())));

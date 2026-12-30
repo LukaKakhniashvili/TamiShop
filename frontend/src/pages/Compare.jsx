@@ -31,6 +31,10 @@ const Compare = () => {
     { label: t('ბრენდი'), values: products.map((p) => p.brand?.name) },
     { label: t('მდგომარეობა'), values: products.map((p) => conditionLabels[p.condition]) },
     { label: t('გარანტია'), values: products.map((p) => p.warranty) },
+    ...[...new Set(products.flatMap((p) => (p.attributeDetails || []).map((a) => a.key)))].map((key) => {
+      const found = products.map((p) => p.attributeDetails?.find((a) => a.key === key));
+      return { label: found.find(Boolean).label, values: found.map((a) => a?.value) };
+    }),
     ...[...new Set(products.flatMap((p) => p.specifications.map(specKey)))].map((key) => {
       const found = products.map((p) => p.specifications.find((s) => specKey(s) === key));
       return { label: (found.find((s) => s?.keyKa) || found.find(Boolean)).key, values: found.map((s) => s?.value) };

@@ -34,7 +34,7 @@ const ProductCard = ({ product, eager = false, onRemove }) => {
   const href = `/product/${product.slug || product._id}`;
   const discount = productDiscount(product);
   const hasVariants = product.variants?.some((v) => v.isActive);
-  const specs = (product.specifications || []).slice(0, 2);
+  const specs = product.cardSpecs || []; // შერჩეული და დალაგებულია სერვერზე, კატეგორიის პარამეტრებით
   const available = product.inStock && !product.unavailable;
 
   return (

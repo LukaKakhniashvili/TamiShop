@@ -14,6 +14,8 @@ export const SORT_OPTIONS = [
   { value: 'name_asc', label: t('სახელი: ა–ჰ') },
   { value: 'name_desc', label: t('სახელი: ჰ–ა') },
 ];
+/** ძიებისას ნაგულისხმევი დალაგება რელევანტურობაა (სერვერი თვითონ ითვალისწინებს) */
+export const sortLabel = (option, params) => (option.value === DEFAULT_SORT && params.get('search') ? t('რელევანტურობით') : option.label);
 export const getSort = (params) => (SORT_OPTIONS.some((o) => o.value === params.get('sort')) ? params.get('sort') : DEFAULT_SORT);
 export const getPage = (params) => Math.max(1, Math.floor(Number(params.get('page'))) || 1);
 
@@ -23,6 +25,8 @@ export const listParam = (params, key) => (key.startsWith('attr.') ? params.getA
 const FLAGS = { stock: 'inStock', discounted: 'discounted', new: 'newOnly', featured: 'featured' };
 const VALUES = { search: 'search', category: 'category', brand: 'brand', minPrice: 'minPrice', maxPrice: 'maxPrice', rating: 'minRating', condition: 'condition', campaign: 'campaign' };
 const isAttribute = (key) => key.startsWith('attr.');
+const BOUND = /\.(min|max)$/; // attr.ეკრანი.min, attr.ეკრანი.max
+const withUnit = (value, a) => (a?.unit ? `${value}${/^[%°"″']/.test(a.unit) ? '' : ' '}${a.unit}` : value);
 export const isFilterParam = (key) => key in FLAGS || key in VALUES || key === 'deals' || isAttribute(key);
 
 /** გვერდის URL → product-list / product-facets პარამეტრები. fixed — გვერდის საკუთარი ფილტრი (კატეგორია, ბრენდი) */
@@ -61,7 +65,14 @@ export const activeFilters = (params, facets, categories) => {
   single('campaign', t('კამპანია'));
   single('rating', t('{n}★ და მეტი', { n: params.get('rating') }));
   multi('condition', (v) => conditionLabels[v] || v);
-  new Set([...params.keys()].filter(isAttribute)).forEach((key) => {
+  const attributeKeys = [...new Set([...params.keys()].filter(isAttribute))];
+  new Set(attributeKeys.filter((k) => BOUND.test(k)).map((k) => k.replace(BOUND, ''))).forEach((key) => {
+    const attribute = facets?.attributes.find((a) => `attr.${a.key}` === key);
+    const [min, max] = ['min', 'max'].map((b) => params.get(`${key}.${b}`));
+    const range = withUnit(min && max ? `${min} - ${max}` : min ? t('{n}-დან', { n: min }) : t('{n}-მდე', { n: max }), attribute);
+    chips.push({ id: key, label: `${attribute?.label || key.slice(5)}: ${range}`, remove: (p) => ['min', 'max'].forEach((b) => p.delete(`${key}.${b}`)) });
+  });
+  attributeKeys.filter((k) => !BOUND.test(k)).forEach((key) => {
     const attribute = facets?.attributes.find((a) => `attr.${a.key}` === key);
     const name = (v) => attribute?.values.find((x) => x.value === v)?.label || v; // URL-ში ყოველთვის უცვლელი იდენტიფიკატორია
     multi(key, (v) => (attribute ? `${attribute.label}: ${name(v)}` : v));

@@ -11,13 +11,14 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 const GENERAL = (p) => [
   ...['name', 'nameEn', 'shortDescription', 'shortDescriptionEn', 'description', 'descriptionEn', 'warranty', 'warrantyEn'].map((f) => p[f] || ''),
-  (p.features || []).map((f) => [f.text, f.textEn || '']), String(p.brand || ''), String(p.category || ''), pairs(p.specifications), pairs(p.attributes), Boolean(p.isFeatured), p.condition, list(p.relatedProducts), list(p.compatibleProducts),
+  (p.features || []).map((f) => [f.text, f.textEn || '']), String(p.brand || ''), String(p.category || ''), pairs(p.specifications), Boolean(p.isFeatured), p.condition, list(p.relatedProducts), list(p.compatibleProducts),
 ];
 const FIELDS = {
   'products.price.update': { product: (p) => [number(p.price), number(p.oldPrice), Boolean(p.onSale)], variant: (v) => [number(v.price), number(v.oldPrice)] },
   'products.stock.update': { product: (p) => [p.inStock !== false, number(p.stockQuantity)], variant: (v) => [number(v.stockQuantity), v.inStock !== false] },
   'inventory.threshold.manage': { product: (p) => number(p.lowStockThreshold), variant: (v) => number(v.lowStockThreshold) },
   'products.images.manage': { product: (p) => [p.image || '', list(p.images)], variant: (v) => list(v.images) },
+  'products.attributes.manage': { product: (p) => pairs(p.attributes), variant: () => null },
   'products.sku.manage': { product: (p) => p.sku || '', variant: (v) => v.sku || '' },
 };
 const variantShape = (p) => (p.variants || []).map((v) => [String(v._id), pairs(v.options), v.isActive !== false]);

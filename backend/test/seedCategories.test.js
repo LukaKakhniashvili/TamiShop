@@ -34,7 +34,7 @@ beforeEach(async () => {
 
 test('მონაცემი სწორია: 9 მთავარი, 29 ქვეკატეგორია, 95 მესამე დონე, ორი ენა, რეესტრის ხატულები', () => {
   const nodes = flatten();
-  assert.deepEqual([1, 2, 3].map((l) => nodes.filter((n) => n.level === l).length), [9, 29, 95]);
+  assert.deepEqual([1, 2, 3].map((l) => nodes.filter((n) => n.level === l).length), [9, 37, 105]);
   assert.throws(() => flatten([['a', 'ა', 'A', 'cpu']]), /ხატულა/);
   assert.throws(() => flatten([['a', 'ა', 'A', 'tag', [['a', 'ბ', 'B', 'tag']]]]), /მეორდება/);
   assert.throws(() => flatten([['a', 'ა', '', 'tag']]), /სახელი/);
@@ -46,7 +46,7 @@ test('dry run არაფერს წერს და სრულ ანგ�
   const lines = [];
   print(report, (x) => lines.push(x));
   assert.equal(await dump(), initial);
-  assert.deepEqual([report.counts, report.blockers, report.oldIndex], [{ children: 29, grandchildren: 94, create: 123, update: 0 }, [], true]);
+  assert.deepEqual([report.counts, report.blockers, report.oldIndex], [{ children: 37, grandchildren: 104, create: 141, update: 0 }, [], true]);
   assert.match(lines.join('\n'), /მობილური ტელეფონები \/ Mobile Phones \[mobile-phones\] ხატულა: smartphone/);
   assert.equal(report.roots.missingNamesEn.length, 9);
 });
@@ -67,7 +67,7 @@ test('keep: არსებული უცვლელია, ახალი �
   assert.equal(JSON.stringify(await mongoose.connection.collection('products').find().toArray()), productsBefore);
 
   const all = await h.Category.find().lean();
-  assert.equal(all.length, 11 + 123);
+  assert.equal(all.length, 11 + 141);
   const bySlug = (slug) => all.find((c) => c.slug === slug);
   assert.equal(String(bySlug('smart-home-devices').parentId), String(bySlug('smart-devices')._id));
   assert.equal(String(bySlug('smart-devices').parentId), String(roots[0]._id));
@@ -78,14 +78,14 @@ test('keep: არსებული უცვლელია, ახალი �
   assert.equal(all.filter((c) => c.name === 'შარვლები').length, 3);
 
   const audit = await h.StaffAudit.findOne({ action: 'category-seed' }).lean();
-  assert.deepEqual([audit.system, audit.next.length], [true, 123]);
+  assert.deepEqual([audit.system, audit.next.length], [true, 141]);
   const settled = await dump();
   assert.equal((await apply({ ...quiet, ...keep })).counts.create, 0);
   assert.equal(await dump(), settled);
 
   // მაღაზია ცარიელ კატეგორიებსაც ხედავს
   const list = (await h.get('category-list?withStats=true')).data;
-  assert.equal(list.filter((c) => c.inCatalog).length, 134);
+  assert.equal(list.filter((c) => c.inCatalog).length, 152);
   assert.equal(list.find((c) => c.slug === 'graphics-cards').productCount, 0);
   assert.equal((await h.get('product-list?category=graphics-cards')).data.total, 0);
   assert.equal((await h.get('product-list?category=electronics')).data.total, 2); // მშობელი შთამომავლების პროდუქტებსაც აჩვენებს
@@ -93,7 +93,7 @@ test('keep: არსებული უცვლელია, ახალი �
 
 test('move: ID, slug, სურათი, შვილები და პროდუქტები რჩება, იცვლება მხოლოდ მშობელი და რიგითობა', async () => {
   const report = await apply({ ...quiet, ...move });
-  assert.deepEqual([report.counts.create, report.counts.update], [123, 1]);
+  assert.deepEqual([report.counts.create, report.counts.update], [141, 1]);
   const parent = await h.Category.findOne({ slug: 'mobile-phones' }).lean();
   assert.deepEqual(await cats().findOne({ _id: phones._id }), { ...phones, parentId: parent._id, order: 0, updatedAt: (await cats().findOne({ _id: phones._id })).updatedAt });
   assert.equal(parent.order, 0);
@@ -131,7 +131,7 @@ test('slug სხვა მშობელში, ორაზროვანი
 test('მთავარი კატეგორია არ იქმნება; აკლია — მისი შტო გამოტოვებულია', async () => {
   await cats().deleteOne({ slug: 'sports' });
   const report = await apply({ ...quiet, ...keep });
-  assert.deepEqual([report.missingRoots.length, report.counts.create], [1, 123 - 12]);
+  assert.deepEqual([report.missingRoots.length, report.counts.create], [1, 141 - 15]);
   assert.equal(await h.Category.countDocuments({ slug: 'sports' }), 0);
 });
 

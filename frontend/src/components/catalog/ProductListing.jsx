@@ -9,7 +9,7 @@ import Overlay from '../Overlay';
 import ProductCard from '../ProductCard';
 import { EmptyState, Pagination, ProductGridSkeleton } from '../ui';
 import FilterPanel from './FilterPanel';
-import { DEFAULT_SORT, PAGE_SIZE, SORT_OPTIONS, activeFilters, getPage, getSort, isFilterParam, listParam, toApiParams, toggleValue } from './params';
+import { DEFAULT_SORT, PAGE_SIZE, SORT_OPTIONS, activeFilters, getPage, getSort, isFilterParam, listParam, sortLabel, toApiParams, toggleValue } from './params';
 
 // ბოლო პასუხები — „უკან" ღილაკით დაბრუნებისას სია მაშინვე ჩანს და სქროლის პოზიცია აღდგება
 const cache = new Map();
@@ -74,7 +74,7 @@ const ProductListing = ({ fixed = {}, title, children, emptyText }) => {
 
   const chips = activeFilters(params, facets, categories);
   const reset = () => update((p) => [...new Set(p.keys())].filter(isFilterParam).forEach((k) => p.delete(k)));
-  const panel = <FilterPanel facets={facets} params={params} update={update} hideBrand={Boolean(fixed.brand)} />;
+  const panel = <FilterPanel facets={facets} failed={Boolean(facetsRequest.error)} onRetry={facetsRequest.reload} params={params} update={update} hideBrand={Boolean(fixed.brand)} />;
 
   return (
     <div className="catalog" ref={topRef}>
@@ -98,7 +98,7 @@ const ProductListing = ({ fixed = {}, title, children, emptyText }) => {
               <select className="select" value={sort} onChange={(e) => update((p) => p.set('sort', e.target.value))}>
                 {SORT_OPTIONS.map((o) => (
                   <option key={o.value} value={o.value}>
-                    {o.label}
+                    {sortLabel(o, params)}
                   </option>
                 ))}
               </select>
@@ -115,7 +115,7 @@ const ProductListing = ({ fixed = {}, title, children, emptyText }) => {
               </button>
             ))}
             <button type="button" className="link" onClick={reset}>
-              {t('ყველას გასუფთავება')}
+              {t('ყველა ფილტრის გასუფთავება')}
             </button>
           </div>
         )}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import api, { errorText } from '../api/axios';
-import { inheritedFilters } from '../utils/categoryFilters';
+import { attributesProblem } from '../utils/attributes';
 import Img from '../components/Img';
 import Icon from '../components/Icon';
 import { useAuth } from '../context/AuthContext';
@@ -8,6 +8,7 @@ import { useConfirm, useConfirmAction, useToast } from '../context/UIContext';
 import { Alert, Field, Loader, Pagination, Tabs, formatPrice } from '../components/ui';
 import { conditionLabels } from '../constants';
 import { BilingualField, BilingualRichText, ProductPicker, RowsEditor, Toggle, TranslationFilter, TranslationPill, useUpload } from './fields';
+import ProductAttributes, { useCategoryAttributes } from './ProductAttributes';
 import ProductExport from './ProductExport';
 import SkuField, { CopySku, sameSku } from './SkuField';
 import VariantsEditor, { fromVariantForm, toVariantForm } from './VariantsEditor';
@@ -53,6 +54,7 @@ const AdminProducts = () => {
   // ველების თითო ჯგუფს თავისი უფლება აქვს: აკრძალული გათიშულია და არ იგზავნება (backend/services/productAccess.js)
   const access = {
     general: can(editingId ? 'products.update' : 'products.create'),
+    attributes: can('products.attributes.manage'),
     price: can(editingId ? 'products.price.update' : 'products.create'), // ახალ პროდუქტს ფასი აუცილებლად სჭირდება
     stock: can('products.stock.update'),
     images: can('products.images.manage'),
@@ -60,7 +62,7 @@ const AdminProducts = () => {
     variants: can('products.variants.manage'),
     status: can(editingId && wasActive ? 'products.deactivate' : 'products.activate'),
   };
-  const canOpen = hasAnyPermission(['products.update', 'products.price.update', 'products.stock.update', 'products.images.manage', 'products.variants.manage', 'products.sku.manage', 'products.activate', 'products.deactivate']);
+  const canOpen = hasAnyPermission(['products.update', 'products.attributes.manage', 'products.price.update', 'products.stock.update', 'products.images.manage', 'products.variants.manage', 'products.sku.manage', 'products.activate', 'products.deactivate']);
   const [error, setError] = useState('');
   const [dragOver, setDragOver] = useState(false);
 
@@ -102,18 +104,7 @@ const AdminProducts = () => {
     loadCategories();
   }, []);
 
-  // კატეგორიაში უკვე გამოყენებული მნიშვნელობები — მინიშნებად, რომ ერთი და იგივე სხვადასხვანაირად არ ჩაიწეროს
-  const [knownValues, setKnownValues] = useState({});
-  useEffect(() => {
-    setKnownValues({});
-    if (!form.category) return undefined;
-    const controller = new AbortController();
-    api.get('/product-facets', { params: { category: form.category }, signal: controller.signal }).then(
-      ({ data }) => setKnownValues(Object.fromEntries(data.attributes.map((a) => [a.key, a.values.map((v) => v.value)]))),
-      () => {}
-    );
-    return () => controller.abort();
-  }, [form.category]);
+  const categoryAttributes = useCategoryAttributes(activeTab === 'form' && (access.attributes || can('categories.attributes.view')) ? form.category : '');
 
   useEffect(() => {
     loadProducts();
@@ -150,11 +141,14 @@ const AdminProducts = () => {
       });
       if (!sure) return;
     }
+    const problem = access.attributes && attributesProblem(categoryAttributes.attributes, form, saved?.attributes);
+    if (problem) return setError(problem);
     setSaving(true);
     try {
-      const { price, oldPrice, onSale, inStock, stockQuantity, stockQuantityBefore, image, images, variants, isActive, relatedProducts, compatibleProducts, sku, ...general } = form;
+      const { price, oldPrice, onSale, inStock, stockQuantity, stockQuantityBefore, image, images, variants, isActive, relatedProducts, compatibleProducts, sku, attributes, ...general } = form;
       const payload = {
         ...(access.general ? { ...general, relatedProducts: relatedProducts.map((p) => p._id), compatibleProducts: compatibleProducts.map((p) => p._id) } : {}),
+        ...(access.attributes ? { attributes } : {}),
         ...(access.sku ? { sku } : {}),
         ...(access.price ? { price: Number(price), oldPrice: onSale ? Number(oldPrice) : null, onSale } : {}),
         ...(access.stock ? { inStock, stockQuantity, stockQuantityBefore } : {}),
@@ -186,7 +180,7 @@ const AdminProducts = () => {
       const byId = new Map(linked.length ? (await api.get('/product-by-ids', { params: { ids: linked.join(',') } })).data.map((p) => [p._id, p]) : []);
       const pick = (list) => (list || []).map((p) => byId.get(p._id || p)).filter(Boolean).map(({ _id, name, image }) => ({ _id, name, image }));
       setEditingId(product._id);
-      setSaved({ sku: product.sku || '', variants: Object.fromEntries((product.variants || []).map((v) => [v._id, v.sku || ''])), used: product.skuInUse });
+      setSaved({ sku: product.sku || '', variants: Object.fromEntries((product.variants || []).map((v) => [v._id, v.sku || ''])), used: product.skuInUse, attributes: product.attributes || [] });
       setWasActive(product.isActive !== false);
       setError('');
       setForm({
@@ -224,9 +218,6 @@ const AdminProducts = () => {
 
   const set = (name) => (value) => setForm((prev) => ({ ...prev, [name]: value }));
   const hasVariants = form.variants.rows.length > 0;
-  // კატეგორიის ფილტრები (მშობლებისაც): თითოეულისთვის ველი მზადაა, ცარიელი არ ინახება
-  const filterKeys = inheritedFilters(categories, form.category);
-  const attributeRows = [...form.attributes, ...filterKeys.filter((f) => !form.attributes.some((a) => a.key?.trim().toLowerCase() === f.key)).map((f) => ({ key: f.key, value: '' }))];
 
   const hasFilters = Object.values(filters).some(Boolean);
   const canExport = can('products.export');
@@ -542,30 +533,21 @@ const AdminProducts = () => {
             </fieldset>
           </section>
 
+          <section className="card card-pad">
+            <h2 className="card-title">კატეგორიის მახასიათებლები</h2>
+            <ProductAttributes state={categoryAttributes} category={form.category} rows={form.attributes} stored={saved?.attributes} variants={form.variants} disabled={!access.attributes} onChange={set('attributes')} />
+          </section>
+
           <fieldset disabled={!access.general} className="plain form-stack">
           <section className="card card-pad">
-            <h2 className="card-title">მახასიათებლები</h2>
+            <h2 className="card-title">დამატებითი მახასიათებლები</h2>
+            <p className="field-hint">თავისუფალი ტექსტი პროდუქტის გვერდისთვის. ფასი, SKU და მარაგი აქ არ იწერება.</p>
             <RowsEditor rows={form.specifications} onChange={set('specifications')} addLabel="მახასიათებლის დამატება" cols={2} columns={[{ key: 'key', placeholder: 'მახასიათებელი (მაგ. ოპერატიული მეხსიერება)' }, { key: 'value', placeholder: 'მნიშვნელობა (მაგ. 12 GB)' }, { key: 'keyEn', placeholder: 'EN: მახასიათებელი' }, { key: 'valueEn', placeholder: 'EN: მნიშვნელობა' }]} />
           </section>
 
           <section className="card card-pad">
             <h2 className="card-title">მთავარი უპირატესობები</h2>
             <RowsEditor rows={form.features} onChange={set('features')} addLabel="პუნქტის დამატება" columns={[{ key: 'text', placeholder: 'ტექსტი (KA)' }, { key: 'textEn', placeholder: 'ტექსტი (EN)' }]} />
-          </section>
-
-          <section className="card card-pad">
-            <h2 className="card-title">ფილტრები</h2>
-            <p className="muted">{filterKeys.length ? `კატეგორიის ფილტრები: ${filterKeys.map((f) => `${f.key} (${f.label})`).join(', ')}` : 'ამ კატეგორიას ფილტრები არ აქვს - დაამატეთ კატეგორიის გვერდიდან.'}</p>
-            <RowsEditor
-              rows={attributeRows}
-              onChange={set('attributes')}
-              addLabel="ფილტრის მნიშვნელობა"
-              columns={[
-                { key: 'key', placeholder: 'გასაღები', list: filterKeys.map((f) => f.key) },
-                { key: 'value', placeholder: 'მნიშვნელობა', list: (row) => knownValues[row.key?.trim().toLowerCase()] || [] },
-                { key: 'valueEn', placeholder: 'მნიშვნელობა (EN)' },
-              ]}
-            />
           </section>
 
           <section className="card card-pad form-stack">

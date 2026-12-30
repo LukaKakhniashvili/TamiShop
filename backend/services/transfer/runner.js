@@ -22,7 +22,7 @@ const HEARTBEAT_MS = 2000;
 const MAX_ERRORS = 5000;
 
 // იმპორტთან კავშირი არ აქვს: შეფასებები და გაყიდვების მთვლელი პროდუქტის რედაქტირება არ არის
-const VOLATILE = ['salesCount', 'rating', 'reviewCount', 'facets', 'searchText', 'translationStatus', '__v', 'createdAt', 'slug'];
+const VOLATILE = ['salesCount', 'rating', 'reviewCount', 'facets', 'searchText', 'search', 'translationStatus', '__v', 'createdAt', 'slug'];
 const stable = (value) => {
   if (Array.isArray(value)) return value.map(stable);
   if (value && typeof value === 'object' && !(value instanceof Date) && !value.toHexString) return Object.fromEntries(Object.keys(value).sort().map((k) => [k, stable(value[k])]));
@@ -56,8 +56,8 @@ const applyGroup = (group, { batch, context, can, actor }) =>
     return { ...result, movements };
   });
 
-/** ფონური შესრულება; პროგრესი და შედეგი ბაზაში იწერება. onSku — კოდის შეცვლის აუდიტი */
-const runBatch = async (batch, groups, { context, can, actor, onSku = () => {}, onFinish = () => {} }) => {
+/** ფონური შესრულება; პროგრესი და შედეგი ბაზაში იწერება. onSku, onAttributes — კოდისა და მახასიათებლების შეცვლის აუდიტი */
+const runBatch = async (batch, groups, { context, can, actor, onSku = () => {}, onAttributes = () => {}, onFinish = () => {} }) => {
   const result = { created: 0, updated: 0, variantsCreated: 0, variantsUpdated: 0, unchanged: 0, failed: 0, stockAdjustments: 0 };
   const errors = [];
   let saved = Date.now();
@@ -75,6 +75,8 @@ const runBatch = async (batch, groups, { context, can, actor, onSku = () => {}, 
             else result[r.operation === 'create' ? 'variantsCreated' : 'variantsUpdated'] += 1;
             const sku = r.operation === 'update' && r.changes.find((c) => c.field === 'sku');
             if (sku?.previous) onSku(applied.product, sku);
+            const attributes = r.kind === 'product' && r.changes.find((c) => c.field === 'attributes');
+            if (attributes) onAttributes(applied.product, attributes);
           }
           result.stockAdjustments += applied.movements.length;
         } catch (err) {

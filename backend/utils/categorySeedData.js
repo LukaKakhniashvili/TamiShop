@@ -28,6 +28,7 @@ module.exports = [
       ['fitness-trackers', 'ფიტნეს სამაჯურები', 'Fitness Trackers', 'watch'],
       ['smart-home-devices', 'ჭკვიანი სახლის მოწყობილობები', 'Smart Home Devices', 'home'],
     ]],
+    ['tablets', 'პლანშეტები', 'Tablets', 'tablet'],
   ]],
   ['apparel', 'სამოსი', 'Clothing', 'shirt', [
     ['mens-clothing', 'მამაკაცის სამოსი', "Men's Clothing", 'shirt', [
@@ -84,6 +85,7 @@ module.exports = [
       ['womens-casual-shoes', 'ყოველდღიური ფეხსაცმელი', 'Casual Shoes', 'sneaker'],
       ['womens-sneakers', 'სპორტული ფეხსაცმელი', 'Sneakers', 'sneaker'],
       ['womens-boots', 'ჩექმები', 'Boots', 'sneaker'],
+      ['womens-heels-pumps', 'ქუსლიანი ფეხსაცმელი', 'Heels & Pumps', 'sneaker'],
     ]],
     ['kids-footwear', 'ბავშვის ფეხსაცმელი', "Kids' Footwear", 'sneaker', [
       ['kids-sneakers', 'სპორტული ფეხსაცმელი', 'Sneakers', 'sneaker'],
@@ -121,6 +123,12 @@ module.exports = [
       ['garden-tools', 'ბაღის ხელსაწყოები', 'Garden Tools', 'home'],
       ['plant-pots', 'ქოთნები', 'Plant Pots', 'home'],
       ['watering-accessories', 'მორწყვის აქსესუარები', 'Watering Accessories', 'home'],
+      ['plants', 'მცენარეები', 'Plants', 'home'],
+    ]],
+    ['furniture', 'ავეჯი', 'Furniture', 'home', [
+      ['sofas', 'დივნები', 'Sofas', 'home'],
+      ['bedside-tables', 'საწოლის ტუმბოები', 'Bedside Tables', 'home'],
+      ['office-chairs', 'საოფისე სკამები', 'Office Chairs', 'home'],
     ]],
   ]],
   ['kitchen', 'სამზარეულო', 'Kitchen', 'utensils', [
@@ -129,6 +137,8 @@ module.exports = [
       ['coffee-machines', 'ყავის აპარატები', 'Coffee Machines', 'plug'],
       ['blenders', 'ბლენდერები', 'Blenders', 'plug'],
       ['toasters', 'ტოსტერები', 'Toasters', 'plug'],
+      ['microwaves', 'მიკროტალღური ღუმელები', 'Microwaves', 'plug'],
+      ['cooktops', 'ქურები', 'Cooktops', 'plug'],
     ]],
     ['tableware', 'ჭურჭელი', 'Tableware', 'utensils', [
       ['plates', 'თეფშები', 'Plates', 'utensils'],
@@ -139,6 +149,10 @@ module.exports = [
       ['kitchen-knives', 'დანები', 'Kitchen Knives', 'utensils'],
       ['cutting-boards', 'საჭრელი დაფები', 'Cutting Boards', 'utensils'],
       ['food-containers', 'საკვების კონტეინერები', 'Food Containers', 'box'],
+    ]],
+    ['cookware', 'საჭმლის მოსამზადებელი ჭურჭელი', 'Cookware', 'utensils', [
+      ['pots', 'ქვაბები', 'Pots', 'utensils'],
+      ['pans', 'ტაფები', 'Pans', 'utensils'],
     ]],
   ]],
   ['beauty', 'სილამაზე და მოვლა', 'Beauty and Personal Care', 'sparkle', [
@@ -156,7 +170,10 @@ module.exports = [
       ['electric-shavers', 'ელექტრო საპარსები', 'Electric Shavers', 'plug'],
       ['trimmers', 'ტრიმერები', 'Trimmers', 'plug'],
       ['electric-toothbrushes', 'ელექტრო კბილის ჯაგრისები', 'Electric Toothbrushes', 'plug'],
+      ['body-care', 'სხეულის მოვლა', 'Body Care', 'sparkle'],
     ]],
+    ['fragrances', 'სუნამოები', 'Fragrances', 'sparkle'],
+    ['makeup', 'მაკიაჟი', 'Makeup', 'sparkle'],
   ]],
   ['sports', 'სპორტი და დასვენება', 'Sports and Recreation', 'dumbbell', [
     ['fitness', 'ფიტნესი', 'Fitness', 'dumbbell', [
@@ -174,5 +191,8 @@ module.exports = [
       ['sports-bags', 'სპორტული ჩანთები', 'Sports Bags', 'box'],
       ['protective-equipment', 'დამცავი აღჭურვილობა', 'Protective Equipment', 'dumbbell'],
     ]],
+    ['team-sports', 'გუნდური სპორტი', 'Team Sports', 'dumbbell'],
+    ['racket-sports', 'ჩოგნის სპორტი', 'Racket Sports', 'dumbbell'],
+    ['golf', 'გოლფი', 'Golf', 'dumbbell'],
   ]],
 ];

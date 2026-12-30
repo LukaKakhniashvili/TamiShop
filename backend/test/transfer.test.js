@@ -14,7 +14,7 @@ let buyer;
 before(async () => {
   await h.start();
   admin = await h.makeStaff();
-  phones = await h.makeCategory({ name: 'სმარტფონები', nameEn: 'Smartphones', slug: 'phones' });
+  phones = await h.makeCategory({ name: 'სმარტფონები', nameEn: 'Smartphones', slug: 'phones', filterConfiguration: [{ key: 'მეხსიერება', label: 'მეხსიერება' }] });
   brand = await h.Brand.create({ name: 'Acme', slug: 'acme' });
   buyer = await h.makeBuyer();
 });
@@ -145,7 +145,7 @@ test('ექსპორტის ფილტრები, მონიშნ�
 
   const xlsx = await h.call('GET', 'product-import-template?format=xlsx', { token: admin.token });
   const { names, sheets } = readXlsx(xlsx.data, { wanted: ['Products', 'Variants', 'Instructions'], maxRows: 500, maxColumns: 80 });
-  assert.deepEqual(names, ['Products', 'Variants', 'Specifications', 'Instructions']);
+  assert.deepEqual(names, ['Products', 'Variants', 'Specifications', 'Attributes', 'Instructions']);
   assert.equal(sheets.Products.length, 1);
   assert.match(JSON.stringify(sheets.Instructions), /CLEAR.*parent_sku/);
   const csv = await h.call('GET', 'product-import-template?format=csv', { token: admin.token });
@@ -380,4 +380,49 @@ test('აუდიტი: შემოწმება, შესრულებ�
   for (const action of ['product-import-validate', 'product-import-execute', 'product-import-finish', 'product-import-rollback', 'product-export']) assert.ok(await h.waitFor(() => h.StaffAudit.exists({ action })), action);
   assert.equal(await h.ImportPlan.countDocuments({ status: 'used', records: { $ne: '{}' } }), 0);
   assert.equal(await h.InventoryMovement.countDocuments({ source: 'import', importBatch: null }), 0);
+});
+
+test('კატეგორიის მახასიათებლები: ექსპორტი, იმპორტი, უცნობი და დაუშვებელი მნიშვნელობა preview-ში, აუდიტი, გაუქმება', async () => {
+  const category = await h.makeCategory({
+    slug: 'attr-phones',
+    filterConfiguration: [
+      { key: 'ram', label: 'ოპერატიული', type: 'single', values: [{ value: '8 GB' }, { value: '16 GB' }], required: true }, { key: 'ფერი', label: 'ფერი', type: 'multi', values: [{ value: 'შავი', valueEn: 'Black' }, { value: 'თეთრი', valueEn: 'White' }] },
+      { key: 'ეკრანი', label: 'ეკრანი', type: 'number', max: 10 }, { key: 'ძველი', label: 'ძველი', isActive: false },
+    ],
+  });
+  const p = await product({ category: category._id, sku: 'ATTR-1', attributes: [{ key: 'ram', value: '8 GB' }] });
+  const stored = async () => (await h.Product.findById(p._id).lean()).attributes.map((a) => [a.key, a.value, a.valueEn || ''].join('|'));
+
+  // ცნობარი ფურცელი კატეგორიის წესებით; იმპორტი მას არ კითხულობს და ფაილი უცვლელად ბრუნდება
+  const exported = await h.get('product-export?format=xlsx&search=ATTR-1', { token: admin.token });
+  const rows = readXlsx(exported.data, { wanted: ['Attributes'], maxRows: 50, maxColumns: 20 }).sheets.Attributes.map((r) => r.cells);
+  assert.deepEqual(rows.slice(1).map((r) => [r[0], r[2], r[5]]), [['attr-phones', 'ram', 'single'], ['attr-phones', 'ფერი', 'multi'], ['attr-phones', 'ეკრანი', 'number']]);
+  const same = await validate(exported.data, { name: 'e.xlsx' });
+  assert.equal(same.status, 200, JSON.stringify(same.data));
+  assert.deepEqual(codes(same.data), []);
+
+  const preview = async (attributes) => (await validate(csvOf([{ row_type: 'product', sku: 'ATTR-1', attributes }]), { mode: 'update' })).data;
+  for (const [attributes, code] of [['ram | 8 GB\nბატარეა | 5000', 'ATTRIBUTE_UNKNOWN'], ['ram | 12 GB', 'ATTRIBUTE_VALUE'], ['ram | 8 GB\nram | 16 GB', 'ATTRIBUTE_SINGLE'], ['ram | 8 GB\nეკრანი | დიდი', 'ATTRIBUTE_NUMBER'], ['ram | 8 GB\nეკრანი | 11', 'ATTRIBUTE_LIMITS'], ['ram | 8 GB\nძველი | x', 'ATTRIBUTE_INACTIVE'], ['ფერი | შავი', 'ATTRIBUTE_REQUIRED']]) {
+    const data = await preview(attributes);
+    assert.ok(data.rows, JSON.stringify(data));
+    assert.deepEqual([data.ready, codes(data)], [false, [`attributes:${code}`]], attributes);
+  }
+  assert.deepEqual(await stored(), ['ram|8 GB|']);
+  assert.equal((await h.Category.findById(category._id)).filterConfiguration.length, 4); // უცნობი მახასიათებელი თვითონ არ იქმნება
+
+  const before = await h.Product.findById(p._id).lean();
+  const { batch } = await run(csvOf([{ row_type: 'product', sku: 'ATTR-1', attributes: 'ram | 16gb\nფერი | black\nფერი | თეთრი' }]), { mode: 'update' });
+  assert.deepEqual(await stored(), ['ram|16 GB|', 'ფერი|შავი|Black', 'ფერი|თეთრი|White']);
+  const after = await h.Product.findById(p._id).lean();
+  assert.deepEqual([after.price, after.sku, after.stockQuantity, after.variants.length], [before.price, before.sku, before.stockQuantity, 0]);
+  const audit = await h.waitFor(() => h.StaffAudit.findOne({ action: 'product-attribute-update', target: String(p._id) }).lean());
+  assert.equal(audit.next.length > 0, true);
+
+  // ფაილს კოდის ან ფასის უფლება არ სჭირდება, მახასიათებლისა — კი
+  const limited = await h.makeStaff({ permissions: ['products.import', 'products.update'] });
+  const denied = await validate(csvOf([{ row_type: 'product', sku: 'ATTR-1', attributes: 'ram | 8 GB' }]), { mode: 'update', token: limited.token });
+  assert.equal(denied.data.ready, false, JSON.stringify(denied.data));
+
+  assert.equal((await h.post(`product-import-rollback/${batch._id}`, {}, { token: admin.token })).status, 200);
+  assert.deepEqual(await stored(), ['ram|8 GB|']);
 });

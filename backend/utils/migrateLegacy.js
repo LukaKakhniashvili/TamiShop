@@ -81,7 +81,7 @@ const plan = async () => {
     const brand = brandDocs.find((b) => String(b._id) === String(next.brand))?.name || brandName || '';
     deriveProductFields(next, { tree: categoryTree, brandName: brand });
     // ფასი და მარაგი იცვლება მხოლოდ გარდაქმნილ ვარიანტებიან პროდუქტზე
-    const fields = ['brand', 'facets', 'searchText', ...(steps.includes('variants') ? ['variants', 'price', 'oldPrice', 'onSale', 'stockQuantity', 'inStock'] : [])];
+    const fields = ['brand', 'facets', 'searchText', 'search', ...(steps.includes('variants') ? ['variants', 'price', 'oldPrice', 'onSale', 'stockQuantity', 'inStock'] : [])];
     const set = Object.fromEntries(fields.filter((f) => next[f] !== undefined).map((f) => [f, next[f]]));
     if (!same(p.facets, set.facets) || p.searchText !== set.searchText) steps.push('search');
     push('products', p, p.name, set, steps);

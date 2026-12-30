@@ -11,7 +11,7 @@ const LOCALIZED = {
     fields: ['name', 'shortDescription', 'description', 'warranty'],
     lists: { features: ['text'], specifications: ['key', 'value'], attributes: ['value'], 'variants.options': ['key', 'value'] },
   },
-  category: { fields: ['name', 'description'], lists: { filterConfiguration: ['label'] } },
+  category: { fields: ['name', 'description'], lists: { filterConfiguration: ['label', 'unit', 'cardSuffix'], 'filterConfiguration.values': ['value'], searchAliases: ['text'] } },
   brand: { fields: ['name', 'description'], lists: {} },
   banner: { fields: ['title', 'subtitle', 'ctaText'], lists: {} },
   campaign: { fields: ['title', 'description'], lists: {} },

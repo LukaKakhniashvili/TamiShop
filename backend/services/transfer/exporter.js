@@ -49,6 +49,7 @@ const INSTRUCTIONS = [
   ['ცარიელი უჯრა / Empty cell', `ცარიელი უჯრა ან გამოტოვებული სვეტი არსებულ მნიშვნელობას არ ცვლის. გასასუფთავებლად ჩაწერეთ ${CLEAR} (მხოლოდ არასავალდებულო ველებში). ${KEEP} ნიშნავს, რომ მნიშვნელობა უჯრაში ვერ ჩაეტია და უცვლელი რჩება.\nAn empty cell or a missing column keeps the current value. Write ${CLEAR} to erase an optional field. ${KEEP} marks a value that did not fit into a cell; it stays unchanged.`],
   ['SKU', 'A-Z, 0-9, - და _, მაქსიმუმ 64 სიმბოლო; უნიკალურია ყველა პროდუქტსა და ვარიანტს შორის. ახალ ჩანაწერს ცარიელზე ავტომატურად ენიჭება. არსებულის შესაცვლელად მიუთითეთ product_id ან variant_id; საჭიროა SKU-ს მართვის უფლება.\nUse A-Z, 0-9, - and _, at most 64 characters; unique across all products and variants. A new record without one gets it automatically. To change an existing SKU provide product_id or variant_id; the Manage SKU permission is required.'],
   ['კატეგორია და ბრენდი / Category and brand', 'მიუთითეთ არსებული slug ან ID (იხ. ექსპორტი). ახალი კატეგორია ან ბრენდი იმპორტით არ იქმნება.\nUse an existing slug or ID (see an export). Imports never create categories or brands.'],
+  ['მახასიათებლები / Attributes', 'attributes სვეტში იწერება კატეგორიის მახასიათებლები: გასაღები | მნიშვნელობა KA | მნიშვნელობა EN. რამდენიმე მნიშვნელობა - რამდენიმე ხაზი ერთი გასაღებით. გასაღებები და დასაშვები მნიშვნელობები ჩამოთვლილია ფურცელზე Attributes; უცნობი გასაღები შეცდომაა და ახალ მახასიათებელს არ ქმნის. მახასიათებელი ვარიანტს არ ქმნის.\nThe attributes column holds the attributes of the category: key | value KA | value EN. For several values repeat the key on another line. Keys and allowed values are listed on the Attributes sheet; an unknown key is an error and never creates an attribute. Attributes do not create variants.'],
   ['ვარიანტები / Variants', 'ვარიანტის სტრიქონს სჭირდება product_id ან parent_sku. ვარიანტებიან ახალ პროდუქტს SKU ფაილში უნდა ჰქონდეს, რომ ვარიანტები მიებას. მისი ფასი და მარაგი მხოლოდ ვარიანტების სტრიქონებში იწერება.\nA variant row needs product_id or parent_sku. A new product with variants must have a SKU in the file so its variants can refer to it. Its price and stock belong to the variant rows only.'],
   ['მარაგი / Stock', `stock_adjustment: ${Object.entries(STOCK_MODES).map(([k, ka]) => `${k} (${ka})`).join(', ')}. ცარიელი - უცვლელი. ახალ ჩანაწერს საწყისი რაოდენობა stock_quantity-ით ეთითება. აღრიცხვის ჩასართავად: tracking = tracked, stock_adjustment = set და რაოდენობა. on_hand, reserved და available მხოლოდ სანახავია.\nEmpty stock_adjustment keeps the quantity. For a new record stock_quantity is the opening stock. To start tracking: tracking = tracked, stock_adjustment = set and a quantity. on_hand, reserved and available are read-only.`],
   ['თარგმანი / Translations', '..._en სვეტები არასავალდებულოა; ცარიელის ნაცვლად მაღაზიაში ქართული ჩანს.\nThe ..._en columns are optional; the store falls back to Georgian.'],
@@ -71,6 +72,19 @@ const instructionsSheet = () => {
   return { name: 'Instructions', columns: [{ width: 34, wrap: true }, { width: 90, wrap: true }, { width: 26, wrap: true }, { width: 34, wrap: true }, { width: 44, wrap: true }], rows };
 };
 
+/** ცნობარი თანამშრომლისთვის: რომელ კატეგორიას რა მახასიათებლები აქვს. იმპორტი ამ ფურცელს არ კითხულობს */
+const attributesSheet = (tree, categories) => {
+  const titles = ['category', 'category_name', 'key', 'name_ka', 'name_en', 'type', 'unit', 'required', 'allowed_values (KA | EN)'];
+  const rows = categories.flatMap((c) => {
+    const place = tree.path(c._id).map((x) => x.name).join(' / ');
+    return tree.attributes(c._id).filter((a) => a.isActive).map((a) => [
+      c.slug, place, a.key, a.label, a.labelEn, a.type, a.unit, a.required ? 'yes' : 'no',
+      a.type === 'boolean' ? 'yes\nno' : a.values.length ? a.values.map((v) => [v.value, v.valueEn].filter(Boolean).join(' | ')).join('\n') : a.min !== null || a.max !== null ? `${a.min ?? '...'} - ${a.max ?? '...'}` : '',
+    ]);
+  });
+  return { name: 'Attributes', columns: titles.map((title, i) => ({ title, width: [22, 44, 26, 26, 26, 12, 12, 12, 44][i], wrap: i === 8, style: 3 })), rows: rows.map((r) => r.map((v) => (String(v).length > EXCEL_CELL_MAX ? String(v).slice(0, EXCEL_CELL_MAX) : v))) };
+};
+
 /** products — დალაგებული lean დოკუმენტები; context: { tree, brands, lowStock } */
 const exportFile = (products, format, context) => {
   if (!products.length) throw httpError(404, 'ექსპორტისთვის მონაცემები ვერ მოიძებნა', { code: 'EXPORT_EMPTY' });
@@ -87,12 +101,13 @@ const exportFile = (products, format, context) => {
     sheet('Products', products.map((p) => rowOf('Products', 'product', p, context))),
     sheet('Variants', products.flatMap((product) => (product.variants || []).map((v) => rowOf('Variants', 'variant', v, { ...context, product })))),
     sheet('Specifications', specs, { validations: false }),
+    attributesSheet(context.tree, [...new Set(products.map((p) => String(p.category)))].map((id) => context.tree.byId.get(id)).filter(Boolean)),
     instructionsSheet(),
   ]);
 };
-const templateFile = (format) =>
+const templateFile = (format, tree) =>
   format === 'csv'
     ? csvFile([LAYOUTS.csv.map(titleOf), exampleRow('csv', 'product', { row_type: 'example' }), exampleRow('csv', 'variant', { row_type: 'example' })])
-    : writeXlsx([sheet('Products', []), sheet('Variants', []), sheet('Specifications', [], { validations: false }), instructionsSheet()]);
+    : writeXlsx([sheet('Products', []), sheet('Variants', []), sheet('Specifications', [], { validations: false }), attributesSheet(tree, tree.all.filter((c) => c.isActive)), instructionsSheet()]);
 
 module.exports = { exportFile, templateFile };

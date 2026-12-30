@@ -63,6 +63,15 @@ const MESSAGES = {
   AVAILABILITY: ['აღრიცხვისას ხელმისაწვდომობა რაოდენობით განისაზღვრება', 'Availability of a tracked item follows its quantity'],
   PERMISSION: ['არასაკმარისი უფლება: {permission}', 'Missing permission: {permission}'],
   SKU_CHANGE: ['SKU იცვლება: ძველი კოდი დაკავებული რჩება, ძველ შეკვეთებში კი უცვლელია', 'The SKU changes: the old code stays reserved and past orders keep it'],
+  ATTRIBUTE_UNKNOWN: ['„{key}" ამ კატეგორიის მახასიათებელი არ არის - ახალი მახასიათებელი კატეგორიის გვერდიდან ემატება', '"{key}" is not an attribute of this category - add new attributes on the category page'],
+  ATTRIBUTE_INACTIVE: ['მახასიათებელი „{label}" გამორთულია', 'The attribute "{label}" is inactive'],
+  ATTRIBUTE_VALUE: ['{label}: მნიშვნელობა „{value}" დაუშვებელია. დასაშვებია: {values}', '{label}: the value "{value}" is not allowed. Allowed: {values}'],
+  ATTRIBUTE_BOOLEAN: ['{label}: მიუთითეთ yes ან no', '{label}: use yes or no'],
+  ATTRIBUTE_NUMBER: ['{label}: „{value}" რიცხვი არ არის', '{label}: "{value}" is not a number'],
+  ATTRIBUTE_RANGE: ['{label}: „{value}" არასწორია - მიუთითეთ რიცხვი ან დიაპაზონი, მაგ. 36-42', '{label}: "{value}" is invalid - use a number or a range such as 36-42'],
+  ATTRIBUTE_LIMITS: ['{label}: „{value}" დასაშვებ საზღვრებს სცდება ({limits})', '{label}: "{value}" is outside the allowed limits ({limits})'],
+  ATTRIBUTE_SINGLE: ['{label}: დასაშვებია მხოლოდ ერთი მნიშვნელობა', '{label}: only one value is allowed'],
+  ATTRIBUTE_REQUIRED: ['შეავსეთ სავალდებულო მახასიათებლები: {labels}', 'Fill in the required attributes: {labels}'],
   SPEC_PARENT: ['მახასიათებლის პროდუქტი ამ ფაილის Products ფურცელში უნდა იყოს', 'The product of a specification must be on the Products sheet of this file'],
 };
 /** შეცდომა ან გაფრთხილება ორივე ენაზე */

@@ -128,7 +128,7 @@ const AdminCategories = () => {
       {!categories ? (
         <Loader />
       ) : tab === 'form' ? (
-        <CategoryForm key={target.category?._id || target.parent?._id || 'new'} t={t} tree={tree} {...target} onSaved={saved} onCancel={closeForm} />
+        <CategoryForm key={target.category?._id || target.parent?._id || 'new'} t={t} lang={lang} tree={tree} {...target} onSaved={saved} onCancel={closeForm} />
       ) : tab === 'home' ? (
         <>
           <Alert type="info">{t.homeText}</Alert>

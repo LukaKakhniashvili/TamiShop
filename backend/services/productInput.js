@@ -1,4 +1,6 @@
 const Product = require('../models/Product');
+const { issue } = require('../constants/transfer');
+const { checkProductAttributes } = require('./attributes');
 const { deriveStock, stockEdits, writeMovements } = require('./inventory');
 const { loadCategoryTree } = require('./categoryTree');
 const { refreshDerived } = require('./productService');
@@ -94,6 +96,12 @@ const applyProductInput = (product, body) => {
   }
 };
 
+/** კატეგორიის მახასიათებლების შემოწმება პანელის ფორმისთვის; იმპორტი იმავე წესებს preview-ში იყენებს. ყველა შეცდომა ერთად ბრუნდება */
+const assertAttributes = (product, before, tree) => {
+  const issues = checkProductAttributes(product, before, tree).map(([code, params]) => issue('attributes', code, params));
+  if (issues.length) throw httpError(400, issues.map((i) => i.message).join('. '), { code: 'ATTRIBUTES_INVALID', issues });
+};
+
 /**
  * შენახვა ტრანზაქციის შიგნით: კოდების დაკავება, მარაგის ისტორია და წარმოებული ველები ერთად. before — snapshot ცვლილებამდე,
  * context — ვინ და საიდან ცვლის მარაგს. აბრუნებს ავტომატურად მინიჭებულ კოდებს და მარაგის ჩანაწერებს.
@@ -117,4 +125,4 @@ const loadProduct = async (id, session) => {
   return product;
 };
 
-module.exports = { LIMITS, pairs, featureList, optionsKey, applyProductInput, storeProduct, loadProduct };
+module.exports = { LIMITS, pairs, featureList, optionsKey, applyProductInput, assertAttributes, storeProduct, loadProduct };

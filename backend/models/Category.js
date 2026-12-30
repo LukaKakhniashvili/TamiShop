@@ -1,15 +1,36 @@
 const mongoose = require('mongoose');
+const { MAX_CARD_LIMIT, TYPES } = require('../services/attributes');
 
+const en = { type: String, default: '', trim: true };
 /*
- * კატეგორიის ფილტრი: key — პროდუქტის attributes[].key, label — სახელი მაღაზიაში.
- * ქვეკატეგორია მშობლის ფილტრებსაც იყენებს (services/categoryTree.js).
+ * კატეგორიის მახასიათებელი: key — პროდუქტის attributes[].key და უცვლელი იდენტიფიკატორი, label — სახელი მაღაზიაში.
+ * ქვეკატეგორია მშობლის მახასიათებლებსაც იყენებს; override: true — მემკვიდრეობით მიღებულის გადაფარვა, რომელშიც მხოლოდ შეცვლილი
+ * ველებია. წესები და ძველი ჩანაწერის (მხოლოდ key, label, unit) მნიშვნელობა — services/attributes.js, ამიტომ პარამეტრებს default არ აქვს.
  */
-const filterSchema = new mongoose.Schema(
+const attributeSchema = new mongoose.Schema(
   {
-    key: { type: String, required: true, trim: true, lowercase: true, match: [/^[^\s.$]+$/, 'ფილტრის გასაღები არასწორია'] },
-    label: { type: String, required: true, trim: true },
-    labelEn: { type: String, default: '', trim: true },
-    unit: { type: String, default: '', trim: true },
+    key: { type: String, required: true, trim: true, lowercase: true, match: [/^[^\s.$]+$/, 'მახასიათებლის იდენტიფიკატორი არასწორია'] },
+    override: { type: Boolean, default: undefined },
+    label: { type: String, trim: true, required: [function () { return !this.override; }, 'მახასიათებლის დასახელება სავალდებულოა'] },
+    labelEn: { type: String, trim: true },
+    type: { type: String, enum: TYPES },
+    unit: { type: String, trim: true },
+    unitEn: { type: String, trim: true },
+    values: { type: [new mongoose.Schema({ value: { type: String, required: true, trim: true }, valueEn: en }, { _id: false })], default: undefined },
+    min: Number,
+    max: Number,
+    isActive: Boolean,
+    required: Boolean,
+    filterable: Boolean,
+    searchable: Boolean,
+    showInDetails: Boolean,
+    showOnCard: Boolean,
+    order: Number,
+    filterOrder: Number,
+    cardOrder: Number,
+    // ტექსტი მნიშვნელობის შემდეგ პროდუქტის ბარათზე: 8 GB RAM
+    cardSuffix: { type: String, trim: true },
+    cardSuffixEn: { type: String, trim: true },
   },
   { _id: false }
 );
@@ -30,7 +51,12 @@ const categorySchema = new mongoose.Schema(
     order: { type: Number, default: 0 },
     isFeatured: { type: Boolean, default: false }, // მთავარ გვერდზე
     homeOrder: { type: Number, default: null }, // null — ადგილი ჯერ არ მიენიჭა
-    filterConfiguration: { type: [filterSchema], default: [] },
+    // მახასიათებლები და ფილტრები; სახელი ისტორიულია — აქედან იკითხება ძველი ჩანაწერიც
+    filterConfiguration: { type: [attributeSchema], default: [] },
+    // რამდენი მახასიათებელი ჩანს პროდუქტის ბარათზე; null — მშობლის მნიშვნელობა
+    cardSpecLimit: { type: Number, default: null, min: 1, max: MAX_CARD_LIMIT },
+    // სინონიმები ძიებისთვის, რომლებსაც თანამშრომელი წერს: კატეგორიისა და მისი ქვეკატეგორიების პროდუქტები მათითაც იძებნება
+    searchAliases: { type: [new mongoose.Schema({ text: { type: String, required: true, trim: true }, textEn: en }, { _id: false })], default: [] },
     isActive: { type: Boolean, default: true },
   },
   { timestamps: true }

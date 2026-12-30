@@ -74,8 +74,11 @@ const productSchema = new mongoose.Schema(
     reviewCount: { type: Number, default: 0, min: 0 },
     salesCount: { type: Number, default: 0 },
     // წარმოებული ველები (services/productService.js) — ხელით არ იცვლება
-    facets: { type: [new mongoose.Schema({ k: String, v: String, vEn: String }, { _id: false })], default: [], select: false },
+    // n, x — რიცხვითი საზღვრები დიაპაზონის ფილტრისთვის
+    facets: { type: [new mongoose.Schema({ k: String, v: String, vEn: String, n: Number, x: Number }, { _id: false })], default: [], select: false },
     searchText: { type: String, default: '', select: false },
+    // საძიებო ტექსტი წონების მიხედვით (services/search.js); default არ აქვს — ჯერ გადაუთვლელი ჩანაწერი ასე განირჩევა
+    search: { type: new mongoose.Schema({ names: [String], title: String, group: String, detail: String, body: String }, { _id: false }), default: undefined, select: false },
     translationStatus: { type: String, enum: ['full', 'partial', 'missing'] },
   },
   { timestamps: true }

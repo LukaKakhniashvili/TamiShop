@@ -47,29 +47,31 @@ const OptionList = ({ options, selected, onToggle, title }) => {
   );
 };
 
-const PriceRange = ({ params, update, bounds }) => {
-  const [value, setValue] = useState({ minPrice: '', maxPrice: '' });
-  const min = params.get('minPrice') || '';
-  const max = params.get('maxPrice') || '';
-  useEffect(() => setValue({ minPrice: min, maxPrice: max }), [min, max]);
+/** „დან - მდე": keys — URL-ის ორი პარამეტრი, labels — ეკრანის წამკითხველისთვის, positive — უარყოფითი რიცხვი 0 ხდება */
+const NumberRange = ({ params, update, keys: [minKey, maxKey], labels, bounds, unit = '', positive = false }) => {
+  const min = params.get(minKey) || '';
+  const max = params.get(maxKey) || '';
+  const [value, setValue] = useState([min, max]);
+  useEffect(() => setValue([min, max]), [min, max]);
 
   const commit = () => {
-    if (value.minPrice === min && value.maxPrice === max) return;
-    let [lo, hi] = [value.minPrice, value.maxPrice].map((v) => (v === '' ? '' : String(Math.max(0, Number(v) || 0))));
+    if (value[0] === min && value[1] === max) return;
+    let [lo, hi] = value.map((v) => (v === '' ? '' : String(Math.max(positive ? 0 : -Infinity, Number(v) || 0))));
     if (lo && hi && Number(lo) > Number(hi)) [lo, hi] = [hi, lo];
-    update((p) => [['minPrice', lo], ['maxPrice', hi]].forEach(([k, v]) => (v ? p.set(k, v) : p.delete(k))));
+    update((p) => [[minKey, lo], [maxKey, hi]].forEach(([k, v]) => (v ? p.set(k, v) : p.delete(k))));
   };
-  const input = (key, label, placeholder) => (
+  const input = (index) => (
     <label>
-      <span className="sr-only">{label}</span>
+      <span className="sr-only">{labels[index]}</span>
       <input
         className="input input-sm"
         type="number"
-        min="0"
-        inputMode="numeric"
-        placeholder={placeholder}
-        value={value[key]}
-        onChange={(e) => setValue({ ...value, [key]: e.target.value })}
+        min={positive ? '0' : undefined}
+        step="any"
+        inputMode="decimal"
+        placeholder={bounds[index] === undefined ? '' : `${bounds[index]} ${unit}`.trim()}
+        value={value[index]}
+        onChange={(e) => setValue(value.map((v, i) => (i === index ? e.target.value : v)))}
         onBlur={commit}
         onKeyDown={(e) => e.key === 'Enter' && commit()}
       />
@@ -77,15 +79,25 @@ const PriceRange = ({ params, update, bounds }) => {
   );
   return (
     <div className="filter-price">
-      {input('minPrice', t('მინიმალური ფასი'), `${bounds.min} ₾`)}
+      {input(0)}
       <span aria-hidden="true">–</span>
-      {input('maxPrice', t('მაქსიმალური ფასი'), `${bounds.max} ₾`)}
+      {input(1)}
     </div>
   );
 };
 
 /** facets — product-facets API; update(fn) — ცვლის URL-ს და გვერდს აბრუნებს პირველზე */
-const FilterPanel = ({ facets, params, update, hideBrand }) => {
+const FilterPanel = ({ facets, failed, onRetry, params, update, hideBrand }) => {
+  if (!facets && failed) {
+    return (
+      <div className="filter-error" role="alert">
+        <p className="muted">{t('ფილტრები ვერ ჩაიტვირთა')}</p>
+        <button type="button" className="btn btn-sm" onClick={onRetry}>
+          <Icon name="refresh" size={16} /> {t('თავიდან ცდა')}
+        </button>
+      </div>
+    );
+  }
   if (!facets) {
     return (
       <div className="filter-skeleton" aria-hidden="true">
@@ -113,7 +125,7 @@ const FilterPanel = ({ facets, params, update, hideBrand }) => {
         </Group>
       )}
       <Group title={t('ფასი')}>
-        <PriceRange params={params} update={update} bounds={facets.price} />
+        <NumberRange params={params} update={update} keys={['minPrice', 'maxPrice']} labels={[t('მინიმალური ფასი'), t('მაქსიმალური ფასი')]} bounds={[facets.price.min, facets.price.max]} unit="₾" positive />
       </Group>
       <Group title={t('ხელმისაწვდომობა')}>
         <div className="filter-options">
@@ -128,12 +140,11 @@ const FilterPanel = ({ facets, params, update, hideBrand }) => {
       )}
       {facets.attributes.map((a) => (
         <Group key={a.key} title={a.label} open={a.values.length <= 12}>
-          <OptionList
-            title={a.label}
-            options={withSelected(a.values.map((v) => ({ value: v.value, label: a.unit ? `${v.label} ${a.unit}` : v.label, count: v.count })), `attr.${a.key}`)}
-            selected={listParam(params, `attr.${a.key}`)}
-            onToggle={toggle(`attr.${a.key}`)}
-          />
+          {a.type === 'range' ? (
+            <NumberRange params={params} update={update} keys={[`attr.${a.key}.min`, `attr.${a.key}.max`]} labels={[t('{name}: დან', { name: a.label }), t('{name}: მდე', { name: a.label })]} bounds={[a.min, a.max]} unit={a.unit} />
+          ) : (
+            <OptionList title={a.label} options={withSelected(a.values, `attr.${a.key}`)} selected={listParam(params, `attr.${a.key}`)} onToggle={toggle(`attr.${a.key}`)} />
+          )}
         </Group>
       ))}
       {(facets.conditions.length > 1 || params.get('condition')) && (

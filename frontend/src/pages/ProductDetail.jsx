@@ -99,6 +99,8 @@ const ProductDetail = () => {
   const images = variant?.images?.length ? [...variant.images, ...allImages.filter((s) => !variant.images.includes(s))] : allImages;
   const sku = variant?.sku || product.sku;
   const delivery = settings.deliveryMethods;
+  // კატეგორიის მახასიათებლები და პროდუქტის თავისუფალი ტექსტი; გამეორებას სერვერი აცილებს
+  const specifications = [...(product.attributeDetails || []).map((x) => ({ key: x.label, value: x.value })), ...(product.specifications || [])];
 
   const choose = (v) => {
     const next = new URLSearchParams(params);
@@ -234,11 +236,11 @@ const ProductDetail = () => {
 
       <Bundles bundles={related?.bundles} productId={product._id} variant={variant} />
 
-      {product.specifications?.length > 0 && (
+      {specifications.length > 0 && (
         <section className="pd-section">
           <h2>{t('მახასიათებლები')}</h2>
           <dl className="specs">
-            {product.specifications.map((s, i) => (
+            {specifications.map((s, i) => (
               <div className="spec-row" key={i}>
                 <dt>{s.key}</dt>
                 <dd>{s.value}</dd>

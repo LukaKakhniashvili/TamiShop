@@ -2,9 +2,11 @@ const asyncHandler = require('express-async-handler');
 const Category = require('../models/Category');
 const Product = require('../models/Product');
 const { loadCategoryTree, lockCategories, byHomeOrder } = require('../services/categoryTree');
+const { DEFAULT_CARD_LIMIT, mergeAttributes } = require('../services/attributes');
+const { aliasesInput, assertUniqueKeys, attributesInput, cardLimitInput, describeChanges, impactOf, treeWith, usageOf } = require('../services/categoryAttributes');
 const { reindexProducts } = require('../services/productService');
 const { safeImage } = require('../utils/sanitize');
-const { assertPermission, authorizeActivation } = require('../middleware/auth');
+const { assertPermission, authorizeActivation, hasPermission, recordAudit } = require('../middleware/auth');
 const { translationStatus, withTranslations } = require('../constants/localization');
 const { auditDiff } = require('../utils/auditDiff');
 const { inTransaction } = require('../utils/transaction');
@@ -12,7 +14,9 @@ const { httpError, isId, text, uniqueSlug } = require('../utils/helpers');
 
 // categories.navigation.manage; დანარჩენ ველებს categories.update იცავს, სტატუსს — activate / deactivate
 const NAVIGATION = ['showInCatalog', 'order', 'isFeatured', 'homeOrder'];
-const AUDIT_FIELDS = [...withTranslations(['name', 'description']), 'parentId', 'icon', 'image', 'filterConfiguration', 'isActive', ...NAVIGATION];
+const AUDIT_FIELDS = [...withTranslations(['name', 'description']), 'parentId', 'icon', 'image', 'searchAliases', 'isActive', ...NAVIGATION];
+// მახასიათებლები: თითო ჯგუფს თავისი უფლება და აუდიტის ჩანაწერი აქვს (services/categoryAttributes.js)
+const ATTRIBUTES = ['filterConfiguration', 'cardSpecLimit'];
 const MAX_ORDER = 100000;
 
 /** ველები მაღაზიისთვის. ძველ ჩანაწერს ნავიგაციის ახალი ველები არ აქვს — ჩანს, როგორც აქამდე. inCatalog მშობლებსაც ითვალისწინებს */
@@ -32,6 +36,9 @@ const publicFields = (c, tree) => ({
   homeOrder: c.homeOrder ?? null,
   inCatalog: tree.inCatalog(c._id),
 });
+/** მახასიათებლების კონფიგურაცია მხოლოდ მას უბრუნდება, ვისაც მისი ნახვა ან პროდუქტზე შევსება შეუძლია */
+const canSeeAttributes = (req) => ['categories.attributes.view', 'products.attributes.manage'].some((p) => hasPermission(req, p));
+const visibleTo = (req, { filterConfiguration, cardSpecLimit, ...c }) => (canSeeAttributes(req) ? { ...c, filterConfiguration: filterConfiguration || [], cardSpecLimit: cardSpecLimit ?? null } : c);
 const staffFields = (c, tree) => ({ ...c, showInCatalog: c.showInCatalog !== false, homeOrder: c.homeOrder ?? null, inCatalog: tree.inCatalog(c._id), isPublic: !tree.isHidden(c._id), translationStatus: translationStatus('category', c) });
 
 // @desc    კატეგორიები (ბრტყელი სია parentId-ით; ხეს კლიენტი აგებს), სორტირება order-ით
@@ -40,7 +47,7 @@ const staffFields = (c, tree) => ({ ...c, showInCatalog: c.showInCatalog !== fal
 // @route   GET /api/category-admin-list — პანელი, გამორთულებიც
 const getCategories = asyncHandler(async (req, res) => {
   const tree = await loadCategoryTree();
-  const categories = req.staff ? tree.all.map((c) => staffFields(c, tree)) : tree.all.filter((c) => !tree.isHidden(c._id)).map((c) => publicFields(c, tree));
+  const categories = req.staff ? tree.all.map((c) => visibleTo(req, staffFields(c, tree))) : tree.all.filter((c) => !tree.isHidden(c._id)).map((c) => publicFields(c, tree));
   if (req.query.withStats !== 'true') return res.json(categories);
 
   const stats = await Product.aggregate([
@@ -82,15 +89,43 @@ const getCategoryById = asyncHandler(async (req, res) => {
   });
 });
 
-const filterConfig = (value) => {
-  const map = new Map();
-  (Array.isArray(value) ? value : []).forEach((f) => {
-    const key = text(f?.key, 60).toLowerCase().replace(/[\s.$]+/g, '-');
-    const label = text(f?.label, 80);
-    if (key && label) map.set(key, { key, label, labelEn: text(f?.labelEn, 80), unit: text(f?.unit, 20) });
+// @desc    კატეგორიის მახასიათებლები: მემკვიდრეობით მიღებული, საკუთარი და შედეგი, პროდუქტებში გამოყენების რაოდენობით
+//          ?category= — არსებული კატეგორია; ?parent= — მშობელი ფორმიდან (ახალი კატეგორია ან ჯერ შეუნახავი ცვლილება)
+// @route   GET /api/category-attribute-details
+// @access  categories.attributes.view ან products.attributes.manage
+const getCategoryAttributes = asyncHandler(async (req, res) => {
+  const tree = await loadCategoryTree();
+  const id = text(req.query.category, 40);
+  const category = id ? tree.byId.get(id) : null;
+  if (id && !category) throw httpError(404, 'კატეგორია ვერ მოიძებნა');
+  const parentId = req.query.parent === undefined ? category?.parentId : text(req.query.parent, 40);
+  const ancestors = parentId ? tree.path(parentId) : [];
+  if (category && ancestors.includes(category)) throw httpError(400, 'კატეგორია საკუთარი ქვეკატეგორიის შიგნით ვერ მოთავსდება');
+  const self = category || { _id: null, name: '', filterConfiguration: [] };
+  res.json({
+    inherited: ancestors.length ? mergeAttributes(ancestors) : [],
+    attributes: mergeAttributes([...ancestors, self]),
+    cardSpecLimit: self.cardSpecLimit ?? null,
+    inheritedCardLimit: ancestors.reduce((limit, c) => c.cardSpecLimit ?? limit, DEFAULT_CARD_LIMIT),
+    usage: category ? await usageOf(tree, category._id) : {},
   });
-  return [...map.values()];
+});
+
+/** მახასიათებლების ცვლილება: უნიკალურობა, უფლებები და გავლენა პროდუქტებზე. აბრუნებს აუდიტის ჩანაწერებს */
+const checkAttributes = async (req, tree, category, previous, session) => {
+  const after = treeWith(tree, category);
+  assertUniqueKeys(tree, after, category._id);
+  const ancestors = after.path(category._id).slice(0, -1);
+  const [old, now] = [previous || { ...category.toObject(), filterConfiguration: [], cardSpecLimit: null }, category.toObject()].map((c) => ({ limit: c.cardSpecLimit ?? null, list: mergeAttributes([...ancestors, c]) }));
+  const { permissions, records } = describeChanges(old.list, now.list, { before: old.limit, after: now.limit });
+  if (permissions.length) assertPermission(req, ...permissions);
+  const impact = previous ? await impactOf(tree, after, category._id, session) : [];
+  if (impact.length && req.body.confirmAttributeImpact !== true) {
+    throw httpError(409, 'ცვლილება არსებული პროდუქტების მონაცემებს ეხება - საჭიროა დადასტურება', { code: 'ATTRIBUTE_IMPACT', impact });
+  }
+  return records;
 };
+const auditAttributes = (req, category, records) => records.forEach(({ action, details, previous, next }) => recordAudit(req, req.staff, action, category._id, [category.name, details].filter(Boolean).join(': '), { previous, next }));
 
 const orderValue = (value, label) => {
   const n = Number(value);
@@ -118,7 +153,8 @@ const applyInput = (category, body, tree) => {
   if (body.isActive !== undefined) category.isActive = Boolean(body.isActive);
   if (body.icon !== undefined) category.icon = text(body.icon, 40);
   if (body.image !== undefined) category.image = safeImage(body.image);
-  if (body.filterConfiguration !== undefined) category.filterConfiguration = filterConfig(body.filterConfiguration);
+  if (body.searchAliases !== undefined) category.searchAliases = aliasesInput(body.searchAliases);
+  if (body.cardSpecLimit !== undefined) category.cardSpecLimit = cardLimitInput(body.cardSpecLimit);
 
   const before = Object.fromEntries(NAVIGATION.map((f) => [f, category[f]]));
   if (body.showInCatalog !== undefined) category.showInCatalog = Boolean(body.showInCatalog);
@@ -130,6 +166,7 @@ const applyInput = (category, body, tree) => {
   const previousParent = String(category.parentId || '');
   if (body.parentId !== undefined) category.parentId = resolveParent(tree, category, body.parentId);
   const moved = String(category.parentId || '') !== previousParent;
+  if (body.filterConfiguration !== undefined) category.filterConfiguration = attributesInput(body.filterConfiguration, category, category.parentId ? tree.path(category.parentId) : []);
   // ახალ ადგილას კატეგორია ბოლოში დგება, თუ რიგითობა აშკარად არ არის მითითებული
   if ((category.isNew || moved) && !changed.includes('order')) category.order = last(tree.childrenOf(category.parentId).filter((c) => String(c._id) !== String(category._id)), 'order') + 1;
   if (category.isFeatured && category.homeOrder === null) category.homeOrder = last(tree.all.filter((c) => c.isFeatured), 'homeOrder') + 1;
@@ -148,42 +185,49 @@ const saveCategory = async (category, session) => {
 
 // @desc    კატეგორიის შექმნა
 // @route   POST /api/category-create
-// @access  categories.create; ნავიგაცია — categories.navigation.manage
+// @access  categories.create; ნავიგაცია — categories.navigation.manage; მახასიათებლები — categories.attributes.*, filters.manage, cards.manage
 const createCategory = asyncHandler(async (req, res) => {
   if (!text(req.body.name)) throw httpError(400, 'კატეგორიის სახელი სავალდებულოა');
-  const category = await inTransaction(async (session) => {
+  const { category, records } = await inTransaction(async (session) => {
     await lockCategories(session);
     const doc = new Category({ slug: await uniqueSlug(Category, req.body.name) });
-    if (applyInput(doc, req.body, await loadCategoryTree(session)).length) assertPermission(req, 'categories.navigation.manage');
+    const tree = await loadCategoryTree(session);
+    if (applyInput(doc, req.body, tree).length) assertPermission(req, 'categories.navigation.manage');
     doc.isActive = authorizeActivation(req, 'categories', undefined, doc.isActive, req.body.isActive);
-    return saveCategory(doc, session);
+    const changes = await checkAttributes(req, tree, doc, null, session);
+    return { category: await saveCategory(doc, session), records: changes };
   });
+  auditAttributes(req, category, records);
   res.locals.audit = { target: category._id, details: category.name, ...auditDiff({}, category.toObject(), AUDIT_FIELDS) };
-  res.status(201).json(category);
+  res.status(201).json(visibleTo(req, category.toObject()));
 });
 
 // @desc    კატეგორიის განახლება. slug უცვლელია, რომ არსებული ბმულები (SEO) არ გაფუჭდეს
 // @route   PUT /api/category-update/:id
-// @access  categories.update; სტატუსი — categories.activate / deactivate; ნავიგაცია — categories.navigation.manage
+//          თუ მახასიათებლის ცვლილების შემდეგ არსებული მნიშვნელობა აღარ გამოჩნდება — 409 ATTRIBUTE_IMPACT ჩამონათვალით; სრულდება confirmAttributeImpact: true-ით
+// @access  categories.update; სტატუსი — categories.activate / deactivate; ნავიგაცია — categories.navigation.manage; მახასიათებლები — თავისი უფლებებით
 const updateCategory = asyncHandler(async (req, res) => {
   if (req.body.name !== undefined && !text(req.body.name)) throw httpError(400, 'კატეგორიის სახელი სავალდებულოა');
-  const { category, before, reindex } = await inTransaction(async (session) => {
+  const { category, before, records, reindex } = await inTransaction(async (session) => {
     await lockCategories(session);
     const doc = isId(req.params.id) ? await Category.findById(req.params.id).session(session) : null;
     if (!doc) throw httpError(404, 'კატეგორია ვერ მოიძებნა');
     const previous = doc.toObject();
-    const navigation = applyInput(doc, req.body, await loadCategoryTree(session));
+    const tree = await loadCategoryTree(session);
+    const navigation = applyInput(doc, req.body, tree);
     authorizeActivation(req, 'categories', previous.isActive, doc.isActive);
     if (navigation.length) assertPermission(req, 'categories.navigation.manage');
-    if (doc.modifiedPaths().some((p) => p !== 'isActive' && !NAVIGATION.includes(p.split('.')[0]))) assertPermission(req, 'categories.update');
-    // საძიებო ტექსტი შეიცავს კატეგორიის (და მშობლების) სახელებს
-    const names = ['name', 'nameEn', 'parentId'].some((f) => doc.isModified(f));
+    if (doc.modifiedPaths().some((p) => p !== 'isActive' && ![...NAVIGATION, ...ATTRIBUTES].includes(p.split('.')[0]))) assertPermission(req, 'categories.update');
+    const changes = ['filterConfiguration', 'cardSpecLimit', 'parentId'].some((f) => doc.isModified(f)) ? await checkAttributes(req, tree, doc, previous, session) : [];
+    // საძიებო ტექსტი და ფილტრები შეიცავს კატეგორიის (და მშობლების) სახელებს, სინონიმებსა და მახასიათებლებს
+    const indexed = ['name', 'nameEn', 'parentId', 'searchAliases', 'filterConfiguration'].some((f) => doc.isModified(f));
     await saveCategory(doc, session);
-    return { category: doc, before: previous, reindex: names };
+    return { category: doc, before: previous, records: changes, reindex: indexed };
   });
   if (reindex) await reindexProducts({ category: { $in: (await loadCategoryTree()).descendants(category._id) } });
+  auditAttributes(req, category, records);
   res.locals.audit = { details: category.name, ...auditDiff(before, category.toObject(), AUDIT_FIELDS) };
-  res.json(category);
+  res.json(visibleTo(req, category.toObject()));
 });
 
 const numbered = (items) => items.map((c, i) => `${i + 1}. ${c.name}`);
@@ -241,4 +285,4 @@ const deleteCategory = asyncHandler(async (req, res) => {
   res.json({ message: 'კატეგორია წაიშალა' });
 });
 
-module.exports = { getCategories, getCategoryById, createCategory, updateCategory, reorderCategories, deleteCategory };
+module.exports = { getCategoryAttributes, getCategories, getCategoryById, createCategory, updateCategory, reorderCategories, deleteCategory };

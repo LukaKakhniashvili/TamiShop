@@ -90,7 +90,8 @@ panel.get('/category-admin-list', ...staff.any('categories.view', 'products.view
 site.get('/category-details/:id', categories.getCategoryById);
 panel.post('/category-create', ...staff('categories.create'), categories.createCategory);
 panel.put('/category-reorder', ...staff('categories.navigation.manage'), categories.reorderCategories);
-panel.put('/category-update/:id', ...staff.any('categories.update', 'categories.activate', 'categories.deactivate', 'categories.navigation.manage'), categories.updateCategory);
+panel.get('/category-attribute-details', ...staff.any('categories.attributes.view', 'products.attributes.manage'), categories.getCategoryAttributes);
+panel.put('/category-update/:id', ...staff.any('categories.update', 'categories.activate', 'categories.deactivate', 'categories.navigation.manage', 'categories.attributes.manage', 'categories.attributes.activate', 'categories.filters.manage', 'categories.cards.manage'), categories.updateCategory);
 panel.delete('/category-delete/:id', ...staff('categories.delete'), categories.deleteCategory);
 
 // ---- პროდუქტები
@@ -105,7 +106,7 @@ site.get('/product-best-sellers', products.getBestSellersHandler);
 site.get('/product-recommended', optionalCustomer, products.getRecommendedHandler);
 site.get('/product-details/:id', products.getProductById);
 panel.post('/product-create', ...staff('products.create'), products.createProduct);
-panel.put('/product-update/:id', ...staff.any('products.update', 'products.price.update', 'products.stock.update', 'products.images.manage', 'products.variants.manage', 'products.sku.manage', 'products.activate', 'products.deactivate'), products.updateProduct);
+panel.put('/product-update/:id', ...staff.any('products.update', 'products.attributes.manage', 'products.price.update', 'products.stock.update', 'products.images.manage', 'products.variants.manage', 'products.sku.manage', 'products.activate', 'products.deactivate'), products.updateProduct);
 panel.post('/product-sku-generate', ...staff('products.sku.manage'), products.generateSku);
 panel.delete('/product-delete/:id', ...staff('products.delete'), products.deleteProduct);
 

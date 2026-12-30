@@ -1,5 +1,6 @@
 const Category = require('../models/Category');
 const Counter = require('../models/Counter');
+const { cardLimitOf, filterAttributes, mergeAttributes } = require('./attributes');
 
 const position = (value) => (Number.isFinite(value) ? value : Infinity);
 /** მუდმივი თანმიმდევრობა: რიგითობა (მიუთითებელი — ბოლოში), სახელი, ID */
@@ -16,13 +17,15 @@ const byHomeOrder = compareBy('homeOrder');
 const lockCategories = (session) => Counter.updateOne({ _id: 'categories' }, { $inc: { seq: 1 } }, { session, upsert: true });
 
 /**
- * კატეგორიების ხე. კატეგორიები ცოტაა, ამიტომ ერთი მსუბუქი მოთხოვნით იტვირთება.
+ * კატეგორიების ხე. კატეგორიები ცოტაა, ამიტომ ერთი მსუბუქი მოთხოვნით იტვირთება. buildCategoryTree — იგივე ხე უკვე ჩატვირთული სიიდან
+ * (მაგ. ცვლილების შედეგის წინასწარ შესამოწმებლად).
  * hiddenIds — გამორთული კატეგორიები და მათი ყველა შთამომავალი.
  * inCatalog — ჩანს თუ არა „კატალოგის" მენიუში: თვითონ და ყველა მშობელი აქტიურია და showInCatalog აქვს. შვილის პარამეტრი არ იცვლება —
  * მშობლის დაბრუნებისას ისევ მოქმედებს.
  */
-const loadCategoryTree = async (session = null) => {
-  const all = (await Category.find().session(session).lean()).sort(byOrder);
+const loadCategoryTree = async (session = null) => buildCategoryTree(await Category.find().session(session).lean());
+const buildCategoryTree = (categories) => {
+  const all = [...categories].sort(byOrder);
   const byId = new Map(all.map((c) => [String(c._id), c]));
   const children = new Map();
   for (const c of all) {
@@ -58,11 +61,12 @@ const loadCategoryTree = async (session = null) => {
 
   const offCatalog = new Set(all.filter((c) => c.showInCatalog === false).flatMap((c) => descendants(c._id).map(String)));
 
-  // საკუთარი + მშობლების ფილტრები
-  const filters = (id) => {
-    const map = new Map();
-    path(id).forEach((c) => (c.filterConfiguration || []).forEach((f) => map.set(f.key, f)));
-    return [...map.values()];
+  // საკუთარი და მშობლების მახასიათებლები; ერთი ხის ფარგლებში თითო კატეგორიისთვის ერთხელ ითვლება
+  const memo = new Map();
+  const attributes = (id) => {
+    const key = String(id);
+    if (!memo.has(key)) memo.set(key, byId.has(key) ? mergeAttributes(path(key)) : []);
+    return memo.get(key);
   };
 
   return {
@@ -71,7 +75,9 @@ const loadCategoryTree = async (session = null) => {
     childrenOf: (id) => children.get(id ? String(id) : '') || [],
     descendants,
     path,
-    filters,
+    attributes,
+    filters: (id) => filterAttributes(attributes(id)),
+    cardLimit: (id) => cardLimitOf(path(id)),
     hiddenIds: [...hidden.values()],
     isHidden: (id) => hidden.has(String(id)),
     inCatalog: (id) => !hidden.has(String(id)) && !offCatalog.has(String(id)),
@@ -79,4 +85,4 @@ const loadCategoryTree = async (session = null) => {
   };
 };
 
-module.exports = { loadCategoryTree, lockCategories, byOrder, byHomeOrder };
+module.exports = { buildCategoryTree, loadCategoryTree, lockCategories, byOrder, byHomeOrder };

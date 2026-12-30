@@ -14,6 +14,8 @@
     "migrate:roles": "node utils/migrateRoles.js",
     "migrate:catalog": "node utils/migrateCatalog.js",
     "seed:categories": "node utils/seedCategories.js",
+    "seed:attributes": "node utils/seedAttributes.js",
+    "reindex:search": "node utils/reindexSearch.js",
     "import:staff": "node utils/importStaff.js",
     "db:backup": "node utils/backupDb.js",
     "migrate:legacy": "node utils/migrateLegacy.js",

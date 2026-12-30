@@ -9,6 +9,7 @@ const Brand = require('../../models/Brand');
 const { REGISTRY } = require('../../constants/permissions');
 const { issue } = require('../../constants/transfer');
 const { loadCategoryTree } = require('../categoryTree');
+const { checkProductAttributes } = require('../attributes');
 const { deriveStock, isTracked, resolveAdjustment, stockEdits } = require('../inventory');
 const { requiredPermissions, snapshot } = require('../productAccess');
 const { applyProductInput } = require('../productInput');
@@ -306,6 +307,7 @@ const evaluate = async (group, doc, context, can) => {
       (body.variants || []).forEach((v, i) => v.lowStockThreshold !== undefined && (product.variants[i].lowStockThreshold = v.lowStockThreshold));
       if (isNew) product.slug = `${slugify(product.name, 'product')}-${Date.now().toString(36)}${group.productRow.row.toString(36)}`;
       if (isNew && variable) product.price = Math.min(...product.variants.map((v) => v.price));
+      if (context.tree.find(product.category)) checkProductAttributes(product, isNew ? null : before, context.tree).forEach(([code, params]) => general(issue('attributes', code, params)));
       const after = snapshot(product);
       const needed = requiredPermissions(before, after).filter((p) => p !== 'products.stock.update' && !(isNew && ['products.update', 'products.price.update'].includes(p)));
       needed.forEach((p) => permissions.add(p));
