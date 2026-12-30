@@ -14,25 +14,19 @@ const {
   CURRENCY,
 } = require('../constants/checkout');
 const { getProviderMode } = require('../services/payments');
-const { applyConfirmedOrderEffects, cancelUnpaidOrder, orderUrl } = require('../services/orderPayments');
+const { applyConfirmedOrderEffects, cancelUnpaidOrder, orderUrl, sweepExpired } = require('../services/orderPayments');
 const { orderTotals } = require('../services/orderStats');
 const { quoteCart, normalizeLines } = require('../services/pricing');
 const { getActiveDeliveryMethods } = require('../services/storeSettings');
 const { loadAccessibleOrder, customerOrder: orderResponse } = require('../services/orderAccess');
 const { ORDER_STATUSES, ORDER_STATUS_LABELS, ORDER_TRANSITIONS } = require('../constants/orderStatus');
-const {
-  RESERVATION_MINUTES,
-  reserveStock,
-  releaseStock,
-  claimPromo,
-  releasePromo,
-  releaseOrderResources,
-} = require('../services/orderInventory');
+const { reservationExpiry, reserveOrder, deductOrder, claimPromo, releaseOrderResources } = require('../services/orderInventory');
 const { sendOrderStatusEmail } = require('../services/email/emailService');
 const { sendCsv, csvDate, csvPhone } = require('../utils/csv');
 const { assertPermission, hasPermission, staffName } = require('../middleware/auth');
 const { text, httpError, escapeRegex, isId } = require('../utils/helpers');
 const { PHONE_RE, hasRegisteredPhone } = require('../utils/phone');
+const { inTransaction } = require('../utils/transaction');
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -133,6 +127,7 @@ const createOrder = asyncHandler(async (req, res) => {
   const duplicate = await findDuplicate();
   if (duplicate) return res.json(orderResponse(duplicate));
 
+  await sweepExpired(); // ვადაგასული რეზერვი სხვა მყიდველს არ უნდა უშლიდეს
   // ფასები, მარაგი და ფასდაკლებები მხოლოდ ბაზიდან (არასდროს ვენდობით frontend-ს)
   const email = text(customerInfo.email, 200).toLowerCase() || req.user.email;
   const promoCode = text(req.body.promoCode, 40);
@@ -142,12 +137,12 @@ const createOrder = asyncHandler(async (req, res) => {
   if (problem) throw httpError(409, `${problem.name ? `${problem.name}: ` : ''}${problem.issue.message}`, { code: 'CART_CHANGED', quote });
   if (promoCode && !quote.promo?.valid) throw httpError(409, quote.promo?.message || 'პრომოკოდი არასწორია', { code: 'PROMO_INVALID', quote });
   if (typeof expectedTotal === 'number' && Math.abs(expectedTotal - quote.total) >= 0.01) {
-    throw httpError(409, 'ფასი შეიცვალა — გადაამოწმეთ შეკვეთა და დაადასტურეთ თავიდან', { code: 'PRICE_CHANGED', quote });
+    throw httpError(409, 'ფასი შეიცვალა - გადაამოწმეთ შეკვეთა და დაადასტურეთ თავიდან', { code: 'PRICE_CHANGED', quote });
   }
 
   const { delivery } = quote;
   const address = customerInfo.address;
-  const order = new Order({
+  const draft = {
     user: userId,
     idempotencyKey,
     items: quote.lines.map((l) => ({
@@ -156,6 +151,8 @@ const createOrder = asyncHandler(async (req, res) => {
       variantLabel: l.variantLabel,
       sku: l.sku,
       name: l.name,
+      nameEn: l.nameEn,
+      variantLabelEn: l.variantLabelEn,
       slug: l.slug,
       // ძველი base64 სურათი შეკვეთაში არ კოპირდება
       image: l.image.startsWith('data:') ? '' : l.image,
@@ -177,7 +174,7 @@ const createOrder = asyncHandler(async (req, res) => {
       recipient: { name: text(customerInfo.recipient?.name, 200), phone: text(customerInfo.recipient?.phone, 30) },
       instructions: text(customerInfo.instructions, 500),
     },
-    delivery: { method: delivery.id, label: delivery.label, cost: delivery.cost, estimate: delivery.estimate },
+    delivery: { method: delivery.id, label: delivery.label, labelEn: delivery.labelEn, cost: delivery.cost, estimate: delivery.estimate, estimateEn: delivery.estimateEn },
     payment: {
       method: paymentMethod,
       // კურიერთან გადახდა — მიტანისას; ბარათი — მოლოდინში, სანამ ბანკი არ დაადასტურებს
@@ -187,32 +184,28 @@ const createOrder = asyncHandler(async (req, res) => {
     statusHistory: [{ status: 'pending', actor: 'customer' }],
     termsAcceptedAt: new Date(),
     stockReserved: true,
-    ...(paymentMethod === 'card' ? { reservationExpiresAt: new Date(Date.now() + RESERVATION_MINUTES * 60 * 1000) } : {}),
-  });
+    inventory: { state: 'reserved', at: new Date() },
+    ...(paymentMethod === 'card' ? { reservationExpiresAt: reservationExpiry() } : {}),
+  };
 
-  // მარაგი და პრომოკოდი იჭრება შეკვეთამდე; თუ შენახვა ვერ მოხერხდა — ბრუნდება
-  const code = order.discounts.promoCode;
-  await reserveStock(order.items);
-  let promoClaimed = false;
-  try {
-    await claimPromo(code);
-    promoClaimed = true;
-    for (let attempt = 0; ; attempt++) {
-      order.orderNumber = generateOrderNumber();
-      try {
-        await order.save();
-        break;
-      } catch (err) {
-        if (err.code !== 11000 || err.keyPattern?.idempotencyKey || attempt >= 4) throw err;
-      }
+  // რეზერვი, პრომოკოდი და შეკვეთა ერთად ინახება ან არცერთი: ერთი ნივთის უკმარისობა დანარჩენს დაჯავშნილს არ ტოვებს
+  let order;
+  for (let attempt = 0; !order; attempt++) {
+    try {
+      order = await inTransaction(async (session) => {
+        const created = new Order({ ...draft, orderNumber: generateOrderNumber() });
+        await reserveOrder(created, session);
+        await claimPromo(created.discounts.promoCode, session);
+        await created.save({ session });
+        return created;
+      });
+    } catch (err) {
+      if (err.code !== 11000) throw err;
+      // ერთდროული ორმაგი გაგზავნა — ვაბრუნებთ პირველს; შეკვეთის ნომრის დამთხვევისას ვცდით ახლით
+      const first = await findDuplicate();
+      if (first) return res.json(orderResponse(first));
+      if (attempt >= 4) throw err;
     }
-  } catch (err) {
-    await releaseStock(order.items);
-    if (promoClaimed) await releasePromo(code);
-    // ერთდროული ორმაგი გაგზავნა — ვაბრუნებთ პირველს
-    const first = err.code === 11000 ? await findDuplicate() : null;
-    if (first) return res.json(orderResponse(first));
-    throw err;
   }
 
   // ბარათით: შეკვეთა რჩება მოლოდინში. გადახდის სესია იქმნება POST /api/payment-init/:orderId-ით
@@ -239,7 +232,7 @@ const cancelMyOrder = asyncHandler(async (req, res) => {
   }
   if (order.status === 'cancelled') return res.json({ cancelled: true, order: orderResponse(order) });
 
-  const reason = req.body?.reason === 'cart_changed' ? 'კალათა შეიცვალა — შეიქმნა ახალი შეკვეთა' : 'მომხმარებელმა გააუქმა';
+  const reason = req.body?.reason === 'cart_changed' ? 'კალათა შეიცვალა - შეიქმნა ახალი შეკვეთა' : 'მომხმარებელმა გააუქმა';
   const result = await cancelUnpaidOrder(order, reason);
   if (result.alreadyPaid) {
     return res.status(409).json({ message: 'შეკვეთა უკვე გადახდილია', status: 'paid', order: orderResponse(result.order) });
@@ -332,6 +325,8 @@ const notifyStatusChange = async (order) => {
 };
 
 // შეკვეთა ადმინისთვის: სრული ინფორმაცია, ისტორია და ამ სტატუსიდან დაშვებული მოქმედებები
+// ამ ეტაპებიდან საქონელი უკვე გასულია საწყობიდან
+const AFTER_DISPATCH = ['shipped', 'completed'];
 /** თითო სტატუსს თავისი უფლება აქვს; გაუქმება დამოუკიდებელია */
 const statusPermission = (status) => (status === 'cancelled' ? 'orders.cancel' : `orders.status.${status}`);
 /** allowedTransitions: რა არის შესაძლებელი და რისი უფლება აქვს ამ თანამშრომელს */
@@ -354,9 +349,10 @@ const getOrderAdminDetails = asyncHandler(async (req, res) => res.json(await adm
 // @desc    შეკვეთის სტატუსის განახლება — მხოლოდ ORDER_TRANSITIONS-ით დაშვებული გადასვლა
 // @route   PUT /api/order-status-update/:id   body: { status, currentStatus? }
 //          currentStatus — რას ხედავს ადმინი; თუ ამასობაში შეიცვალა — 409
+//          stockReturned — გაგზავნილის გაუქმებისას: საქონელი ფაქტობრივად დაბრუნდა საწყობში
 // @access  orders.status.<სტატუსი>; გაუქმება — orders.cancel
 const updateOrderStatus = asyncHandler(async (req, res) => {
-  const { status, currentStatus } = req.body;
+  const { status, currentStatus, stockReturned } = req.body;
   if (!ORDER_STATUSES.includes(status)) throw httpError(400, 'არასწორი სტატუსი');
   if (status !== 'pending') assertPermission(req, statusPermission(status)); // მოლოდინში დაბრუნება არავის შეუძლია — ქვემოთ უარყოფილია
   const order = await findOrder(req.params.id);
@@ -372,17 +368,23 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
   // კურიერთან გადახდა ითვლება გადახდილად, როცა შეკვეთა ჩაბარდა; სხვა შემთხვევაში გადახდის სტატუსი დამოუკიდებელია
   const delivered = status === 'completed' && order.payment?.method === 'cod' && order.payment.status === 'pay_on_delivery';
   // ატომურად: სტატუსი იცვლება მხოლოდ მაშინ, თუ ბაზაში ჯერ კიდევ previous-ია — პარალელური მოთხოვნებიდან ერთი სრულდება
-  const updated = await Order.findOneAndUpdate(
-    { _id: order._id, status: previous },
-    { $set: { status, ...(delivered ? { 'payment.status': 'paid', 'payment.paidAt': new Date() } : {}) }, $push: { statusHistory: { from: previous, status, actor: 'admin', admin: req.staff._id, adminName: staffName(req.staff) } } },
-    { returnDocument: 'after' }
-  );
-  if (!updated) throw conflict();
-
-  // მარაგი, პრომოკოდი და გაყიდვების მთვლელი ბრუნდება ზუსტად ერთხელ. გადახდის სტატუსი არ იცვლება
-  if (status === 'cancelled') await releaseOrderResources(order._id);
+  // მარაგი, პრომოკოდი და გაყიდვების მთვლელი იმავე ტრანზაქციაში იცვლება. გადახდის სტატუსს გაუქმება არ ცვლის
+  const returned = !AFTER_DISPATCH.includes(previous) || stockReturned === true;
+  const actor = { source: 'order', staff: req.staff._id, staffName: staffName(req.staff) };
+  const updated = await inTransaction(async (session) => {
+    const changed = await Order.findOneAndUpdate(
+      { _id: order._id, status: previous },
+      { $set: { status, ...(delivered ? { 'payment.status': 'paid', 'payment.paidAt': new Date() } : {}) }, $push: { statusHistory: { from: previous, status, actor: 'admin', admin: req.staff._id, adminName: staffName(req.staff) } } },
+      { returnDocument: 'after', session }
+    );
+    if (!changed) throw conflict();
+    if (status === 'cancelled') await releaseOrderResources(order._id, { ...actor, returned }, session);
+    else await deductOrder(order._id, { ...actor, reason: ORDER_STATUS_LABELS[status] }, session); // უკვე ჩამოწერილს არაფერი ემატება
+    return changed;
+  });
   notifyStatusChange(updated).catch((err) => console.error('[email] order status failed:', err.message));
-  res.locals.audit = { details: `${ORDER_STATUS_LABELS[previous]} → ${ORDER_STATUS_LABELS[status]}` };
+  const withoutReturn = status === 'cancelled' && !returned ? ' (საქონელი არ დაბრუნებულა)' : '';
+  res.locals.audit = { details: `${ORDER_STATUS_LABELS[previous]} → ${ORDER_STATUS_LABELS[status]}${withoutReturn}` };
   res.json(await adminOrder(req, await findOrder(req.params.id)));
 });
 
@@ -398,7 +400,7 @@ const ORDER_COLUMNS = [
   ['ტელეფონი', (o) => csvPhone(o.customerInfo.phone)],
   ['ქალაქი', (o) => o.customerInfo.address?.city],
   ['მისამართი', (o) => [o.customerInfo.address?.street, o.customerInfo.address?.details, o.customerInfo.address?.postalCode].filter(Boolean).join(', ')],
-  ['პროდუქტები', (o) => o.items.map((i) => `${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ''}${i.sku ? ` [${i.sku}]` : ''} × ${i.quantity} — ${money(i.price * i.quantity)} ₾`).join('; ')],
+  ['პროდუქტები', (o) => o.items.map((i) => `${i.name}${i.variantLabel ? ` (${i.variantLabel})` : ''}${i.sku ? ` [${i.sku}]` : ''} × ${i.quantity} - ${money(i.price * i.quantity)} ₾`).join('; ')],
   ['ნივთების რაოდენობა', (o) => o.items.reduce((s, i) => s + i.quantity, 0)],
   ['ქვეჯამი', (o) => money(o.itemsTotal ?? o.items.reduce((s, i) => s + i.price * i.quantity, 0))],
   ['ფასდაკლება', discountTotal],

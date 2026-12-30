@@ -13,6 +13,8 @@ const { activeNow } = require('../services/schedule');
 const { loadCategoryTree } = require('../services/categoryTree');
 const { publicFilter, reindexProducts } = require('../services/productService');
 const { getStoreSettings } = require('../services/storeSettings');
+const { PAGES } = require('../models/StoreSettings');
+const { auditDiff } = require('../utils/auditDiff');
 const { getProviderMode } = require('../services/payments');
 const { PAYMENT_METHODS, PAYMENT_BANKS, isPaymentMethodEnabled } = require('../constants/checkout');
 const { productsByIds } = require('./productController');
@@ -23,6 +25,8 @@ const PRODUCT_REF = { path: 'products', select: 'name slug image price' };
 
 const brandAdmin = crud(Brand, {
   module: 'brands',
+  entity: 'brand',
+  translated: ['name', 'description'],
   fields: ['name', 'logo', 'description', 'order', 'isFeatured', 'isActive'],
   clean: { logo: safeImage, description: (v) => text(v, 2000), isFeatured: bool, isActive: bool },
   slugFrom: 'name',
@@ -30,15 +34,17 @@ const brandAdmin = crud(Brand, {
   searchField: 'name',
   beforeDelete: async (brand) => {
     const count = await Product.countDocuments({ brand: brand._id });
-    if (count) throw httpError(409, `ბრენდს აქვს ${count} პროდუქტი — წაშლის ნაცვლად გამორთეთ`);
+    if (count) throw httpError(409, `ბრენდს აქვს ${count} პროდუქტი - წაშლის ნაცვლად გამორთეთ`);
   },
   afterChange: async (brand, previous) => {
-    if (previous && previous.name !== brand.name) await reindexProducts({ brand: brand._id });
+    if (previous && (previous.name !== brand.name || (previous.nameEn || '') !== brand.nameEn)) await reindexProducts({ brand: brand._id });
   },
 });
 
 const bannerAdmin = crud(Banner, {
   module: 'banners',
+  entity: 'banner',
+  translated: ['title', 'subtitle', 'ctaText'],
   fields: ['title', 'subtitle', 'imageDesktop', 'imageMobile', 'ctaText', 'targetUrl', 'order', 'showCountdown', 'isActive', 'startsAt', 'endsAt'],
   clean: { imageDesktop: safeImage, imageMobile: safeImage, targetUrl: safeUrl, showCountdown: bool, isActive: bool },
   sort: 'order -createdAt',
@@ -46,6 +52,8 @@ const bannerAdmin = crud(Banner, {
 
 const promotionAdmin = crud(Promotion, {
   module: 'campaigns',
+  entity: 'campaign',
+  translated: ['title', 'description'],
   fields: ['title', 'type', 'description', 'image', 'products', 'order', 'isActive', 'startsAt', 'endsAt'],
   clean: { image: safeImage, products: ids, isActive: bool },
   slugFrom: 'title',
@@ -62,6 +70,8 @@ const promoCodeAdmin = crud(PromoCode, {
 
 const bundleAdmin = crud(Bundle, {
   module: 'bundles',
+  entity: 'bundle',
+  translated: ['title'],
   fields: ['title', 'products', 'discountPercent', 'isActive', 'startsAt', 'endsAt'],
   clean: { products: ids, isActive: bool },
   populate: PRODUCT_REF,
@@ -98,11 +108,11 @@ const getCampaigns = asyncHandler(async (req, res) => {
 
 // @route   GET /api/store-settings — ერთი მოთხოვნით ყველაფერი, რაც header/footer-ს სჭირდება. ტექსტების შიგთავსი ცალკეა
 const publicSettings = (settings) => {
-  const { _id, key, __v, createdAt, pages, faq, ...rest } = settings.toObject();
+  const { _id, key, __v, createdAt, pages, faq, lowStockThreshold, ...rest } = settings.toObject();
   return {
     ...rest,
     deliveryMethods: rest.deliveryMethods.filter((m) => m.isActive),
-    availablePages: Object.keys(pages).filter((p) => pages[p]),
+    availablePages: PAGES.filter((p) => pages[p]),
     hasFaq: faq.length > 0,
     // მხოლოდ რეალურად მოქმედი გადახდის საშუალებები (footer, გადახდის გვერდი)
     paymentMethods: Object.values(PAYMENT_METHODS).filter((m) => isPaymentMethodEnabled(m.id)),
@@ -118,8 +128,8 @@ const getPage = asyncHandler(async (req, res) => {
   const settings = (await getStoreSettings()).toObject();
   const { page } = req.params;
   if (page === 'faq') return res.json({ page, faq: settings.faq });
-  if (!Object.hasOwn(settings.pages, page)) throw httpError(404, 'გვერდი ვერ მოიძებნა');
-  res.json({ page, content: cleanHtml(settings.pages[page]) });
+  if (!PAGES.includes(page)) throw httpError(404, 'გვერდი ვერ მოიძებნა');
+  res.json({ page, content: cleanHtml(settings.pages[page]), contentEn: cleanHtml(settings.pages[`${page}En`]) });
 });
 
 // @route   GET /api/store-settings-full  (admin/manager)
@@ -128,7 +138,8 @@ const getSettingsFull = asyncHandler(async (req, res) => res.json(await getStore
 // @route   PUT /api/store-settings-update  (admin)
 const updateSettings = asyncHandler(async (req, res) => {
   const settings = await getStoreSettings();
-  const { contact, social, topBarText, pages, faq, deliveryMethods } = req.body;
+  const { contact, social, topBarText, topBarTextEn, pages, faq, deliveryMethods } = req.body;
+  const before = settings.toObject();
   const assign = (target, source, convert) =>
     Object.keys(settings.toObject()[target]).forEach((k) => {
       if (source?.[k] !== undefined) settings[target][k] = convert(source[k]);
@@ -138,8 +149,9 @@ const updateSettings = asyncHandler(async (req, res) => {
   assign('social', social, (v) => (/^https?:\/\//i.test(String(v)) ? text(v, 500) : ''));
   assign('pages', pages, cleanHtml);
   if (topBarText !== undefined) settings.topBarText = text(topBarText, 200);
+  if (topBarTextEn !== undefined) settings.topBarTextEn = text(topBarTextEn, 200);
   if (Array.isArray(faq)) {
-    settings.faq = faq.map((f) => ({ question: text(f?.question, 300), answer: text(f?.answer, 3000) })).filter((f) => f.question && f.answer);
+    settings.faq = faq.map((f) => ({ question: text(f?.question, 300), questionEn: text(f?.questionEn, 300), answer: text(f?.answer, 3000), answerEn: text(f?.answerEn, 3000) })).filter((f) => f.question && f.answer);
   }
   if (Array.isArray(deliveryMethods)) {
     if (!deliveryMethods.some((m) => m.isActive !== false)) throw httpError(400, 'მინიმუმ ერთი მიწოდების მეთოდი უნდა იყოს აქტიური');
@@ -147,16 +159,20 @@ const updateSettings = asyncHandler(async (req, res) => {
     settings.deliveryMethods = deliveryMethods.map((m) => ({
       id: text(m.id, 30),
       label: text(m.label, 100),
+      labelEn: text(m.labelEn, 100),
       cost: Number(m.cost) || 0,
       freeFrom: m.freeFrom === '' || m.freeFrom === null || m.freeFrom === undefined ? null : Number(m.freeFrom),
       minDays: Number(m.minDays) || 0,
       maxDays: Number(m.maxDays) || 0,
       estimate: text(m.estimate, 100),
+      estimateEn: text(m.estimateEn, 100),
       coverage: text(m.coverage, 200),
+      coverageEn: text(m.coverageEn, 200),
       isActive: m.isActive !== false,
     }));
   }
   await settings.save();
+  res.locals.audit = auditDiff(before, settings.toObject(), ['contact', 'social', 'topBarText', 'topBarTextEn', 'pages', 'faq', 'deliveryMethods']) || {};
   res.json(settings);
 });
 

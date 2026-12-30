@@ -25,7 +25,7 @@ const Device = ({ device, onRevoke, busy }) => {
       </div>
       <dl className="summary-details">
         <div><dt>დამახსოვრების თარიღი</dt><dd>{longDateTime(device.createdAt)}</dd></div>
-        <div><dt>ბოლო გამოყენება</dt><dd>{device.lastUsedAt ? longDateTime(device.lastUsedAt) : '—'}</dd></div>
+        <div><dt>ბოლო გამოყენება</dt><dd>{device.lastUsedAt ? longDateTime(device.lastUsedAt) : '-'}</dd></div>
         <div><dt>ვადის გასვლის თარიღი</dt><dd>{longDateTime(device.expiresAt)}</dd></div>
       </dl>
       {device.status === 'active' && <button type="button" className="btn btn-sm" onClick={onRevoke} disabled={busy}>მოწყობილობის გაუქმება</button>}
@@ -62,10 +62,10 @@ const Security = () => {
         <div className="form-stack">
           <dl className="summary-details">
             <div><dt>ორეტაპიანი ავტორიზაცია</dt><dd><span className="pill pill-success">ჩართულია</span></dd></div>
-            <div><dt>ჩართვის თარიღი</dt><dd>{staff.mfaEnrolledAt ? longDateTime(staff.mfaEnrolledAt) : '—'}</dd></div>
+            <div><dt>ჩართვის თარიღი</dt><dd>{staff.mfaEnrolledAt ? longDateTime(staff.mfaEnrolledAt) : '-'}</dd></div>
             <div><dt>დარჩენილი აღდგენის კოდები</dt><dd>{data.recoveryCodesLeft}</dd></div>
           </dl>
-          {data.recoveryCodesLeft < 3 && <Alert type="warning">აღდგენის კოდები მთავრდება — შექმენით ახალი.</Alert>}
+          {data.recoveryCodesLeft < 3 && <Alert type="warning">აღდგენის კოდები მთავრდება - შექმენით ახალი.</Alert>}
           <div className="form-actions">
             <button type="button" className="btn btn-sm" onClick={() => setDialog({ type: 'replace' })}><Icon name="smartphone" size={15} /> Authenticator-ის შეცვლა</button>
             <button type="button" className="btn btn-sm" onClick={() => setDialog({ type: 'recovery' })}><Icon name="refresh" size={15} /> ახალი აღდგენის კოდები</button>

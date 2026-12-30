@@ -17,7 +17,7 @@ const upsert = (selector, create, attribute, value) => {
 const useSeo = ({ title, description, path, noindex = false, image, jsonLd }) => {
   const ld = jsonLd ? JSON.stringify(jsonLd) : '';
   useEffect(() => {
-    const fullTitle = title ? `${title} — ${BRAND.name}` : DEFAULT_TITLE;
+    const fullTitle = title ? `${title} - ${BRAND.name}` : DEFAULT_TITLE;
     const text = description || DEFAULT_DESCRIPTION;
     const url = path && !noindex ? `${window.location.origin}${path}` : '';
     document.title = fullTitle;

@@ -13,7 +13,7 @@ import {
   statusLabels,
   statusPill,
 } from '../constants';
-import { downloadCsv } from '../utils/download';
+import { downloadFile } from '../utils/download';
 import OrderModal, { orderLabel } from './OrderModal';
 
 const PAGE_SIZE = 20;
@@ -78,7 +78,7 @@ const AdminOrders = () => {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      await downloadCsv('/order-export', toParams(filters));
+      await downloadFile('/order-export', toParams(filters));
       toast({ title: 'ექსპორტი დასრულდა' });
     } catch (err) {
       const empty = err.response?.data?.code === 'EXPORT_EMPTY';
@@ -266,7 +266,7 @@ const AdminOrders = () => {
                         {paymentMethodLabels[o.payment.method]} · {paymentStatusLabels[o.payment.status]}
                       </span>
                     ) : (
-                      <span className="muted">—</span>
+                      <span className="muted">-</span>
                     )}
                     {o.payment?.refundRequired && (
                       <span className="pill pill-danger" style={{ marginTop: 4, display: 'flex', width: 'fit-content' }}>

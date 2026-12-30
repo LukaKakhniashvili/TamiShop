@@ -87,23 +87,29 @@ export const RecentlyViewed = ({ exclude }) => {
   return <LazyRail title={t('ბოლოს ნანახი')} cacheKey={ids.join(',')} load={(signal) => api.get('/product-by-ids', { params: { ids: ids.join(',') }, signal }).then((r) => r.data.filter((p) => !p.unavailable))} />;
 };
 
+/** სურათი → არჩეული ხატულა → ნაგულისხმევი ხატულა; გაფუჭებული სურათის ადგილასაც ხატულა ჩანს */
+const CategoryCard = ({ category }) => {
+  const [failed, setFailed] = useState(false);
+  return (
+    <Link to={`/category/${category.slug}`} className="cat-tile">
+      <span className="cat-tile-img">{category.image && !failed ? <Img src={category.image} small onFail={() => setFailed(true)} /> : <Icon name={categoryIcon(category)} size={40} />}</span>
+      <strong>{category.name}</strong>
+    </Link>
+  );
+};
+
+/** პანელში მთავარ გვერდზე ჩართული კატეგორიები; ერთიც თუ არ არის, სექცია არ ჩანს */
 export const PopularCategories = () => {
-  const { roots, categories } = useStore();
-  const featured = categories.filter((c) => c.isFeatured && c.productCount > 0);
-  const shown = (featured.length ? featured : roots).slice(0, 12);
-  if (!shown.length) return null;
+  const { homeCategories } = useStore();
+  if (!homeCategories.length) return null;
   return (
     <section aria-labelledby="popular-categories">
       <header className="section-head">
         <h2 id="popular-categories">{t('პოპულარული კატეგორიები')}</h2>
-        <Link to="/products" className="link">{t('ყველას ნახვა')}</Link>
       </header>
       <div className="cat-tiles">
-        {shown.map((c) => (
-          <Link key={c._id} to={`/category/${c.slug}`} className="cat-tile">
-            <span className="cat-tile-img">{c.previewImage ? <Img src={c.previewImage} small /> : <Icon name={categoryIcon(c)} size={34} />}</span>
-            <strong>{c.name}</strong>
-          </Link>
+        {homeCategories.map((c) => (
+          <CategoryCard key={c._id} category={c} />
         ))}
       </div>
     </section>

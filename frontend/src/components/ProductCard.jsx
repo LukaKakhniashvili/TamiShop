@@ -47,7 +47,7 @@ const ProductCard = ({ product, eager = false, onRemove }) => {
         </div>
         <div className="pc-tools">
           {onRemove ? (
-            <button type="button" className="round-btn" onClick={() => onRemove(product)} aria-label={t('{name} — წაშლა', { name: product.name })} title={t('წაშლა')}>
+            <button type="button" className="round-btn" onClick={() => onRemove(product)} aria-label={t('{name} - წაშლა', { name: product.name })} title={t('წაშლა')}>
               <Icon name="x" size={18} />
             </button>
           ) : (
@@ -65,7 +65,7 @@ const ProductCard = ({ product, eager = false, onRemove }) => {
         {product.reviewCount > 0 && <Stars value={product.rating} count={product.reviewCount} />}
         <div className="pc-foot">
           <Price price={product.price} oldPrice={product.oldPrice} onSale={product.onSale} />
-          <span className={`pc-stock ${available ? 'in' : 'out'}`}>{product.unavailable ? t('აღარ იყიდება') : available ? t('მარაგშია') : t('ამოწურულია')}</span>
+          <span className={`pc-stock ${available ? 'in' : 'out'}`}>{product.unavailable ? t('აღარ იყიდება') : !available ? t('ამოწურულია') : product.stockStatus === 'low_stock' ? t('დარჩენილია მცირე რაოდენობა') : t('მარაგშია')}</span>
         </div>
         {available && hasVariants ? (
           <Link to={href} className="btn pc-buy" aria-label={t('ვარიანტის არჩევა: {name}', { name: product.name })}>

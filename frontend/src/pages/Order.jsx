@@ -28,7 +28,7 @@ const outcome = (o) => {
 const HERO = {
   ok: { icon: 'check', title: t('შეკვეთა მიღებულია') },
   pending: { icon: 'clock', title: t('შეკვეთა გადახდას ელოდება'), text: t('შეკვეთა დადასტურდება, როცა ბანკი გადახდას დაადასტურებს.') },
-  failed: { icon: 'alert', title: t('გადახდა ვერ შესრულდა'), text: t('შეკვეთა შენახულია — შეგიძლიათ გადახდა თავიდან სცადოთ.') },
+  failed: { icon: 'alert', title: t('გადახდა ვერ შესრულდა'), text: t('შეკვეთა შენახულია - შეგიძლიათ გადახდა თავიდან სცადოთ.') },
   cancelled: { icon: 'x', title: t('შეკვეთა გაუქმებულია') },
 };
 
@@ -170,7 +170,7 @@ const Order = () => {
           <span className={`pill ${statusPill[order.status]}`}>{statusLabels[order.status]}</span>
         </div>
       )}
-      {payment.refundRequired && <Alert type="warning">{t('გადახდა შესრულდა უკვე გაუქმებულ შეკვეთაზე — თანხა დაგიბრუნდებათ.')}</Alert>}
+      {payment.refundRequired && <Alert type="warning">{t('გადახდა შესრულდა უკვე გაუქმებულ შეკვეთაზე - თანხა დაგიბრუნდებათ.')}</Alert>}
       {['pending', 'failed'].includes(state) && order.user && <PayAgain order={order} onPaid={setData} onChanged={reload} />}
       {state === 'ok' && (
         <section className="card card-pad">
@@ -215,6 +215,7 @@ const Order = () => {
                 <div>
                   <Link className="name" to={`/product/${i.slug || i.product}`}>{i.name}</Link>
                   {i.variantLabel && <span className="unit">{i.variantLabel}</span>}
+                  {i.sku && <span className="unit">{t('კოდი: {sku}', { sku: i.sku })}</span>}
                 </div>
                 <strong>{formatPrice(i.price * i.quantity)}</strong>
               </li>

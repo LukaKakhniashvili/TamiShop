@@ -22,7 +22,7 @@ const warningFor = (role) => (role?.isProtected ? ADMIN_WARNING : role?.confirma
 const RolePill = ({ role }) => (
   <>
     <span className={`pill no-dot ${!role ? 'pill-neutral' : role.isProtected ? 'pill-accent' : 'pill-info'}`}>{role ? roleName(role) : 'როლი არ აქვს'}</span>
-    {role && (role.isDeleted || !role.isActive) && <span className="sub">{role.isDeleted ? 'როლი წაშლილია' : 'როლი არააქტიურია'} — წვდომა არ აქვს</span>}
+    {role && (role.isDeleted || !role.isActive) && <span className="sub">{role.isDeleted ? 'როლი წაშლილია' : 'როლი არააქტიურია'} - წვდომა არ აქვს</span>}
   </>
 );
 /** მინიჭება მხოლოდ აქტიურ როლზეა შესაძლებელი; მიმდინარე გათიშული როლი ჩანს, მაგრამ ხელახლა ვერ აირჩევა */
@@ -52,7 +52,7 @@ const StaffForm = ({ staff, roles, onSaved, onClose }) => {
         level: 'none',
         danger: false,
         title: staff ? 'ელ. ფოსტის შეცვლა' : 'თანამშრომლის დამატება',
-        message: staff ? `${staff.email} → ${form.email}. ახალი მისამართით შედიან და მასზე მიდის 2FA-ს ჩართვის კოდი.` : `${form.email} — ${roleName(role)}. ${warningFor(role)}`,
+        message: staff ? `${staff.email} → ${form.email}. ახალი მისამართით შედიან და მასზე მიდის 2FA-ს ჩართვის კოდი.` : `${form.email} - ${roleName(role)}. ${warningFor(role)}`,
       });
       if (!saved) return setSaving(false);
       onSaved(staff ? 'თანამშრომელი განახლდა' : 'თანამშრომელი დაემატა', form.email);
@@ -94,7 +94,7 @@ const StaffForm = ({ staff, roles, onSaved, onClose }) => {
 
 const OneTimeSecret = ({ title, hint, value, email, onClose }) => {
   const toast = useToast();
-  const copy = () => navigator.clipboard.writeText(value).then(() => toast({ title: 'დაკოპირდა' }), () => toast({ type: 'error', title: 'ვერ დაკოპირდა — მონიშნეთ ხელით' }));
+  const copy = () => navigator.clipboard.writeText(value).then(() => toast({ title: 'დაკოპირდა' }), () => toast({ type: 'error', title: 'ვერ დაკოპირდა - მონიშნეთ ხელით' }));
   return (
     <Overlay open onClose={onClose} side="center" title={title}>
       <div className="form-stack">
@@ -169,7 +169,7 @@ const StaffModal = ({ id, roles, onClose, onChanged, onEdit }) => {
     });
   const reset = async () => {
     const data = await run((stepUp) => api.post(`/admin-user-password-reset/${id}`, { stepUp }), '', { level: level.passwordReset, title: 'პაროლის განულება', message: `${s.email}: მიმდინარე პაროლი, სესიები და სანდო მოწყობილობები გაუქმდება; მიიღებთ დროებით პაროლს.`, confirmText: 'განულება' });
-    if (data) setSecret({ title: 'დროებითი პაროლი', hint: 'პაროლი მხოლოდ ახლა ჩანს. გადაეცით თანამშრომელს უსაფრთხო გზით — პირველი შესვლისას შეცვლის.', value: data.temporaryPassword });
+    if (data) setSecret({ title: 'დროებითი პაროლი', hint: 'პაროლი მხოლოდ ახლა ჩანს. გადაეცით თანამშრომელს უსაფრთხო გზით - პირველი შესვლისას შეცვლის.', value: data.temporaryPassword });
   };
   const expire = () => run(() => api.put(`/admin-user-password-expire/${id}`), 'პაროლის შეცვლა მოეთხოვება', { level: level.passwordExpire, title: 'პაროლის შეცვლის მოთხოვნა', message: `${s.email} პანელს ვეღარ გამოიყენებს, სანამ პაროლს არ შეცვლის.`, confirmText: 'მოთხოვნა', danger: false });
   const revokeSessions = () => run((stepUp) => api.post(`/admin-user-sessions-revoke/${id}`, { stepUp }), 'სესიები დასრულდა', { level: level.sessionsRevoke, title: 'სესიების დასრულება', message: `${s.email} ყველა მოწყობილობაზე გამოვა სისტემიდან.`, confirmText: 'დასრულება' });
@@ -207,7 +207,7 @@ const StaffModal = ({ id, roles, onClose, onChanged, onEdit }) => {
           {!own && s.role && (s.role.isDeleted || !s.role.isActive) && <Alert type="warning">როლი არააქტიურია: თანამშრომელს პანელზე წვდომა არ აქვს, სანამ როლი არ გააქტიურდება ან არ შეიცვლება.</Alert>}
           {s.mustChangePassword && <Alert type="info">მომდევნო შესვლისას პაროლის შეცვლა მოეთხოვება.</Alert>}
           {own ? (
-            <Alert type="info">ეს თქვენი ანგარიშია: როლს, სტატუსს და წაშლას სხვა ადმინისტრატორი მართავს, პაროლს — თქვენი პროფილიდან ცვლით.</Alert>
+            <Alert type="info">ეს თქვენი ანგარიშია: როლს, სტატუსს და წაშლას სხვა ადმინისტრატორი მართავს, პაროლს - თქვენი პროფილიდან ცვლით.</Alert>
           ) : (
             <div className="staff-controls">
               {can('staff.role.assign') && roles ? (
@@ -326,8 +326,8 @@ const Users = () => {
                   <td><RolePill role={u.role} /></td>
                   <td><span className={`pill ${u.isActive ? 'pill-success' : 'pill-danger'}`}>{u.isActive ? 'აქტიური' : 'გამორთული'}</span></td>
                   <td><span className={`pill ${u.mfaEnabled ? 'pill-success' : 'pill-warning'}`}>{u.mfaEnabled ? 'ჩართული' : 'არ არის'}</span></td>
-                  <td className="nowrap muted">{u.lastLoginAt ? longDateTime(u.lastLoginAt) : '—'}</td>
-                  <td className="muted">{u.createdBy ? `${u.createdBy.firstName} ${u.createdBy.lastName}` : '—'}</td>
+                  <td className="nowrap muted">{u.lastLoginAt ? longDateTime(u.lastLoginAt) : '-'}</td>
+                  <td className="muted">{u.createdBy ? `${u.createdBy.firstName} ${u.createdBy.lastName}` : '-'}</td>
                 </tr>
               ))}
               {!list.length && (

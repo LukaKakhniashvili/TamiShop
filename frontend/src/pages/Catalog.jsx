@@ -9,7 +9,7 @@ const Catalog = () => {
   const search = params.get('search');
   const title = search ? t('ძიების შედეგები') : params.get('new') ? t('ახალი პროდუქტები') : params.get('deals') ? t('განსაკუთრებული შეთავაზებები') : t('ყველა პროდუქტი');
   const crumbs = [{ name: t('კატალოგი') }];
-  useSeo({ title: search ? `${search} — ${t('ძიება')}` : title, path: '/products', noindex: Boolean(search), jsonLd: breadcrumbLd(crumbs) });
+  useSeo({ title: search ? `${search} - ${t('ძიება')}` : title, path: '/products', noindex: Boolean(search), jsonLd: breadcrumbLd(crumbs) });
   return (
     <div className="container page">
       <Breadcrumbs items={crumbs} />

@@ -9,10 +9,10 @@ process.env.STAFF_MFA_ENCRYPTION_KEY = '0123456789abcdef'.repeat(4);
 
 const mongoose = require('mongoose');
 const { Secret, TOTP } = require('otpauth');
-const { MongoMemoryServer } = require('mongodb-memory-server');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
 const app = require('../app');
 const { signCustomerToken, signStaffToken } = require('../services/tokens');
-const models = Object.fromEntries(['User', 'Product', 'Category', 'Brand', 'Order', 'Review', 'Bundle', 'PromoCode', 'Banner', 'Promotion', 'StoreSettings', 'Image', 'Otp', 'StaffUser', 'StaffSession', 'StaffAudit', 'StaffMfaChallenge', 'StaffTrustedDevice', 'PhoneVerification', 'Wishlist', 'Role'].map((m) => [m, require(`../models/${m}`)]));
+const models = Object.fromEntries(['User', 'Product', 'Category', 'Brand', 'Order', 'Review', 'Bundle', 'PromoCode', 'Banner', 'Promotion', 'StoreSettings', 'Image', 'Otp', 'StaffUser', 'StaffSession', 'StaffAudit', 'StaffMfaChallenge', 'StaffTrustedDevice', 'PhoneVerification', 'Wishlist', 'Role', 'InventoryMovement', 'SkuEntry', 'Counter', 'ImportPlan', 'ImportBatch', 'ImportRecord'].map((m) => [m, require(`../models/${m}`)]));
 const { withDependencies } = require('../constants/permissions');
 const { encrypt } = require('../services/staffMfa');
 const migrateRoles = require('../utils/migrateRoles');
@@ -28,7 +28,7 @@ let server;
 let base;
 
 const start = async () => {
-  mongo = await MongoMemoryServer.create();
+  mongo = await MongoMemoryReplSet.create({ replSet: { count: 1, storageEngine: 'wiredTiger' } }); // ტრანზაქციებს replica set სჭირდება;
   await mongoose.connect(mongo.getUri('shop'));
   await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
   await migrateRoles.apply({ log: () => {} }); // საწყისი როლები
@@ -59,7 +59,7 @@ const call = async (method, path, { body, token, orderToken, headers = {}, raw }
   const buffer = Buffer.from(await res.arrayBuffer());
   let data = buffer;
   if ((res.headers.get('content-type') || '').includes('json')) data = JSON.parse(buffer.toString());
-  else if (/text|xml/.test(res.headers.get('content-type') || '')) data = buffer.toString();
+  else if (/^text|[/+]xml/.test(res.headers.get('content-type') || '')) data = buffer.toString();
   return { status: res.status, data, headers: res.headers };
 };
 const get = (path, opts) => call('GET', path, opts);

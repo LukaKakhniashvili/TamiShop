@@ -36,7 +36,7 @@ const Password = ({ notice, onMfa }) => {
         <PasswordInput name="password" value={form.password} onChange={onChange} autoComplete="current-password" disabled={busy} />
       </Field>
       <Submit loading={busy} className="btn-primary btn-lg btn-block">შესვლა</Submit>
-      <p className="field-hint">პაროლი დაგავიწყდათ? მიმართეთ ადმინისტრატორს — ის დროებით პაროლს მოგცემთ.</p>
+      <p className="field-hint">პაროლი დაგავიწყდათ? მიმართეთ ადმინისტრატორს - ის დროებით პაროლს მოგცემთ.</p>
     </form>
   );
 };
@@ -114,7 +114,7 @@ const Login = () => {
 
   const done = async (data) => {
     const remembered = await startSession(data);
-    if (!remembered) toast({ type: 'info', title: 'მოწყობილობა ვერ დამახსოვრდა', description: 'ბრაუზერი cookie-ს ბლოკავს — კოდი ყოველ შესვლაზე დაგჭირდებათ', duration: 8000 });
+    if (!remembered) toast({ type: 'info', title: 'მოწყობილობა ვერ დამახსოვრდა', description: 'ბრაუზერი cookie-ს ბლოკავს - კოდი ყოველ შესვლაზე დაგჭირდებათ', duration: 8000 });
     if (data.recoveryCodesLeft !== undefined) toast({ type: 'info', title: `დარჩა ${data.recoveryCodesLeft} აღდგენის კოდი`, description: 'ახალი კოდები: პროფილი → უსაფრთხოება', duration: 8000 });
   };
   return (

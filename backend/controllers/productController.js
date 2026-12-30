@@ -1,4 +1,6 @@
 const asyncHandler = require('express-async-handler');
+const InventoryMovement = require('../models/InventoryMovement');
+const Order = require('../models/Order');
 const Product = require('../models/Product');
 const Brand = require('../models/Brand');
 const Bundle = require('../models/Bundle');
@@ -15,8 +17,16 @@ const { getBestSellers, getRecommendations } = require('../services/recommendati
 const { loadCategoryTree } = require('../services/categoryTree');
 const { activeNow } = require('../services/schedule');
 const { authorizeProductChange, snapshot } = require('../services/productAccess');
-const { refreshDerived, publicFilter, CARD_POPULATE, LIST_EXCLUDE } = require('../services/productService');
-const { cleanHtml, safeImage } = require('../utils/sanitize');
+const { publicFilter, CARD_POPULATE, LIST_EXCLUDE } = require('../services/productService');
+const { activeReservations } = require('../services/inventory');
+const { applyProductInput, loadProduct, storeProduct } = require('../services/productInput');
+const { generateSkus, generateVariantSkus, normalizeSku, retireSkus } = require('../services/sku');
+const { toPublic } = require('../services/storeSettings');
+const { STATUSES } = require('../constants/localization');
+const { recordAudit, staffName } = require('../middleware/auth');
+const { auditDiff } = require('../utils/auditDiff');
+const { inTransaction } = require('../utils/transaction');
+const { cleanHtml } = require('../utils/sanitize');
 const { escapeRegex, httpError, isId, slugify, text, toId } = require('../utils/helpers');
 
 const NO_MATCH = toId('000000000000000000000000');
@@ -34,6 +44,8 @@ const SORTS = {
   price_asc: { price: 1, _id: 1 },
   price_desc: { price: -1, _id: 1 },
   discount_desc: { discountPercent: -1, price: 1, _id: 1 },
+  sku_asc: { sku: 1, _id: 1 }, // პანელი
+  sku_desc: { sku: -1, _id: 1 },
 };
 
 // ---------------------------------------------------------------------------
@@ -60,7 +72,7 @@ const searchCondition = (search, { withDescription = false } = {}) => {
   return {
     $and: words.map((w) => {
       const re = { $regex: escapeRegex(w), $options: 'i' };
-      return { $or: [{ searchText: re }, { name: re }, ...(withDescription ? [{ description: re }] : [])] };
+      return { $or: [{ searchText: re }, { name: re }, { nameEn: re }, ...(withDescription ? [{ description: re }, { descriptionEn: re }] : [])] };
     }),
   };
 };
@@ -101,6 +113,17 @@ const buildConditions = async (query, { tree, staff }) => {
   if (minRating) c.rating = { rating: { $gte: minRating }, reviewCount: { $gt: 0 } };
   const conditions = csv(query.condition).filter((x) => ['new', 'refurbished', 'used'].includes(x));
   if (conditions.length) c.condition = { condition: { $in: conditions } };
+
+  if (staff) {
+    // ჯერ შეუფასებელი (მიგრაციამდელი) ჩანაწერი უთარგმნელად ითვლება
+    if (STATUSES.includes(query.translation)) c.translation = { translationStatus: query.translation === 'missing' ? { $in: ['missing', null] } : query.translation };
+    const sku = normalizeSku(text(query.sku, 80));
+    if (sku) {
+      const re = { $regex: escapeRegex(sku), $options: 'i' };
+      c.sku = { $or: [{ sku: re }, { 'variants.sku': re }] };
+    }
+    if (query.active === 'true' || query.active === 'false') c.active = { isActive: query.active === 'true' };
+  }
 
   if (query.campaign) {
     const campaign = await Promotion.findOne({ slug: text(query.campaign, 200), ...activeNow() }).select('products').lean();
@@ -153,18 +176,23 @@ const combine = (conditions, except) => {
   return parts.length ? { $and: parts } : {};
 };
 
-const queryProducts = async (filter, { sort = SORTS.newest, skip = 0, limit }) => {
+const queryProducts = async (filter, { sort = SORTS.newest, skip = 0, limit, staff = false, lang }) => {
+  // ინგლისურ მაღაზიაში სახელით დალაგება იმ სახელით, რომელიც ჩანს
+  const byEnglishName = lang === 'en' && sort.name;
+  const order = byEnglishName ? { sortName: sort.name, _id: 1 } : sort;
   // aggregate, რომ ფასდაკლების პროცენტით სორტირება შესაძლებელი იყოს;
   // collation — სახელით სორტირება რეგისტრის გათვალისწინების გარეშე
   const products = await Product.aggregate([
     { $match: filter },
     computedFieldsStage(Date.now()),
-    { $sort: sort },
+    ...(byEnglishName ? [{ $addFields: { sortName: { $cond: [{ $gt: ['$nameEn', ''] }, '$nameEn', '$name'] } } }] : []),
+    { $sort: order },
     { $skip: skip },
     { $limit: limit },
-    { $project: LIST_EXCLUDE },
+    { $project: { ...LIST_EXCLUDE, sortName: 0 } },
   ]).collation({ locale: 'en', strength: 2 });
-  return Product.populate(products, CARD_POPULATE);
+  await Product.populate(products, CARD_POPULATE);
+  return staff ? products : toPublic(products);
 };
 
 // @desc    პროდუქტების სია: ფილტრები, სორტირება, გვერდები
@@ -180,7 +208,7 @@ const getProducts = asyncHandler(async (req, res) => {
   const sort = Object.hasOwn(SORTS, String(req.query.sort)) ? SORTS[req.query.sort] : SORTS.newest;
 
   const [products, total] = await Promise.all([
-    queryProducts(filter, { sort, skip: (pageNum - 1) * limitNum, limit: limitNum }),
+    queryProducts(filter, { sort, skip: (pageNum - 1) * limitNum, limit: limitNum, staff: isStaff(req), lang: req.query.lang }),
     Product.countDocuments(filter),
   ]);
   res.json({ products, page: pageNum, pages: Math.ceil(total / limitNum), total });
@@ -197,7 +225,7 @@ const getProductFacets = asyncHandler(async (req, res) => {
   const attributePipeline = (except) => [
     { $match: combine(conditions, except) },
     { $unwind: '$facets' },
-    { $group: { _id: { k: '$facets.k', v: '$facets.v' }, count: { $sum: 1 } } },
+    { $group: { _id: { k: '$facets.k', v: '$facets.v' }, vEn: { $max: '$facets.vEn' }, count: { $sum: 1 } } },
   ];
 
   // ფილტრების კონფიგურაცია: არჩეული კატეგორიის (საკუთარი + მშობლების), ან ძიებისას — ყველა კატეგორიის
@@ -232,7 +260,7 @@ const getProductFacets = asyncHandler(async (req, res) => {
   ]);
 
   const incompatible = await incompatibleFilters(req.query, conditions, definitions);
-  const brands = await Brand.find({ _id: { $in: brandRows.map((r) => r._id).filter(Boolean) }, isActive: true }).select('name slug').sort('name').lean();
+  const brands = await Brand.find({ _id: { $in: brandRows.map((r) => r._id).filter(Boolean) }, isActive: true }).select('name nameEn slug').sort('name').lean();
   const brandCounts = new Map(brandRows.map((r) => [String(r._id), r.count]));
 
   const attributes = [...definitions.values()]
@@ -242,9 +270,10 @@ const getProductFacets = asyncHandler(async (req, res) => {
       return {
         key: f.key,
         label: f.label,
+        labelEn: f.labelEn || '',
         unit: f.unit,
         values: rows
-          .map((r) => ({ value: r._id.v, count: r.count }))
+          .map((r) => ({ value: r._id.v, label: r._id.v, labelEn: r.vEn || '', count: r.count }))
           .sort((a, b) => a.value.localeCompare(b.value, 'ka', { numeric: true })),
       };
     })
@@ -255,7 +284,7 @@ const getProductFacets = asyncHandler(async (req, res) => {
   const parentId = req.query.within !== undefined ? within?._id || null : selected.length === 1 ? selected[0]._id : null;
   const categories = tree
     .childrenOf(parentId)
-    .map((c) => ({ _id: c._id, name: c.name, slug: c.slug, count: tree.descendants(c._id).reduce((s, id) => s + (direct.get(String(id)) || 0), 0) }))
+    .map((c) => ({ _id: c._id, name: c.name, nameEn: c.nameEn || '', slug: c.slug, count: tree.descendants(c._id).reduce((s, id) => s + (direct.get(String(id)) || 0), 0) }))
     .filter((c) => c.count > 0);
 
   res.json({
@@ -287,20 +316,20 @@ const getSuggestions = asyncHandler(async (req, res) => {
     Product.aggregate([
       { $match: filter },
       // ჯერ სახელში დამთხვევა, მერე მარაგი და პოპულარობა
-      { $addFields: { rank: { $indexOfCP: [{ $toLower: '$name' }, q.toLowerCase().split(/\s+/)[0]] } } },
-      { $addFields: { rank: { $cond: [{ $eq: ['$rank', 0] }, 0, { $cond: [{ $gt: ['$rank', 0] }, 1, 2] }] } } },
+      { $addFields: { found: ['$name', { $ifNull: ['$nameEn', ''] }].map((field) => ({ $indexOfCP: [{ $toLower: field }, q.toLowerCase().split(/\s+/)[0]] })) } },
+      { $addFields: { rank: { $cond: [{ $in: [0, '$found'] }, 0, { $cond: [{ $gt: [{ $max: '$found' }, 0] }, 1, 2] }] } } },
       { $sort: { rank: 1, inStock: -1, salesCount: -1, _id: -1 } },
       { $limit: 6 },
-      { $project: { name: 1, slug: 1, price: 1, oldPrice: 1, onSale: 1, inStock: 1, category: 1, brand: 1, image: { $ifNull: ['$image', { $first: '$images' }] } } },
+      { $project: { name: 1, nameEn: 1, slug: 1, price: 1, oldPrice: 1, onSale: 1, inStock: 1, category: 1, brand: 1, image: { $ifNull: ['$image', { $first: '$images' }] } } },
     ]),
     Product.countDocuments(filter),
-    Brand.find({ name, isActive: true }).select('name slug').limit(3).lean(),
+    Brand.find({ $or: [{ name }, { nameEn: name }], isActive: true }).select('name nameEn slug').limit(3).lean(),
   ]);
   await Product.populate(products, CARD_POPULATE);
   const categories = tree.all
-    .filter((c) => !tree.isHidden(c._id) && c.name.toLowerCase().includes(q.toLowerCase()))
+    .filter((c) => !tree.isHidden(c._id) && `${c.name}\n${c.nameEn || ''}`.toLowerCase().includes(q.toLowerCase()))
     .slice(0, 3)
-    .map(({ _id, name: n, slug }) => ({ _id, name: n, slug }));
+    .map(({ _id, name: n, nameEn = '', slug }) => ({ _id, name: n, nameEn, slug }));
   res.json({ products, total, categories, brands });
 });
 
@@ -367,13 +396,17 @@ const findPublicProduct = async (req, projection) => {
 // @access  Public
 const getProductById = asyncHandler(async (req, res) => {
   const { product, tree } = await findPublicProduct(req);
-  const breadcrumbs = tree.path(product.category?._id).map(({ _id, name, slug }) => ({ _id, name, slug }));
+  // პანელი აფრთხილებს SKU-ს შეცვლისას, თუ კოდი უკვე გამოიყენება შეკვეთებში ან მარაგის ისტორიაში
+  const skuInUse = isStaff(req) && Boolean((await Order.exists({ 'items.product': product._id })) || (await InventoryMovement.exists({ product: product._id })));
+  const breadcrumbs = tree.path(product.category?._id).map(({ _id, name, nameEn = '', slug }) => ({ _id, name, nameEn, slug }));
+  const [shown] = isStaff(req) ? [product] : await toPublic([{ ...product, variants: product.variants.filter((v) => v.isActive) }]);
   res.json({
-    ...withComputedFields(product),
+    ...withComputedFields(shown),
     description: cleanHtml(product.description),
-    variants: isStaff(req) ? product.variants : product.variants.filter((v) => v.isActive),
+    descriptionEn: cleanHtml(product.descriptionEn),
     breadcrumbs,
     rootCategory: breadcrumbs[0]?._id || null,
+    ...(isStaff(req) ? { skuInUse } : {}),
   });
 });
 
@@ -406,7 +439,7 @@ const getRelated = asyncHandler(async (req, res) => {
     compatible,
     // კომპლექტი ჩანს მხოლოდ მაშინ, თუ ყველა პროდუქტი ხელმისაწვდომია
     bundles: bundles
-      .map((b) => ({ _id: b._id, title: b.title, discountPercent: b.discountPercent, products: b.products.map((id) => bundleMap.get(String(id))) }))
+      .map((b) => ({ _id: b._id, title: b.title, titleEn: b.titleEn || '', discountPercent: b.discountPercent, products: b.products.map((id) => bundleMap.get(String(id))) }))
       .filter((b) => b.products.every((p) => p?.inStock)),
   });
 });
@@ -415,76 +448,23 @@ const getRelated = asyncHandler(async (req, res) => {
 // ადმინი
 // ---------------------------------------------------------------------------
 
-const pairs = (value) =>
-  (Array.isArray(value) ? value : []).map((x) => ({ key: text(x?.key, 80), value: text(x?.value, 500) })).filter((x) => x.key && x.value);
-const imageList = (value) => (Array.isArray(value) ? value : []).map(safeImage).filter(Boolean);
-const idList = (value) => [...new Set((Array.isArray(value) ? value : []).map((x) => String(x?._id || x)).filter(isId))];
-const price = (value) => (value === '' || value === null || value === undefined ? null : Number(value));
-
-/** მარაგის რედაქტირება: თუ ადმინს რაოდენობა არ შეუცვლია, რჩება ბაზის მიმდინარე (გაყიდვებით შეცვლილი) მნიშვნელობა */
-const editedStock = (incoming, before, current) => {
-  const next = price(incoming);
-  return before !== undefined && price(before) === next && current !== undefined ? current : next;
-};
-
-const applyProductInput = (product, body) => {
-  const set = (field, convert = (v) => v) => {
-    if (body[field] !== undefined) product[field] = convert(body[field]);
+/** აუდიტში იწერება შეცვლილი ველები ძველი და ახალი მნიშვნელობით; SKU — ცალკე ჩანაწერად */
+const AUDIT_FIELDS = ['name', 'nameEn', 'shortDescription', 'shortDescriptionEn', 'description', 'descriptionEn', 'warranty', 'warrantyEn', 'features', 'specifications', 'attributes', 'category', 'brand', 'price', 'oldPrice', 'isActive', 'variants'];
+const auditVariants = (p) => ({ ...p, variants: (p.variants || []).map(({ options, price: amount, oldPrice, isActive }) => ({ options, price: amount, oldPrice, isActive })) });
+const skuMap = (p) => Object.fromEntries([['product', p.sku || ''], ...(p.variants || []).map((v) => [String(v._id), v.sku || ''])]);
+const auditProduct = (req, res, before, product, generated) => {
+  const after = snapshot(product);
+  res.locals.audit = { target: product._id, details: product.name, ...(before ? auditDiff(auditVariants(before), auditVariants(after), AUDIT_FIELDS) : {}) };
+  const fresh = new Set(generated);
+  const log = (action, keep) => {
+    const [old, now] = [before ? skuMap(before) : {}, skuMap(after)];
+    const keys = Object.keys(now).filter((k) => now[k] && now[k] !== (old[k] || '') && keep(now[k], old[k]));
+    if (keys.length) recordAudit(req, req.staff, action, product._id, product.name, { previous: Object.fromEntries(keys.map((k) => [k, old[k] || ''])), next: Object.fromEntries(keys.map((k) => [k, now[k]])) });
   };
-  set('name', (v) => text(v, 300));
-  set('description', cleanHtml);
-  set('price', Number);
-  set('oldPrice', price);
-  set('onSale', Boolean);
-  set('sku', (v) => text(v, 80) || undefined);
-  set('brand', (v) => (isId(String(v?._id || v)) ? String(v?._id || v) : null));
-  set('category');
-  set('specifications', pairs);
-  set('attributes', pairs);
-  set('image', safeImage);
-  set('images', imageList);
-  set('inStock', Boolean);
-  set('isActive', Boolean);
-  set('isFeatured', Boolean);
-  set('condition');
-  set('warranty', (v) => text(v, 300));
-  set('relatedProducts', idList);
-  set('compatibleProducts', idList);
-  if (body.stockQuantity !== undefined) {
-    product.stockQuantity = editedStock(body.stockQuantity, body.stockQuantityBefore, product.isNew ? undefined : product.stockQuantity);
-  }
-  if (Array.isArray(body.variants)) {
-    const existing = new Map((product.variants || []).map((v) => [String(v._id), v]));
-    // არსებულ ვარიანტს გამოტოვებული ველი უცვლელი რჩება — პანელი არ აგზავნის იმას, რისი შეცვლის უფლებაც არ აქვს
-    product.variants = body.variants.map((v) => {
-      const old = existing.get(String(v._id));
-      const field = (name, convert) => (v[name] === undefined && old ? old[name] : convert(v[name]));
-      return {
-        ...(isId(String(v._id)) ? { _id: v._id } : {}),
-        sku: field('sku', (x) => text(x, 80)),
-        options: field('options', pairs),
-        price: field('price', Number),
-        oldPrice: field('oldPrice', price),
-        stockQuantity: field('stockQuantity', (x) => editedStock(x, v.stockQuantityBefore, old?.stockQuantity) ?? 0),
-        images: field('images', imageList),
-        isActive: field('isActive', (x) => x !== false),
-      };
-    });
-    const keys = product.variants.map((v) => v.options.map((o) => `${o.key}=${o.value}`).sort().join('|'));
-    if (keys.some((k) => !k)) throw httpError(400, 'თითოეულ ვარიანტს უნდა ჰქონდეს მინიმუმ ერთი მახასიათებელი');
-    if (new Set(keys).size !== keys.length) throw httpError(400, 'ვარიანტები მეორდება');
-  }
-  if (product.onSale && !(product.oldPrice > product.price) && !product.variants?.length) {
-    throw httpError(400, 'ძველი ფასი უნდა აღემატებოდეს მიმდინარეს');
-  }
+  log('product-sku-generate', (sku) => fresh.has(sku));
+  if (before) log('product-sku-change', (sku) => !fresh.has(sku)); // ახალ პროდუქტზე ხელით მითითებული კოდი შექმნის ნაწილია
 };
-
-const saveProduct = async (product) => {
-  const tree = await loadCategoryTree();
-  if (!tree.find(product.category)) throw httpError(400, 'აირჩიეთ კატეგორია');
-  await refreshDerived(product, tree);
-  return product.save();
-};
+const stockContext = (req) => ({ source: 'product_form', reason: 'პროდუქტის ფორმა', staff: req.staff._id, staffName: staffName(req.staff) });
 
 // @desc    პროდუქტის შექმნა
 // @route   POST /api/product-create — products.create; მარაგი, სურათები, ვარიანტები და გამოქვეყნება ცალკე უფლებებია
@@ -493,31 +473,56 @@ const createProduct = asyncHandler(async (req, res) => {
   if (!name || (req.body.price === undefined && !variants?.length) || !category) {
     throw httpError(400, 'სახელი, ფასი და კატეგორია სავალდებულოა');
   }
-  const product = new Product({ slug: `${slugify(name, 'product')}-${Date.now().toString(36)}` });
-  const before = snapshot(product);
-  applyProductInput(product, req.body);
-  authorizeProductChange(req, product, before);
-  res.status(201).json(await saveProduct(product));
+  const slug = `${slugify(name, 'product')}-${Date.now().toString(36)}`;
+  const { product, generated } = await inTransaction(async (session) => {
+    const created = new Product({ slug });
+    const before = snapshot(created);
+    applyProductInput(created, req.body);
+    authorizeProductChange(req, created, before);
+    return { product: created, ...(await storeProduct(created, before, { session, context: stockContext(req) })) };
+  });
+  auditProduct(req, res, null, product, generated);
+  res.status(201).json(product);
 });
 
 // @desc    პროდუქტის განახლება
 // @route   PUT /api/product-update/:id — თითო ველის ჯგუფს თავისი უფლება აქვს (services/productAccess.js)
 const updateProduct = asyncHandler(async (req, res) => {
-  const product = isId(req.params.id) ? await Product.findById(req.params.id) : null;
-  if (!product) throw httpError(404, 'პროდუქტი ვერ მოიძებნა');
-  const before = snapshot(product);
-  applyProductInput(product, req.body);
-  authorizeProductChange(req, product, before);
-  res.json(await saveProduct(product));
+  const { product, before, generated } = await inTransaction(async (session) => {
+    const current = await loadProduct(req.params.id, session);
+    const previous = snapshot(current);
+    applyProductInput(current, req.body);
+    authorizeProductChange(req, current, previous);
+    return { product: current, before: previous, ...(await storeProduct(current, previous, { session, context: stockContext(req) })) };
+  });
+  auditProduct(req, res, before, product, generated);
+  res.json(product);
+});
+
+// @desc    ახალი SKU-ები ფორმისთვის: პროდუქტის (რიგითი ნომერი) ან ვარიანტების (parent-ის კოდიდან). ინახება პროდუქტთან ერთად
+// @route   POST /api/product-sku-generate   body: { count?, parent?, exclude? }
+// @access  products.sku.manage
+const generateSku = asyncHandler(async (req, res) => {
+  const count = Math.min(100, Math.max(1, Math.floor(Number(req.body.count)) || 1));
+  const { parent, exclude } = req.body;
+  const skus = parent ? await generateVariantSkus(text(parent, 80), count, (Array.isArray(exclude) ? exclude : []).slice(0, 200)) : await generateSkus(count);
+  res.locals.audit = { details: skus.join(', ') };
+  res.json({ skus });
 });
 
 // @desc    პროდუქტის წაშლა
 // @route   DELETE /api/product-delete/:id
 // @access  products.delete
 const deleteProduct = asyncHandler(async (req, res) => {
-  const product = isId(req.params.id) ? await Product.findById(req.params.id) : null;
-  if (!product) throw httpError(404, 'პროდუქტი ვერ მოიძებნა');
-  await product.deleteOne();
+  const product = await inTransaction(async (session) => {
+    const found = await loadProduct(req.params.id, session);
+    const reserved = activeReservations(found);
+    if (reserved) throw httpError(409, `პროდუქტი დაჯავშნილია აქტიურ შეკვეთებში (${reserved} ცალი) - წაშლის ნაცვლად გამორთეთ`, { code: 'STOCK_RESERVED' });
+    await retireSkus(found, session); // კოდი სხვა პროდუქტს აღარ მიენიჭება
+    await found.deleteOne({ session });
+    return found;
+  });
+  res.locals.audit = { details: [product.name, product.sku].filter(Boolean).join(' - ') };
   await Review.deleteMany({ product: product._id });
   res.json({ message: 'პროდუქტი წაიშალა' });
 });
@@ -535,4 +540,8 @@ module.exports = {
   createProduct,
   updateProduct,
   deleteProduct,
+  generateSku,
+  buildConditions,
+  combine,
+  SORTS,
 };

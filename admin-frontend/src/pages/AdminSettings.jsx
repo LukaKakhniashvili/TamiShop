@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import api, { errorText } from '../api/axios';
 import Icon from '../components/Icon';
-import RichTextEditor from '../components/RichTextEditor';
 import { Alert, Field, Loader, Submit, Tabs } from '../components/ui';
 import { INFO_PAGES } from '../constants';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import LoadError from '../components/LoadError';
-import { RowsEditor, Toggle } from './fields';
+import { isMissing } from '../utils/translation';
+import { BilingualField, BilingualRichText, RowsEditor, Toggle } from './fields';
 
 const CONTACT = { phone: 'ტელეფონი', email: 'ელ. ფოსტა', address: 'მისამართი', workingHours: 'სამუშაო საათები', mapUrl: 'რუკის ბმული' };
 const SOCIAL = { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn' };
-const NEW_METHOD = { id: '', label: '', cost: 0, freeFrom: '', minDays: 1, maxDays: 1, estimate: '', coverage: '', isActive: true };
+const BILINGUAL = ['address', 'workingHours'];
+const NEW_METHOD = { id: '', label: '', labelEn: '', cost: 0, freeFrom: '', minDays: 1, maxDays: 1, estimate: '', estimateEn: '', coverage: '', coverageEn: '', isActive: true };
 
 const DeliveryMethods = ({ methods, onChange }) => {
   const update = (index, patch) => onChange(methods.map((m, i) => (i === index ? { ...m, ...patch } : m)));
@@ -26,14 +27,14 @@ const DeliveryMethods = ({ methods, onChange }) => {
     <div className="form-stack">
       {methods.map((m, i) => (
         <fieldset className="card card-pad form-stack" key={i}>
+          <BilingualField label="დასახელება" name="label" form={m} onChange={(patch) => update(i, patch)} required />
           <div className="form-grid">
-            {input(m, i, 'label', 'დასახელება', { required: true })}
             {input(m, i, 'id', 'კოდი (ლათინური)', { required: true, pattern: '[a-z0-9_\\-]{2,30}' })}
             {input(m, i, 'cost', 'ფასი (₾)', number)}
             {input(m, i, 'freeFrom', 'უფასოა თანხიდან (₾)', number)}
-            {input(m, i, 'estimate', 'ვადა, მაგ. 2–6 სამუშაო დღე')}
-            {input(m, i, 'coverage', 'დაფარვა')}
           </div>
+          <BilingualField label="ვადა, მაგ. 2–6 სამუშაო დღე" name="estimate" form={m} onChange={(patch) => update(i, patch)} />
+          <BilingualField label="დაფარვა" name="coverage" form={m} onChange={(patch) => update(i, patch)} />
           <div className="form-actions">
             <Toggle checked={m.isActive !== false} onChange={(v) => update(i, { isActive: v })}>აქტიური</Toggle>
             {methods.length > 1 && (
@@ -59,13 +60,14 @@ const SettingsForm = ({ initial, readOnly }) => {
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }));
+  const setPageText = (key, value) => setForm((f) => ({ ...f, pages: { ...f.pages, [key]: value } }));
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
     setError('');
     try {
-      const { contact, social, topBarText, pages, faq, deliveryMethods } = form;
-      const { data } = await api.put('/store-settings-update', { contact, social, topBarText, pages, faq, deliveryMethods });
+      const { contact, social, topBarText, topBarTextEn, pages, faq, deliveryMethods } = form;
+      const { data } = await api.put('/store-settings-update', { contact, social, topBarText, topBarTextEn, pages, faq, deliveryMethods });
       setForm(data);
       toast({ title: 'პარამეტრები შენახულია' });
     } catch (err) {
@@ -75,7 +77,7 @@ const SettingsForm = ({ initial, readOnly }) => {
     }
   };
   const group = (key, labels) =>
-    Object.entries(labels).map(([name, label]) => (
+    Object.entries(labels).filter(([name]) => !BILINGUAL.includes(name)).map(([name, label]) => (
       <Field key={name} label={label}>
         <input className="input" value={form[key]?.[name] || ''} onChange={(e) => set(key, { ...form[key], [name]: e.target.value })} />
       </Field>
@@ -98,10 +100,11 @@ const SettingsForm = ({ initial, readOnly }) => {
         {tab === 'contact' && (
           <section className="card card-pad form-stack">
             <p className="muted">ცარიელი ველი საიტზე არ ჩანს.</p>
-            <Field label="ზედა ზოლის ტექსტი">
-              <input className="input" value={form.topBarText || ''} onChange={(e) => set('topBarText', e.target.value)} maxLength={200} />
-            </Field>
+            <BilingualField label="ზედა ზოლის ტექსტი" name="topBarText" form={form} onChange={(patch) => setForm((f) => ({ ...f, ...patch }))} maxLength={200} />
             <div className="form-grid">{group('contact', CONTACT)}</div>
+            {BILINGUAL.map((name) => (
+              <BilingualField key={name} label={CONTACT[name]} name={name} form={form.contact || {}} onChange={(patch) => set('contact', { ...form.contact, ...patch })} />
+            ))}
             <div className="form-grid">{group('social', SOCIAL)}</div>
           </section>
         )}
@@ -112,17 +115,17 @@ const SettingsForm = ({ initial, readOnly }) => {
               <select className="select" value={page} onChange={(e) => setPage(e.target.value)}>
                 {Object.entries(INFO_PAGES).map(([key, p]) => (
                   <option key={key} value={key}>
-                    {p} {form.pages?.[key] ? '' : '(ცარიელი)'}
+                    {p} {!form.pages?.[key] ? '(ცარიელი)' : isMissing(form.pages[key], form.pages[`${key}En`]) ? '(EN აკლია)' : ''}
                   </option>
                 ))}
               </select>
             </Field>
-            {!readOnly && <RichTextEditor key={page} defaultValue={form.pages?.[page]} onChange={(v) => setForm((f) => ({ ...f, pages: { ...f.pages, [page]: v } }))} />}
+            {!readOnly && <BilingualRichText key={page} value={form.pages?.[page]} valueEn={form.pages?.[`${page}En`]} onChange={(v) => setPageText(page, v)} onChangeEn={(v) => setPageText(`${page}En`, v)} />}
           </section>
         )}
         {tab === 'faq' && (
           <section className="card card-pad">
-            <RowsEditor rows={form.faq || []} onChange={(v) => set('faq', v)} addLabel="კითხვის დამატება" columns={[{ key: 'question', placeholder: 'კითხვა' }, { key: 'answer', placeholder: 'პასუხი', multiline: true }]} />
+            <RowsEditor rows={form.faq || []} onChange={(v) => set('faq', v)} addLabel="კითხვის დამატება" cols={2} columns={[{ key: 'question', placeholder: 'კითხვა (KA)' }, { key: 'answer', placeholder: 'პასუხი (KA)', multiline: true }, { key: 'questionEn', placeholder: 'კითხვა (EN)' }, { key: 'answerEn', placeholder: 'პასუხი (EN)', multiline: true }]} />
           </section>
         )}
         {!readOnly && (

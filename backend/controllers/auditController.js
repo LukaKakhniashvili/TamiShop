@@ -46,7 +46,7 @@ const json = (value) => (value === undefined || value === null ? '' : JSON.strin
 const COLUMNS = [
   ['თარიღი', (a) => csvDate(a.createdAt)],
   ['თანამშრომელი', (a) => a.staffName],
-  ['თანამშრომლის ID', (a) => String(a.staff)],
+  ['თანამშრომლის ID', (a) => String(a.staff || '')],
   ['მოქმედება', (a) => a.action],
   ['შედეგი', (a) => RESULTS[a.result] || RESULTS.success],
   ['დადასტურება', (a) => CONFIRMATIONS[a.confirmation] || ''],

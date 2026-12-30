@@ -1,11 +1,28 @@
 const Category = require('../models/Category');
+const Counter = require('../models/Counter');
+
+const position = (value) => (Number.isFinite(value) ? value : Infinity);
+/** მუდმივი თანმიმდევრობა: რიგითობა (მიუთითებელი — ბოლოში), სახელი, ID */
+const compareBy = (field) => (a, b) => {
+  const [x, y] = [position(a[field]), position(b[field])];
+  if (x !== y) return x < y ? -1 : 1;
+  if (a.name !== b.name) return a.name < b.name ? -1 : 1;
+  return String(a._id) < String(b._id) ? -1 : 1;
+};
+const byOrder = compareBy('order');
+const byHomeOrder = compareBy('homeOrder');
+
+/** ხის სტრუქტურისა და რიგითობის ცვლილებები ერთმანეთს ელოდება: ორი პარალელური ცვლილება წრეს ან არეულ რიგითობას ვერ შექმნის */
+const lockCategories = (session) => Counter.updateOne({ _id: 'categories' }, { $inc: { seq: 1 } }, { session, upsert: true });
 
 /**
  * კატეგორიების ხე. კატეგორიები ცოტაა, ამიტომ ერთი მსუბუქი მოთხოვნით იტვირთება.
  * hiddenIds — გამორთული კატეგორიები და მათი ყველა შთამომავალი.
+ * inCatalog — ჩანს თუ არა „კატალოგის" მენიუში: თვითონ და ყველა მშობელი აქტიურია და showInCatalog აქვს. შვილის პარამეტრი არ იცვლება —
+ * მშობლის დაბრუნებისას ისევ მოქმედებს.
  */
-const loadCategoryTree = async () => {
-  const all = await Category.find().sort('order name').lean();
+const loadCategoryTree = async (session = null) => {
+  const all = (await Category.find().session(session).lean()).sort(byOrder);
   const byId = new Map(all.map((c) => [String(c._id), c]));
   const children = new Map();
   for (const c of all) {
@@ -39,6 +56,8 @@ const loadCategoryTree = async () => {
   const hidden = new Map();
   all.filter((c) => !c.isActive).forEach((c) => descendants(c._id).forEach((id) => hidden.set(String(id), id)));
 
+  const offCatalog = new Set(all.filter((c) => c.showInCatalog === false).flatMap((c) => descendants(c._id).map(String)));
+
   // საკუთარი + მშობლების ფილტრები
   const filters = (id) => {
     const map = new Map();
@@ -55,8 +74,9 @@ const loadCategoryTree = async () => {
     filters,
     hiddenIds: [...hidden.values()],
     isHidden: (id) => hidden.has(String(id)),
+    inCatalog: (id) => !hidden.has(String(id)) && !offCatalog.has(String(id)),
     find: (idOrSlug) => byId.get(String(idOrSlug)) || all.find((c) => c.slug === idOrSlug),
   };
 };
 
-module.exports = { loadCategoryTree };
+module.exports = { loadCategoryTree, lockCategories, byOrder, byHomeOrder };

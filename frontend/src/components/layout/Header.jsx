@@ -10,6 +10,7 @@ import Icon from '../Icon';
 import Logo from '../Logo';
 import { useDismiss } from '../Overlay';
 import { getInitials } from '../ui';
+import CatalogDrawer from './CatalogDrawer';
 import LanguageSelect from './LanguageSelect';
 import MegaMenu from './MegaMenu';
 import MobileMenu from './MobileMenu';
@@ -99,14 +100,24 @@ const Header = () => {
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [drawerOpen, setCatalogOpen] = useState(false);
   const megaRef = useRef(null);
   const closeMenu = useCallback(() => setMenuOpen(false), []);
   useDismiss(megaRef, menuOpen, closeMenu);
   useEffect(() => {
     setMenuOpen(false);
     setMobileOpen(false);
+    setCatalogOpen(false);
   }, [location]);
 
+  // ისარი ქვემოთ — გახსნა და პირველ კატეგორიაზე გადასვლა
+  const onTriggerKey = (e) => {
+    if (e.key !== 'ArrowDown') return;
+    e.preventDefault();
+    setMenuOpen(true);
+    requestAnimationFrame(() => megaRef.current?.querySelector('[data-category]')?.focus());
+  };
+  const inCatalog = /^\/(products|category)(\/|$)/.test(location.pathname);
   const bottomItem = ({ isActive }) => `bn-item ${isActive ? 'active' : ''}`;
   const themeLabel = theme === 'light' ? t('მუქი თემა') : t('ღია თემა');
 
@@ -123,8 +134,8 @@ const Header = () => {
           </button>
           <Logo />
           <div ref={megaRef} className="mega-wrap desktop-only">
-            <button type="button" className="btn btn-dark mega-trigger" aria-expanded={menuOpen} aria-controls="mega-menu" onClick={() => setMenuOpen(!menuOpen)}>
-              <Icon name={menuOpen ? 'x' : 'menu'} size={19} /> {t('კატალოგი')}
+            <button type="button" className={`btn btn-primary mega-trigger ${menuOpen ? 'open' : ''}`} aria-expanded={menuOpen} aria-controls="mega-menu" onClick={() => setMenuOpen(!menuOpen)} onKeyDown={onTriggerKey}>
+              <Icon name={menuOpen ? 'x' : 'grid'} size={19} /> {t('კატალოგი')}
             </button>
             {menuOpen && <MegaMenu onNavigate={closeMenu} />}
           </div>
@@ -154,17 +165,25 @@ const Header = () => {
           </div>
         </div>
       </header>
-      <MobileMenu open={mobileOpen} onClose={() => setMobileOpen(false)} />
+      <MobileMenu
+        open={mobileOpen}
+        onClose={() => setMobileOpen(false)}
+        onCatalog={() => {
+          setMobileOpen(false);
+          setCatalogOpen(true);
+        }}
+      />
+      {drawerOpen && <CatalogDrawer onClose={() => setCatalogOpen(false)} />}
 
       <nav className="bottom-nav" aria-label={t('მობილური ნავიგაცია')}>
         <NavLink to="/" end className={bottomItem}>
           <Icon name="home" size={22} />
           <span>{t('მთავარი')}</span>
         </NavLink>
-        <NavLink to="/products" className={bottomItem}>
+        <button type="button" className={bottomItem({ isActive: inCatalog })} aria-haspopup="dialog" aria-expanded={drawerOpen} onClick={() => setCatalogOpen(true)}>
           <Icon name="grid" size={22} />
           <span>{t('კატალოგი')}</span>
-        </NavLink>
+        </button>
         <NavLink to="/cart" className={bottomItem}>
           <Icon name="cart" size={22} />
           <Count n={totalItems} />

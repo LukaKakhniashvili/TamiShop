@@ -10,6 +10,10 @@ import { useConfirmAction, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import { longDateTime } from '../utils/date';
 
+// გაგზავნის შემდეგ საქონელი საწყობში აღარ არის: მარაგს მხოლოდ დადასტურებული დაბრუნება აბრუნებს
+const AFTER_DISPATCH = ['shipped', 'completed'];
+const STOCK_STATE = { reserved: 'დაჯავშნილი', deducted: 'ჩამოწერილი', released: 'რეზერვი გათავისუფლდა', restocked: 'მარაგში დაბრუნდა', not_returned: 'საქონელი არ დაბრუნებულა' };
+
 export const orderLabel = (o) => o.orderNumber || `#${o._id.slice(-6).toUpperCase()}`;
 
 const Row = ({ label, children }) =>
@@ -62,6 +66,7 @@ const Details = ({ order }) => {
             <Row label="შექმნილია">{longDateTime(order.createdAt)}</Row>
             <Row label="განახლებულია">{longDateTime(order.updatedAt)}</Row>
             <Row label="სტატუსი"><span className={`pill ${statusPill[order.status]}`}>{statusLabels[order.status]}</span></Row>
+            <Row label="მარაგი">{STOCK_STATE[order.inventory?.state]}</Row>
           </dl>
         </Section>
         <Section icon="user" title="კლიენტი">
@@ -153,11 +158,13 @@ const OrderModal = ({ id, title, onClose, onChanged }) => {
         throw err;
       };
       setSaving(status);
+      const dispatched = AFTER_DISPATCH.includes(order.status);
       try {
-        const response = await confirmAction(() => api.put(`/order-status-update/${id}`, { status, currentStatus: order.status }).catch(refreshOnConflict), {
+        const response = await confirmAction((_, stockReturned) => api.put(`/order-status-update/${id}`, { status, currentStatus: order.status, ...(dispatched ? { stockReturned } : {}) }).catch(refreshOnConflict), {
           level: status === 'cancelled' ? 'confirmation' : 'none',
           title: 'შეკვეთის გაუქმება',
-          message: `ნამდვილად გსურთ ${orderLabel(order)}-ის გაუქმება? მარაგი დაბრუნდება; გაუქმება შეუქცევადია და თანხას ავტომატურად არ აბრუნებს.`,
+          message: `ნამდვილად გსურთ ${orderLabel(order)}-ის გაუქმება? ${dispatched ? '' : 'მარაგი დაბრუნდება; '}გაუქმება შეუქცევადია და თანხას ავტომატურად არ აბრუნებს.`,
+          choice: dispatched ? 'საქონელი ფაქტობრივად დაბრუნდა საწყობში - დაემატოს მარაგს' : undefined,
           confirmText: 'შეკვეთის გაუქმება',
           cancelText: 'დახურვა',
         });
@@ -212,6 +219,7 @@ const OrderModal = ({ id, title, onClose, onChanged }) => {
           {(order.payment?.refundRequired || (order.status === 'cancelled' && order.payment?.status === 'paid')) && (
             <Alert type="warning">შეკვეთა გაუქმებულია, მაგრამ გადახდილია. თანხა ავტომატურად არ ბრუნდება.</Alert>
           )}
+          {order.inventory?.reviewReason && <Alert type="warning">შესამოწმებელია: {order.inventory.reviewReason}</Alert>}
           <Details order={order} />
         </>
       )}

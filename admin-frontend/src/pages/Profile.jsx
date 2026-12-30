@@ -82,7 +82,7 @@ const Profile = () => {
             </div>
             <dl className="summary-details">
               <div><dt>როლი</dt><dd>{roleName(staff.role)}</dd></div>
-              <div><dt>ბოლო შესვლა</dt><dd>{staff.lastLoginAt ? longDateTime(staff.lastLoginAt) : '—'}</dd></div>
+              <div><dt>ბოლო შესვლა</dt><dd>{staff.lastLoginAt ? longDateTime(staff.lastLoginAt) : '-'}</dd></div>
               <div><dt>ანგარიში შექმნილია</dt><dd>{longDateTime(staff.createdAt)}</dd></div>
             </dl>
           </section>

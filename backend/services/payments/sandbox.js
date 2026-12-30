@@ -75,7 +75,7 @@ const renderSandboxPage = (sessionId, session) => {
   const amount = Number(session.amount).toFixed(2);
   return `<!doctype html>
 <html lang="ka"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>სატესტო გადახდა — ${esc(bank.latin)}</title>
+<title>სატესტო გადახდა - ${esc(bank.latin)}</title>
 <style>
   *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',sans-serif;background:#f3f5f7;color:#1b2733;display:grid;place-items:center;min-height:100vh;padding:20px}
   .box{width:100%;max-width:420px;background:#fff;border-radius:16px;box-shadow:0 10px 30px -10px rgba(0,0,0,.2);overflow:hidden}
@@ -88,7 +88,7 @@ const renderSandboxPage = (sessionId, session) => {
   p.note{font-size:12px;color:#778;margin:16px 0 0;line-height:1.5}
 </style></head><body>
 <div class="box">
-  <div class="ribbon">სატესტო რეჟიმი — რეალური თანხა არ ჩამოიჭრება</div>
+  <div class="ribbon">სატესტო რეჟიმი - რეალური თანხა არ ჩამოიჭრება</div>
   <div class="body">
     <div class="bank">${esc(bank.latin)} · sandbox</div>
     <h1>გადახდის სიმულაცია</h1>

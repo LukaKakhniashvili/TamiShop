@@ -26,7 +26,7 @@ const loadAccessibleOrder = async (req, id) => {
 
 /** შეკვეთა მომხმარებლისთვის: შიდა ველებისა და ადმინისტრატორის ვინაობის გარეშე; ძველი სტუმრის შეკვეთას ახლავს ტოკენი */
 const customerOrder = (order) => {
-  const { idempotencyKey, notifications, salesCounted, stockReserved, __v, ...rest } = order.toObject ? order.toObject() : order;
+  const { idempotencyKey, notifications, salesCounted, stockReserved, inventory, __v, ...rest } = order.toObject ? order.toObject() : order;
   return {
     ...rest,
     statusHistory: (rest.statusHistory || []).map(({ status, at }) => ({ status, at })),

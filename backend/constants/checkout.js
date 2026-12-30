@@ -88,7 +88,7 @@ const DELIVERY_METHODS = {
 const DEFAULT_DELIVERY_METHOD = 'standard';
 
 const PAYMENT_METHODS = {
-  card: { id: 'card', label: 'ბარათით გადახდა', description: 'ბანკის დაცულ გვერდზე — Visa, Mastercard' },
+  card: { id: 'card', label: 'ბარათით გადახდა', description: 'ბანკის დაცულ გვერდზე - Visa, Mastercard' },
   cod: { id: 'cod', label: 'კურიერთან გადახდა', description: 'გადაიხდით შეკვეთის მიღებისას' },
 };
 

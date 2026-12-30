@@ -1,5 +1,7 @@
 const asyncHandler = require('express-async-handler');
 const { assertPermission, authorizeActivation } = require('../middleware/auth');
+const { translationStatus, withTranslations } = require('../constants/localization');
+const { auditDiff } = require('./auditDiff');
 const { httpError, isId, uniqueSlug, escapeRegex } = require('./helpers');
 
 /**
@@ -7,13 +9,18 @@ const { httpError, isId, uniqueSlug, escapeRegex } = require('./helpers');
  * @param {object} p
  * @param {string} p.module უფლებების მოდული: <module>.update — ველები, .activate/.deactivate — isActive
  * @param {string[]} p.fields
+ * @param {string}  [p.entity]    თარგმნადი რესურსი (constants/localization.js): translated-ის ველებს ემატება ინგლისური, სიას — თარგმანის მდგომარეობა
+ * @param {string[]}[p.translated]
  * @param {object}  [p.clean]     field -> (value) => value (სანიტიზაცია)
  * @param {string}  [p.slugFrom]  ამ ველიდან იქმნება slug (შექმნისას; შემდეგ უცვლელია, რომ ბმულები არ გაფუჭდეს)
  * @param {string}  [p.searchField]
  * @param {Function}[p.beforeDelete] (doc) => Promise
  * @param {Function}[p.afterChange] (doc, previous|null) => Promise
  */
-const crud = (Model, { module, fields, clean = {}, slugFrom, sort = '-createdAt', populate, searchField, beforeDelete, afterChange }) => {
+const crud = (Model, { module, entity, translated = [], fields: ownFields, clean: ownClean = {}, slugFrom, sort = '-createdAt', populate, searchField, beforeDelete, afterChange }) => {
+  const fields = [...new Set([...ownFields, ...withTranslations(translated)])];
+  // თარგმანი იმავე წესებით სუფთავდება, რითაც ქართული ველი
+  const clean = { ...ownClean, ...Object.fromEntries(translated.flatMap((f) => (ownClean[f] ? withTranslations([f]).map((name) => [name, ownClean[f]]) : []))) };
   const pick = (body) => {
     const data = {};
     for (const f of fields) {
@@ -35,13 +42,13 @@ const crud = (Model, { module, fields, clean = {}, slugFrom, sort = '-createdAt'
 
   return {
     list: asyncHandler(async (req, res) => {
-      const filter = searchField && req.query.search ? { [searchField]: { $regex: escapeRegex(req.query.search), $options: 'i' } } : {};
+      const filter = searchField && req.query.search ? { $or: (translated.includes(searchField) ? withTranslations([searchField]) : [searchField]).map((f) => ({ [f]: { $regex: escapeRegex(req.query.search), $options: 'i' } })) } : {};
       const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
       const page = Math.max(1, Number(req.query.page) || 1);
       let query = Model.find(filter).sort(sort).skip((page - 1) * limit).limit(limit);
       if (populate) query = query.populate(populate);
       const [items, total] = await Promise.all([query.lean(), Model.countDocuments(filter)]);
-      res.json({ items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
+      res.json({ items: entity ? items.map((i) => ({ ...i, translationStatus: translationStatus(entity, i) })) : items, total, page, pages: Math.max(1, Math.ceil(total / limit)) });
     }),
     create: asyncHandler(async (req, res) => {
       const data = pick(req.body);
@@ -59,6 +66,8 @@ const crud = (Model, { module, fields, clean = {}, slugFrom, sort = '-createdAt'
       if (doc.modifiedPaths().some((p) => p !== 'isActive')) assertPermission(req, `${module}.update`);
       await doc.save();
       if (afterChange) await afterChange(doc, previous);
+      const name = doc[slugFrom] || doc.title || doc.code || '';
+      res.locals.audit = { details: name, ...auditDiff(previous, doc.toObject(), fields) };
       res.json(doc);
     }),
     remove: asyncHandler(async (req, res) => {

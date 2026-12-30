@@ -89,7 +89,7 @@ export const AuthProvider = ({ children }) => {
       hasPermission,
       hasAllPermissions: (list) => list.every(hasPermission),
       hasAnyPermission: (list) => list.some(hasPermission),
-      can: hasPermission,
+      can: (permission) => (Array.isArray(permission) ? permission.some(hasPermission) : hasPermission(permission)), // სია — რომელიმე მაინც
       // პაროლის ეტაპი
       login: async (email, password) => {
         localStorage.removeItem(TOKEN_KEY);

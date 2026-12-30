@@ -64,13 +64,16 @@ test('rollback ზუსტ საწყის მდგომარეობა
 
 test('გადატანის შემდეგ: ვარიანტის ყიდვა, ძველი შეკვეთის მარაგი, ისტორია, შეფასება, სურვილები; განმეორება არაფერს ცვლის', async () => {
   await migrateLegacy({ ...quiet, dryRun: false });
-  const stock = async () => (await col('products').findOne({ _id: variantProduct._id })).variants[0].stockQuantity;
+  const stock = async () => {
+    const [v] = (await col('products').findOne({ _id: variantProduct._id })).variants;
+    return v.stockQuantity - v.reservedQuantity;
+  };
   const old = await col('products').findOne({ _id: variantProduct._id });
   assert.deepEqual([old.variants[0].stock, old.variants[0].options, old.stockQuantity, old.inStock], [4, [{ key: 'ფერი', value: 'წითელი' }], 4, true]);
   const placed = await h.post('order-create', orderBody([line(variantProduct, 1, variantId)]), { token: buyer.token });
   assert.deepEqual([placed.status, placed.data.items[0].variantLabel, await stock()], [201, 'წითელი', 3]);
 
-  const { data } = await h.put(`order-status-update/${order._id}`, { status: 'cancelled' }, { token: admin.token });
+  const { data } = await h.put(`order-status-update/${order._id}`, { status: 'cancelled', stockReturned: true }, { token: admin.token });
   assert.equal(await stock(), 4);
   assert.deepEqual(data.statusHistory.map((e) => [e.from, e.status, e.adminName]), [['pending', 'processing', 'გია'], ['processing', 'completed', 'გია'], ['completed', 'cancelled', 'გია']]);
   assert.equal((await h.get(`product-details/${plain._id}`)).data.brand.name, 'Arigato Home');

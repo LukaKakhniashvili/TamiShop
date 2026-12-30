@@ -14,11 +14,11 @@ const Home = () => {
   return (
     <div className="container page home">
       <h1 className="sr-only">
-        {BRAND.name} — {t('ელექტრონიკა, აქსესუარები და გაჯეტები')}
+        {BRAND.name} - {t('ელექტრონიკა, აქსესუარები და გაჯეტები')}
       </h1>
       <Hero />
-      <ServiceBenefits />
       <PopularCategories />
+      <ServiceBenefits />
       <ProductSections />
       <PopularBrands />
     </div>

@@ -1,7 +1,7 @@
 import api from '../api/axios';
 
-/** CSV ექსპორტი: ფაილის სახელს სერვერი განსაზღვრავს. შეცდომა ჩვეულებრივი JSON-ით ბრუნდება (errorText) */
-export const downloadCsv = async (path, params) => {
+/** ექსპორტი (CSV, XLSX): ფაილის სახელს სერვერი განსაზღვრავს. შეცდომა ჩვეულებრივი JSON-ით ბრუნდება (errorText) */
+export const downloadFile = async (path, params) => {
   let response;
   try {
     response = await api.get(path, { params, responseType: 'blob' });

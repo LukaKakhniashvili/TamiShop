@@ -56,6 +56,7 @@ const limits = {
   staffPassword: limiter(15, 10, { byUser: true }),
   staffAccess: limiter(15, 60, { byUser: true }), // როლები, უფლებები და თანამშრომლების ანგარიშები
   export: limiter(5, 20, { byUser: true }),
+  import: limiter(5, 30, { byUser: true }), // ფაილის დამუშავება მძიმეა
   review: limiter(60, 20),
   // პრომოკოდების გამოცნობისგან დაცვა; კოდის გარეშე გადათვლა არ იზღუდება (ერთ IP-ს ბევრი მობილური მომხმარებელი იყოფს)
   promo: limiter(5, 60, { skip: (req) => !req.body?.promoCode }),

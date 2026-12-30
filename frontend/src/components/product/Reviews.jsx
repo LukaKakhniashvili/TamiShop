@@ -91,7 +91,7 @@ const Reviews = ({ productId }) => {
                 </ul>
               </>
             ) : (
-              <p className="muted">{t('შეფასება ჯერ არ არის — იყავით პირველი.')}</p>
+              <p className="muted">{t('შეფასება ჯერ არ არის - იყავით პირველი.')}</p>
             )}
             {!writing &&
               (user ? (

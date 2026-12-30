@@ -568,6 +568,7 @@ const CheckoutForm = ({ options, addresses }) => {
                 <div>
                   <span className="name">{i.name}</span>
                   {i.variantLabel && <span className="unit">{i.variantLabel}</span>}
+                  {i.sku && <span className="unit">{t('კოდი: {sku}', { sku: i.sku })}</span>}
                   {i.issue && <span className="field-error" role="alert">{i.issue.code === 'INSUFFICIENT_STOCK' ? t('მარაგშია მხოლოდ {n} ცალი', { n: i.available }) : t(i.issue.message)}</span>}
                 </div>
                 <strong>{formatPrice(i.price * i.quantity)}</strong>

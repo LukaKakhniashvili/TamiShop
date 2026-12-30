@@ -7,6 +7,9 @@
 ## შესაძლებლობები
 
 - **კატალოგი**: ნებისმიერი სიღრმის ქვეკატეგორიები, კატეგორიის საკუთარი ფილტრები, ძიება მინიშნებებით, ფილტრები და დალაგება მისამართის ზოლში, ბრენდების და შეთავაზებების გვერდები
+- **ორი ენა**: პროდუქტის, კატეგორიის, ბრენდის, ბანერის, კამპანიის, კომპლექტისა და პარამეტრების ტექსტი ქართულად და ინგლისურად; ცარიელ თარგმანს ქართული ცვლის
+- **კატალოგის მენიუ**: მრავალდონიანი მენიუ, კატეგორიების გამოჩენა, რიგითობა და მთავარი გვერდის ბარათები პანელიდან — [docs/mega-menu-category-navigation.md](docs/mega-menu-category-navigation.md)
+- **SKU და მარაგი**: უნიკალური კოდი პროდუქტსა და ვარიანტს, რეზერვი შეკვეთისას, მოძრაობის უცვლელი ისტორია, დაბალი მარაგი, იმპორტი და ექსპორტი (CSV, XLSX) - [docs/catalog-inventory-localization.md](docs/catalog-inventory-localization.md)
 - **პროდუქტი**: ვარიანტები (ფერი, მეხსიერება…) საკუთარი ფასით, მარაგით და სურათებით; კომპლექტები ფასდაკლებით; თავსებადი აქსესუარები; მოდერირებული შეფასებები
 - **სია და შედარება**: სურვილები, 4-მდე პროდუქტის შედარება, კალათა — ანგარიშით ყველა მოწყობილობაზე ერთნაირია
 - **შეკვეთა**: 4 ეტაპი, მხოლოდ ანგარიშით და დადასტურებული ტელეფონით, „ახლავე ყიდვა“ კალათის შეუცვლელად, პრომოკოდი, კურიერთან ან ბარათით (BOG/TBC) გადახდა
@@ -16,7 +19,7 @@
 
 ## გაშვება
 
-საჭიროა Node.js 20.19+ (24-ის ჩათვლით) და MongoDB (ლოკალური ან Atlas).
+საჭიროა Node.js 20.19+ (24-ის ჩათვლით) და MongoDB Atlas ან ლოკალური **replica set** (`mongod --replSet rs0`, შემდეგ ერთხელ `rs.initiate()`): შეკვეთა და მარაგი ტრანზაქციით იწერება.
 
 ```bash
 # API — http://localhost:5000
@@ -150,6 +153,7 @@ cd admin-frontend && npm run build
 ყოველ endpoint-ს თავისი უფლება აქვს; როლებს ადმინისტრატორი პანელიდან მართავს — [docs/dynamic-rbac.md](docs/dynamic-rbac.md#7-backend).
 
 - `product-create`, `product-update/:id`; `category-create`, `category-update/:id`, `category-delete/:id`, `category-reorder`
+- მარაგი, SKU, იმპორტი და ექსპორტი: `inventory-*`, `product-sku-generate`, `product-export`, `product-import-*` — [docs/dynamic-rbac.md](docs/dynamic-rbac.md)
 - `brand-*`, `banner-*`, `campaign-*`, `promo-code-*`, `bundle-*`: `admin-list`, `create`, `update/:id`, `delete/:id`
 - `review-admin-list`, `review-moderate/:id`, `review-delete/:id`
 - `admin-dashboard`; `product-admin-list`, `product-admin-details/:id`, `category-admin-list` (გამორთულებიც)

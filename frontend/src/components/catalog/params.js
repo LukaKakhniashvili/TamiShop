@@ -62,8 +62,9 @@ export const activeFilters = (params, facets, categories) => {
   single('rating', t('{n}★ და მეტი', { n: params.get('rating') }));
   multi('condition', (v) => conditionLabels[v] || v);
   new Set([...params.keys()].filter(isAttribute)).forEach((key) => {
-    const label = facets?.attributes.find((a) => `attr.${a.key}` === key)?.label;
-    multi(key, (v) => (label ? `${label}: ${v}` : v));
+    const attribute = facets?.attributes.find((a) => `attr.${a.key}` === key);
+    const name = (v) => attribute?.values.find((x) => x.value === v)?.label || v; // URL-ში ყოველთვის უცვლელი იდენტიფიკატორია
+    multi(key, (v) => (attribute ? `${attribute.label}: ${name(v)}` : v));
   });
   return chips;
 };

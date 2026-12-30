@@ -54,7 +54,7 @@ export const Totals = ({ quote, children }) => (
       <Row key={b.bundleId} className="discount" label={`${t('კომპლექტი')}: ${b.title}`} value={`−${formatPrice(b.amount)}`} />
     ))}
     {quote.promoDiscount > 0 && <Row className="discount" label={t('პრომოკოდი')} value={`−${formatPrice(quote.promoDiscount)}`} />}
-    <Row label={t('მიწოდება')} value={!quote.delivery ? '—' : quote.delivery.cost > 0 ? formatPrice(quote.delivery.cost) : t('უფასო')} />
+    <Row label={t('მიწოდება')} value={!quote.delivery ? '-' : quote.delivery.cost > 0 ? formatPrice(quote.delivery.cost) : t('უფასო')} />
     {children}
     <div className="summary-total">
       <span>{t('ჯამი')}</span>

@@ -2,10 +2,11 @@ const mongoose = require('mongoose');
 const Product = require('../models/Product');
 const { loadCategoryTree } = require('./categoryTree');
 const { publicFilter, CARD_POPULATE } = require('./productService');
+const { toPublic } = require('./storeSettings');
 const { discountPercent, getSalesCounts, withComputedFields } = require('./productStats');
 
 // მხოლოდ საჯარო პროდუქტები; მძიმე ველები სიებში არ იგზავნება
-const CARD_SELECT = '-description -relatedProducts -compatibleProducts -__v';
+const CARD_SELECT = '-description -descriptionEn -relatedProducts -compatibleProducts -__v';
 
 /*
  * სიგნალების წონები. ალგორითმის გასაუმჯობესებლად საკმარისია აქ წონების შეცვლა
@@ -63,7 +64,7 @@ const getBestSellers = async (limit = 10) => {
     result = result.concat(fill);
   }
 
-  return result.map((p) => ({ ...withComputedFields(p), soldCount: sales.get(String(p._id)) || 0 }));
+  return (await toPublic(result)).map((p) => ({ ...withComputedFields(p), soldCount: sales.get(String(p._id)) || 0 }));
 };
 
 /**
@@ -156,7 +157,7 @@ const getRecommendations = async ({ userId, viewedIds = [], cartIds = [], limit 
     if (picked.length >= limit) break;
   }
   // თუ კატეგორიები ცოტაა და ლიმიტი ვერ შეივსო, ვავსებთ დარჩენილებით
-  const products = picked.concat(leftovers).slice(0, limit).map((p) => withComputedFields(p));
+  const products = (await toPublic(picked.concat(leftovers).slice(0, limit))).map((p) => withComputedFields(p));
 
   return { strategy: personalized ? 'personalized' : 'popular', products };
 };

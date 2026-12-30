@@ -2,15 +2,16 @@ const Order = require('../models/Order');
 const User = require('../models/User');
 const { getPaymentProvider } = require('./payments');
 const emailService = require('./email/emailService');
-const { RESERVATION_MINUTES, countSales, releaseOrderResources } = require('./orderInventory');
+const { reservationExpiry, countSales, deductOrder, releaseOrderResources } = require('./orderInventory');
 const { orderAccessToken } = require('./orderAccess');
 
 const { CURRENCY } = require('../constants/checkout');
+const { inTransaction } = require('../utils/transaction');
 
 /**
  * შეკვეთის დადასტურების შემდეგი მოქმედებები: გაყიდვების მთვლელი, მომხმარებლის სახელი და
  * მისამართი (ტელეფონი — არა: ის მხოლოდ დადასტურებით იცვლება) და წერილი. კურიერთან გადახდისას — მაშინვე, ბარათით — მხოლოდ გადახდის შემდეგ.
- * მარაგი უკვე ჩამოჭრილია შეკვეთის შექმნისას (services/orderInventory.js).
+ * მარაგი აქ არ იცვლება (services/orderInventory.js).
  */
 const applyConfirmedOrderEffects = async (order) => {
   const firstTime = await Order.findOneAndUpdate(
@@ -82,7 +83,7 @@ const startCardPayment = async (order, bankId, { baseUrl, clientUrl }) => {
   order.payment.status = 'pending';
   order.payment.failureReason = '';
   // გადახდის პროცესის განმავლობაში მარაგი დაჯავშნილი რჩება
-  if (order.stockReserved) order.reservationExpiresAt = new Date(Date.now() + RESERVATION_MINUTES * 60 * 1000);
+  if (order.stockReserved) order.reservationExpiresAt = reservationExpiry();
   await order.save();
 
   return { sessionId, paymentUrl, provider: bankId, mode: provider.mode };
@@ -106,12 +107,17 @@ const syncCardPayment = async (order) => {
     if (result.card?.brand) set['payment.cardBrand'] = result.card.brand;
     if (result.card?.last4) set['payment.cardLast4'] = result.card.last4;
 
-    // მხოლოდ აქტიური (გაუუქმებელი) შეკვეთა დასტურდება
-    const paid = await Order.findOneAndUpdate(
-      { _id: order._id, status: { $ne: 'cancelled' }, 'payment.sessionId': p.sessionId, 'payment.status': { $ne: 'paid' } },
-      { $set: set, $unset: { 'payment.failureReason': 1 } },
-      { returnDocument: 'after' }
-    );
+    // მხოლოდ აქტიური (გაუუქმებელი) შეკვეთა დასტურდება. გადახდა და მარაგის ჩამოწერა ერთად ფიქსირდება: რეზერვის ვადის გასვლა
+    // იმავე შეკვეთას ცვლის, ამიტომ ორიდან მხოლოდ ერთი სრულდება
+    const paid = await inTransaction(async (session) => {
+      const updated = await Order.findOneAndUpdate(
+        { _id: order._id, status: { $ne: 'cancelled' }, 'payment.sessionId': p.sessionId, 'payment.status': { $ne: 'paid' } },
+        { $set: set, $unset: { 'payment.failureReason': 1 } },
+        { returnDocument: 'after', session }
+      );
+      if (updated) await deductOrder(updated._id, { source: 'payment', reason: 'ბარათით გადახდა' }, session);
+      return updated;
+    });
     if (paid) {
       await applyConfirmedOrderEffects(paid);
       return paid;
@@ -125,7 +131,7 @@ const syncCardPayment = async (order) => {
         $set: {
           ...set,
           'payment.refundRequired': true,
-          'payment.failureReason': 'გადახდა შესრულდა უკვე გაუქმებულ შეკვეთაზე — საჭიროა თანხის დაბრუნება',
+          'payment.failureReason': 'გადახდა შესრულდა უკვე გაუქმებულ შეკვეთაზე - საჭიროა თანხის დაბრუნება',
         },
       },
       { returnDocument: 'after' }
@@ -160,21 +166,23 @@ const syncCardPayment = async (order) => {
  */
 const cancelUnpaidOrder = async (order, reason = 'მომხმარებელმა გააუქმა', actor = 'customer') => {
   const sessionId = order.payment?.sessionId;
-  const updated = await Order.findOneAndUpdate(
-    { _id: order._id, 'payment.status': { $ne: 'paid' }, status: { $nin: ['cancelled', 'completed'] } },
-    {
-      $set: { status: 'cancelled', 'payment.status': 'cancelled', 'payment.failureReason': reason },
-      $push: { statusHistory: { from: order.status, status: 'cancelled', actor } },
-    },
-    { returnDocument: 'after' }
-  );
+  const updated = await inTransaction(async (session) => {
+    const cancelled = await Order.findOneAndUpdate(
+      { _id: order._id, 'payment.status': { $ne: 'paid' }, status: { $nin: ['cancelled', 'completed'] } },
+      {
+        $set: { status: 'cancelled', 'payment.status': 'cancelled', 'payment.failureReason': reason },
+        $push: { statusHistory: { from: order.status, status: 'cancelled', actor } },
+      },
+      { returnDocument: 'after', session }
+    );
+    if (cancelled) await releaseOrderResources(cancelled._id, { reason, returned: order.status !== 'shipped', source: actor === 'system' ? 'expiry' : 'order' }, session);
+    return cancelled;
+  });
 
   if (!updated) {
     const current = await Order.findById(order._id);
     return { order: current, alreadyPaid: current?.payment?.status === 'paid' && current.status !== 'cancelled' };
   }
-
-  await releaseOrderResources(updated._id);
 
   // ბანკის სესიის გაუქმება, თუ პროვაიდერს ეს შეუძლია (სხვა შემთხვევაში სესიას ვადა გაუვა,
   // ხოლო მისით შესრულებული გადახდა syncCardPayment-ში შეკვეთას აღარ ააქტიურებს)
@@ -215,4 +223,13 @@ const expireUnpaidOrders = async () => {
   return cancelled;
 };
 
-module.exports = { expireUnpaidOrders, orderUrl, applyConfirmedOrderEffects, startCardPayment, syncCardPayment, cancelUnpaidOrder };
+// Render-ის უფასო სერვერი იძინებს და ტაიმერიც ჩერდება: ვადა ბაზაშია, შემოწმება კი გაშვებისას და ახალი შეკვეთის წინაც ხდება
+const SWEEP_INTERVAL_MS = 60 * 1000;
+let lastSweep = 0;
+const sweepExpired = async () => {
+  if (Date.now() - lastSweep < SWEEP_INTERVAL_MS) return;
+  lastSweep = Date.now();
+  await expireUnpaidOrders().catch((err) => console.error('[orders] expiry failed:', err.message));
+};
+
+module.exports = { sweepExpired, expireUnpaidOrders, orderUrl, applyConfirmedOrderEffects, startCardPayment, syncCardPayment, cancelUnpaidOrder };

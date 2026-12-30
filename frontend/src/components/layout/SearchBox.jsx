@@ -191,7 +191,7 @@ const SearchBox = () => {
             </div>
           )}
           {showResults && options.length === 0 && (
-            <p className="search-empty">{result.error ? t('ძიება დროებით მიუწვდომელია. სცადეთ თავიდან.') : t('„{q}“ — ვერაფერი მოიძებნა', { q })}</p>
+            <p className="search-empty">{result.error ? t('ძიება დროებით მიუწვდომელია. სცადეთ თავიდან.') : t('„{q}“ - ვერაფერი მოიძებნა', { q })}</p>
           )}
           {[...of('category'), ...of('brand')].map((o) => (
             <Link key={o.to} {...optionProps(o)} className="search-line">

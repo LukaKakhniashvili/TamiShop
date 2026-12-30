@@ -21,6 +21,7 @@ export const cartLine = (product, { quantity = 1, variant } = {}) => {
     variantLabel: (variant?.options || []).map((o) => o.value).join(' / '),
     price: source.price,
     oldPrice: source.oldPrice > source.price ? source.oldPrice : null,
+    sku: variant?.sku || product.sku || '', // მხოლოდ საჩვენებლად
     image: variant?.images?.[0] || productImages(product)[0] || '',
     quantity,
   };
@@ -120,7 +121,7 @@ export const CartProvider = ({ children }) => {
       const limit = stockLimit(product, variant);
       const existing = itemsRef.current.find((i) => lineKey(i) === key)?.quantity || 0;
       if (existing + quantity > limit) {
-        toast({ type: 'error', title: t('მარაგშია მხოლოდ {n} ცალი', { n: limit }), description: existing ? t('კალათაში უკვე გაქვთ {n}', { n: existing }) : undefined });
+        toast({ type: 'error', title: t('მოთხოვნილი რაოდენობა მარაგში არ არის.'), description: [t('მარაგშია მხოლოდ {n} ცალი', { n: limit }), existing && t('კალათაში უკვე გაქვთ {n}', { n: existing })].filter(Boolean).join('. ') });
         return false;
       }
       setItems((prev) => {

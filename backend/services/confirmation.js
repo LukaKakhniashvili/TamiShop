@@ -57,6 +57,15 @@ const POLICY = {
 
   // მაღაზია
   ...Object.fromEntries(['product', 'category', 'brand', 'banner', 'campaign', 'promo-code', 'bundle'].flatMap((r) => [[`${r}-create`, NONE], [`${r}-update`, NONE], [`${r}-delete`, CONFIRMATION]])),
+  // SKU-ს შეცვლა, მარაგის კორექტირება და იმპორტი პანელში ჩვეულებრივი ფანჯრით დასტურდება
+  'product-sku-generate': NONE,
+  'inventory-adjust': CONFIRMATION,
+  'inventory-tracking-update': CONFIRMATION,
+  'inventory-threshold-update': NONE,
+  'inventory-settings-update': NONE,
+  'product-import-validate': NONE, // ბაზის მონაცემები არ იცვლება
+  'product-import-execute': CONFIRMATION,
+  'product-import-rollback': CONFIRMATION,
   'category-reorder': NONE,
   'image-upload': NONE,
   'review-moderate': NONE,

@@ -9,7 +9,7 @@ import { useAuth } from '../context/AuthContext';
 import { useConfirmAction, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import { longDateTime, shortDate } from '../utils/date';
-import { downloadCsv } from '../utils/download';
+import { downloadFile } from '../utils/download';
 
 const PAGE_SIZE = 10;
 const emptyFilters = { search: '', status: '', from: '', to: '' };
@@ -52,7 +52,7 @@ const CustomerModal = ({ id, onClose, onChanged }) => {
           <dl className="summary-details">
             <div><dt>სახელი და გვარი</dt><dd>{c.firstName} {c.lastName}</dd></div>
             <div><dt>ელ. ფოსტა</dt><dd>{c.email}</dd></div>
-            <div><dt>ტელეფონი</dt><dd>{c.phone ? `${c.phone}${c.phoneVerified ? ' · დადასტურებული' : ''}` : '—'}</dd></div>
+            <div><dt>ტელეფონი</dt><dd>{c.phone ? `${c.phone}${c.phoneVerified ? ' · დადასტურებული' : ''}` : '-'}</dd></div>
             <div><dt>სტატუსი</dt><dd><AccountStatus active={active} /></dd></div>
             <div><dt>რეგისტრაცია</dt><dd>{longDateTime(c.createdAt)}</dd></div>
             {c.addresses.map((a) => (
@@ -111,7 +111,7 @@ const Customers = () => {
   const exportCustomers = async () => {
     setExporting(true);
     try {
-      await downloadCsv('/customer-export', Object.fromEntries(Object.entries(filters).filter(([, v]) => v.trim())));
+      await downloadFile('/customer-export', Object.fromEntries(Object.entries(filters).filter(([, v]) => v.trim())));
       toast({ title: 'ექსპორტი დასრულდა' });
     } catch (err) {
       const empty = err.response?.data?.code === 'EXPORT_EMPTY';
@@ -126,7 +126,7 @@ const Customers = () => {
       <div className="admin-head">
         <div>
           <h1>კლიენტები</h1>
-          <p>მაღაზიაში რეგისტრირებული მომხმარებლები{data ? ` — ${data.length}` : ''}</p>
+          <p>მაღაზიაში რეგისტრირებული მომხმარებლები{data ? ` - ${data.length}` : ''}</p>
         </div>
         {can('customers.export') && (
           <button type="button" className="btn" onClick={exportCustomers} disabled={exporting}>
@@ -181,10 +181,10 @@ const Customers = () => {
                     </div>
                   </td>
                   <td className="nowrap">
-                    {u.phone || '—'}
+                    {u.phone || '-'}
                     {u.phone && u.phoneVerified && <span className="sub">დადასტურებული</span>}
                   </td>
-                  <td>{u.address?.city && u.address?.street ? `${u.address.city}, ${u.address.street}` : '—'}</td>
+                  <td>{u.address?.city && u.address?.street ? `${u.address.city}, ${u.address.street}` : '-'}</td>
                   <td><AccountStatus active={u.isActive !== false} /></td>
                   <td className="nowrap muted">{longDateTime(u.createdAt)}</td>
                 </tr>

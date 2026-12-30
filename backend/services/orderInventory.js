@@ -1,83 +1,77 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
 const PromoCode = require('../models/PromoCode');
+const { moveOrderStock } = require('./inventory');
 const { httpError } = require('../utils/helpers');
+const { inTransaction } = require('../utils/transaction');
 
 /*
- * მარაგის რეზერვი. მარაგი იჭრება შეკვეთის შექმნისას ერთი ატომური ოპერაციით თითო ხაზზე
- * (პირობით stockQuantity >= quantity), ამიტომ პარალელური შეკვეთები ზედმეტს ვერ გაყიდის.
- * გაუქმებისას ბრუნდება. ტრანზაქცია არ გამოიყენება (standalone MongoDB-ც მხარდაჭერილია) —
- * ნაწილობრივი წარუმატებლობისას უკვე ჩამოჭრილი ხაზები უკან ბრუნდება.
+ * შეკვეთის მარაგი (order.inventory.state):
+ *
+ *   შექმნა                      reserved       დაჯავშნა: ხელმისაწვდომი მცირდება, ფაქტობრივი — არა
+ *   ბარათით გადახდა             deducted       ჩამოწერა
+ *   კურიერით: „მუშავდება"       deducted       ჩამოწერა, როცა თანამშრომელი შეკვეთას იღებს
+ *   გაუქმება რეზერვისას         released       რეზერვი თავისუფლდება (ვადის გასვლისასაც)
+ *   გაუქმება ჩამოწერის შემდეგ   restocked      უბრუნდება ფაქტობრივ მარაგს
+ *   გაგზავნილის გაუქმება        not_returned   ბრუნდება მხოლოდ მაშინ, თუ თანამშრომელმა მიღება დაადასტურა
+ *
+ * ამ წესებამდე შექმნილ შეკვეთას state არ აქვს: მისი მარაგი შექმნისთანავე ჩამოიწერა, ამიტომ ის deducted-ის ტოლფასია.
+ * თითო გადასვლა ერთხელ სრულდება: stockReserved/state ტრანზაქციაშივე მოწმდება, ისტორიის ჩანაწერს კი უნიკალური გასაღები აქვს.
  */
 
-// ბარათით გადაუხდელი შეკვეთის რეზერვის ვადა
-const RESERVATION_MINUTES = 60;
+// ბარათით გადაუხდელი შეკვეთის რეზერვის ვადა წუთებში (RESERVATION_MINUTES); ბანკის სესიაზე ნაკლები არ უნდა იყოს
+const minutes = Number(process.env.RESERVATION_MINUTES);
+const RESERVATION_MINUTES = Number.isInteger(minutes) && minutes >= 15 && minutes <= 24 * 60 ? minutes : 60;
+const reservationExpiry = () => new Date(Date.now() + RESERVATION_MINUTES * 60 * 1000);
 
-const changeStock = (line, delta) => {
-  const filter = { _id: line.product };
-  if (line.variantId) {
-    filter.variants = { $elemMatch: { _id: line.variantId, ...(delta < 0 ? { stockQuantity: { $gte: -delta } } : {}) } };
-    return Product.findOneAndUpdate(filter, [
-      {
-        $set: {
-          variants: {
-            $map: {
-              input: '$variants',
-              as: 'v',
-              in: { $cond: [{ $eq: ['$$v._id', line.variantId] }, { $mergeObjects: ['$$v', { stockQuantity: { $add: ['$$v.stockQuantity', delta] } }] }, '$$v'] },
-            },
-          },
-        },
-      },
-      { $set: { stockQuantity: { $sum: { $map: { input: { $filter: { input: '$variants', as: 'v', cond: '$$v.isActive' } }, as: 'v', in: '$$v.stockQuantity' } } } } },
-      { $set: { inStock: { $gt: ['$stockQuantity', 0] } } },
-    ], { updatePipeline: true });
-  }
-  filter.stockQuantity = delta < 0 ? { $gte: -delta } : { $ne: null };
-  return Product.findOneAndUpdate(filter, [
-    { $set: { stockQuantity: { $add: ['$stockQuantity', delta] } } },
-    { $set: { inStock: { $gt: ['$stockQuantity', 0] } } },
-  ], { updatePipeline: true });
-};
+const setState = (state) => ({ 'inventory.state': state, 'inventory.at': new Date() });
+const flagForReview = (order, missing, session) =>
+  missing.length ? Order.updateOne({ _id: order._id }, { $set: { 'inventory.reviewReason': `მარაგი ვერ განახლდა: ${missing.join(', ')}`.slice(0, 300) } }, { session }) : null;
 
-const releaseStock = async (items) => {
-  for (const line of items.filter((i) => i.stockTracked)) await changeStock(line, line.quantity);
-};
+/** ახალი შეკვეთის დაჯავშნა — იმავე ტრანზაქციაში, რომელშიც შეკვეთა ინახება */
+const reserveOrder = (order, session) => moveOrderStock(order, 'reserve', { source: 'order' }, session);
 
-const reserveStock = async (items) => {
-  const done = [];
-  for (const line of items.filter((i) => i.stockTracked)) {
-    if (!(await changeStock(line, -line.quantity))) {
-      await releaseStock(done);
-      throw httpError(409, `არასაკმარისი მარაგი პროდუქტისთვის: ${line.name}`, { code: 'CART_CHANGED' });
-    }
-    done.push(line);
-  }
+/** რეზერვი → ჩამოწერა. actor: { source, staff, staffName }. მეორე გამოძახება არაფერს ცვლის */
+const deductOrder = async (orderId, actor, session) => {
+  const run = async (s) => {
+    const order = await Order.findOneAndUpdate({ _id: orderId, stockReserved: true, 'inventory.state': 'reserved' }, { $set: setState('deducted'), $unset: { reservationExpiresAt: 1 } }, { session: s, returnDocument: 'after' });
+    if (!order) return false;
+    await flagForReview(order, await moveOrderStock(order, 'deduct', actor, s), s);
+    return true;
+  };
+  return session ? run(session) : inTransaction(run);
 };
 
 /** პრომოკოდის გამოყენების ატომური დაფიქსირება ლიმიტის გათვალისწინებით */
-const claimPromo = async (code) => {
+const claimPromo = async (code, session) => {
   if (!code) return;
   const claimed = await PromoCode.findOneAndUpdate(
     { code, isActive: true, $or: [{ usageLimit: null }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }] },
-    { $inc: { usedCount: 1 } }
+    { $inc: { usedCount: 1 } },
+    { session }
   );
   if (!claimed) throw httpError(409, 'პრომოკოდის გამოყენების ლიმიტი ამოწურულია', { code: 'CART_CHANGED' });
 };
-const releasePromo = (code) => (code ? PromoCode.updateOne({ code, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }) : null);
 
-/** გაუქმებული შეკვეთის რესურსების დაბრუნება — ზუსტად ერთხელ (stockReserved დროშა ატომურად იხსნება) */
-const releaseOrderResources = async (orderId) => {
-  const order = await Order.findOneAndUpdate({ _id: orderId, stockReserved: true }, { $set: { stockReserved: false }, $unset: { reservationExpiresAt: 1 } });
+const countSales = (items, sign = 1, session) =>
+  Product.bulkWrite(items.map((i) => ({ updateOne: { filter: { _id: i.product }, update: { $inc: { salesCount: sign * i.quantity } } } })), { timestamps: false, session });
+
+/**
+ * გაუქმებული შეკვეთის რესურსების დაბრუნება — ზუსტად ერთხელ, იმავე ტრანზაქციაში, რომელშიც შეკვეთა უქმდება.
+ * returned: false — საქონელი უკვე გაიგზავნა და უკან არ მიღებულა: ფაქტობრივი მარაგი უცვლელი რჩება.
+ */
+const releaseOrderResources = async (orderId, { returned = true, reason = 'შეკვეთა გაუქმდა', ...actor }, session) => {
+  const order = await Order.findOneAndUpdate({ _id: orderId, stockReserved: true }, { $set: { stockReserved: false }, $unset: { reservationExpiresAt: 1 } }, { session });
   if (order) {
-    await releaseStock(order.items);
-    await releasePromo(order.discounts?.promoCode);
+    const reserved = order.inventory?.state === 'reserved';
+    const state = reserved ? 'released' : returned ? 'restocked' : 'not_returned';
+    if (state !== 'not_returned') await flagForReview(order, await moveOrderStock(order, reserved ? 'release' : 'restock', { ...actor, reason }, session), session);
+    await Order.updateOne({ _id: orderId }, { $set: setState(state) }, { session });
+    const code = order.discounts?.promoCode;
+    if (code) await PromoCode.updateOne({ code, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session });
   }
-  const counted = await Order.findOneAndUpdate({ _id: orderId, salesCounted: true }, { $set: { salesCounted: false } });
-  if (counted) await countSales(counted.items, -1);
+  const counted = await Order.findOneAndUpdate({ _id: orderId, salesCounted: true }, { $set: { salesCounted: false } }, { session });
+  if (counted) await countSales(counted.items, -1, session);
 };
 
-const countSales = (items, sign = 1) =>
-  Product.bulkWrite(items.map((i) => ({ updateOne: { filter: { _id: i.product }, update: { $inc: { salesCount: sign * i.quantity } } } })), { timestamps: false });
-
-module.exports = { RESERVATION_MINUTES, reserveStock, releaseStock, claimPromo, releasePromo, releaseOrderResources, countSales };
+module.exports = { RESERVATION_MINUTES, reservationExpiry, setState, reserveOrder, deductOrder, claimPromo, releaseOrderResources, countSales };

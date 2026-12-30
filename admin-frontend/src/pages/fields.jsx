@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import api, { errorText } from '../api/axios';
 import Icon from '../components/Icon';
 import Img from '../components/Img';
+import RichTextEditor from '../components/RichTextEditor';
 import { Field, formatPrice } from '../components/ui';
 import { useToast } from '../context/UIContext';
+import { TRANSLATION, isMissing, translationOf } from '../utils/translation';
 
 export const uploadImage = async (file) => (await api.post('/image-upload', file, { headers: { 'Content-Type': file.type } })).data.url;
 
@@ -30,6 +32,57 @@ export const Toggle = ({ checked, onChange, disabled = false, children }) => (
     <span className="track" />
     {children}
   </label>
+);
+
+const MISSING_HINT = 'თარგმანი აკლია - საიტზე გამოჩნდება ქართული';
+
+/** ტექსტი ორ ენაზე გვერდიგვერდ: name და nameEn. ინგლისური არასავალდებულოა. onChange({ ველი: მნიშვნელობა }) */
+export const BilingualField = ({ label, name, form, onChange, required, hint, multiline = false, placeholder, ...props }) => {
+  const input = (field, extra) =>
+    multiline ? (
+      <textarea className="textarea" rows={3} value={form[field] || ''} onChange={(e) => onChange({ [field]: e.target.value })} {...props} {...extra} />
+    ) : (
+      <input className="input" value={form[field] || ''} onChange={(e) => onChange({ [field]: e.target.value })} {...props} {...extra} />
+    );
+  const en = `${name}En`;
+  return (
+    <div className="bilingual">
+      <Field label={`${label} (KA)`} required={required} hint={hint}>{input(name, { required, placeholder })}</Field>
+      <Field label={`${label} (EN)`} hint={isMissing(form[name], form[en]) ? MISSING_HINT : undefined}>{input(en, { lang: 'en' })}</Field>
+    </div>
+  );
+};
+
+/** ფორმატირებული ტექსტი ორ ენაზე: ორივე რედაქტორი ღიაა, ამიტომ ჩანართის შეცვლა შეუნახავ ტექსტს არ კარგავს */
+export const BilingualRichText = ({ value, valueEn, onChange, onChangeEn }) => {
+  const [lang, setLang] = useState('ka');
+  return (
+    <div className="form-stack rich-bilingual">
+      <div className="language-tabs" role="group" aria-label="ტექსტის ენა">
+        {[['ka', 'ქართული'], ['en', 'English']].map(([code, label]) => (
+          <button key={code} type="button" className={`btn btn-sm ${lang === code ? 'btn-primary' : ''}`} aria-pressed={lang === code} onClick={() => setLang(code)}>
+            {label}
+          </button>
+        ))}
+        {isMissing(value, valueEn) && <span className="field-hint">{MISSING_HINT}</span>}
+      </div>
+      <div hidden={lang !== 'ka'}><RichTextEditor defaultValue={value} onChange={onChange} /></div>
+      <div hidden={lang !== 'en'} lang="en"><RichTextEditor defaultValue={valueEn} onChange={onChangeEn} /></div>
+    </div>
+  );
+};
+
+export const TranslationPill = ({ item }) => {
+  const [label, pill] = translationOf(item);
+  return <span className={`pill no-dot ${pill}`} title={`ინგლისური: ${label}`}>EN {{ full: '✓', partial: '½' }[item.translationStatus] || '-'}<span className="sr-only"> {label}</span></span>;
+};
+export const TranslationFilter = ({ value, onChange }) => (
+  <Field label="თარგმანი">
+    <select className="select input-sm" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">ყველა</option>
+      {Object.entries(TRANSLATION).map(([key, [label]]) => <option key={key} value={key}>{label}</option>)}
+    </select>
+  </Field>
 );
 
 export const ImageField = ({ label, hint, value, onChange }) => {
@@ -89,7 +142,7 @@ export const ProductPicker = ({ label, hint, value = [], onChange, exclude }) =>
             <li key={p._id}>
               <Img src={p.image} small />
               <span>{p.name}</span>
-              <button type="button" className="icon-btn" aria-label={`${p.name} — ამოღება`} onClick={() => onChange(value.filter((x) => x._id !== p._id))}>
+              <button type="button" className="icon-btn" aria-label={`${p.name} - ამოღება`} onClick={() => onChange(value.filter((x) => x._id !== p._id))}>
                 <Icon name="x" size={16} />
               </button>
             </li>
@@ -129,14 +182,14 @@ const toLocal = (iso) => {
 };
 export const DateTimeInput = ({ value, onChange }) => <input className="input" type="datetime-local" value={toLocal(value)} onChange={(e) => onChange(e.target.value ? new Date(e.target.value).toISOString() : '')} />;
 
-/** სტრიქონების რედაქტორი (მახასიათებლები, ფილტრები, FAQ). columns: [{ key, placeholder, list?, multiline? }]; list — მინიშნებები: მასივი ან (row) => მასივი */
-export const RowsEditor = ({ rows, onChange, columns, addLabel }) => {
+/** სტრიქონების რედაქტორი (მახასიათებლები, ფილტრები, FAQ). cols — რამდენი ველია ერთ ხაზში; columns: [{ key, placeholder, list?, multiline? }]; list — მინიშნებები: მასივი ან (row) => მასივი */
+export const RowsEditor = ({ rows, onChange, columns, addLabel, cols = columns.length }) => {
   const id = useRef(`list-${Math.random().toString(36).slice(2)}`).current;
   const update = (index, key, value) => onChange(rows.map((r, i) => (i === index ? { ...r, [key]: value } : r)));
   return (
     <div className="form-stack rows-editor">
       {rows.map((row, i) => (
-        <div key={i} className="spec-edit" style={{ '--cols': columns.length }}>
+        <div key={i} className="spec-edit" style={{ '--cols': cols }}>
           {columns.map((c) =>
             c.multiline ? (
               <textarea key={c.key} className="textarea" rows={2} placeholder={c.placeholder} aria-label={c.placeholder} value={row[c.key] || ''} onChange={(e) => update(i, c.key, e.target.value)} />
@@ -194,7 +247,8 @@ const INPUTS = {
   text: (p) => <input className="input" value={p.value || ''} onChange={(e) => p.onChange(e.target.value)} required={p.field.required} placeholder={p.field.placeholder} />,
 };
 /** ველი კონფიგურაციით — AdminCrud */
-export const FormField = ({ field, value, onChange }) => {
+export const FormField = ({ field, form, value, onChange, onPatch }) => {
+  if (field.bilingual) return <BilingualField label={field.label} name={field.name} form={form} onChange={onPatch} required={field.required} hint={field.hint} placeholder={field.placeholder} multiline={field.type === 'textarea'} />;
   if (field.type === 'toggle') return <Toggle checked={value} onChange={onChange}>{field.label}</Toggle>;
   if (field.type === 'image') return <ImageField label={field.label} hint={field.hint} value={value} onChange={onChange} />;
   if (field.type === 'products') return <ProductPicker label={field.label} hint={field.hint} value={value || []} onChange={onChange} />;

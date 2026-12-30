@@ -290,7 +290,7 @@ const verifyOtp = asyncHandler(async (req, res) => {
   if (!otp.matches(code)) {
     const { attempts } = await Otp.findByIdAndUpdate(otp._id, { $inc: { attempts: 1 } }, { returnDocument: 'after' }).lean();
     const left = Math.max(0, Otp.OTP_MAX_ATTEMPTS - attempts);
-    fail(400, left ? `კოდი არასწორია. დარჩენილი მცდელობა: ${left}` : 'კოდი არასწორია. მცდელობების ლიმიტი ამოიწურა — მოითხოვეთ ახალი კოდი.', 'CODE_INVALID');
+    fail(400, left ? `კოდი არასწორია. დარჩენილი მცდელობა: ${left}` : 'კოდი არასწორია. მცდელობების ლიმიტი ამოიწურა - მოითხოვეთ ახალი კოდი.', 'CODE_INVALID');
   }
 
   // დადასტურებულია — რეგისტრაციის დასრულებას 30 წუთი აქვს (ფორმის შევსებას 3 წუთზე მეტი შეიძლება დასჭირდეს)

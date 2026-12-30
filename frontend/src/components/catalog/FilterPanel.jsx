@@ -130,7 +130,7 @@ const FilterPanel = ({ facets, params, update, hideBrand }) => {
         <Group key={a.key} title={a.label} open={a.values.length <= 12}>
           <OptionList
             title={a.label}
-            options={withSelected(a.values.map((v) => ({ value: v.value, label: a.unit ? `${v.value} ${a.unit}` : v.value, count: v.count })), `attr.${a.key}`)}
+            options={withSelected(a.values.map((v) => ({ value: v.value, label: a.unit ? `${v.label} ${a.unit}` : v.label, count: v.count })), `attr.${a.key}`)}
             selected={listParam(params, `attr.${a.key}`)}
             onToggle={toggle(`attr.${a.key}`)}
           />

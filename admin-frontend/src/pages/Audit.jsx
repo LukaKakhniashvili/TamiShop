@@ -9,7 +9,7 @@ import { useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
 import { AUDIT_SUBJECTS, CONFIRMATION, RESULT, actionLabel } from '../utils/auditLabels';
 import { longDateTime } from '../utils/date';
-import { downloadCsv } from '../utils/download';
+import { downloadFile } from '../utils/download';
 
 const EMPTY = { search: '', action: '', result: '', from: '', to: '' };
 const clean = (filters) => Object.fromEntries(Object.entries(filters).filter(([, v]) => v.trim()));
@@ -17,7 +17,7 @@ const Result = ({ value }) => {
   const [label, pill] = RESULT[value] || RESULT.success;
   return <span className={`pill ${pill}`}>{label}</span>;
 };
-const Value = ({ value }) => (value === undefined || value === null ? '—' : <pre className="audit-value">{Array.isArray(value) ? value.join('\n') : JSON.stringify(value, null, 2)}</pre>);
+const Value = ({ value }) => (value === undefined || value === null ? '-' : <pre className="audit-value">{Array.isArray(value) ? value.join('\n') : JSON.stringify(value, null, 2)}</pre>);
 
 const AuditModal = ({ id, onClose }) => {
   const { data: a, error, reload } = useRequest((signal) => api.get(`/audit-details/${id}`, { signal }).then((r) => r.data), id);
@@ -43,7 +43,7 @@ const AuditModal = ({ id, onClose }) => {
               <div><dt>ახალი მნიშვნელობა</dt><dd><Value value={a.next} /></dd></div>
             </>
           )}
-          <div><dt>IP</dt><dd>{a.ip || '—'}</dd></div>
+          <div><dt>IP</dt><dd>{a.ip || '-'}</dd></div>
           {a.requestId && <div><dt>მოთხოვნის ID</dt><dd><code>{a.requestId}</code></dd></div>}
         </dl>
       )}
@@ -74,7 +74,7 @@ const Audit = () => {
   const exportCsv = async () => {
     setExporting(true);
     try {
-      await downloadCsv('/audit-export', clean(filters));
+      await downloadFile('/audit-export', clean(filters));
       toast({ title: 'ექსპორტი დასრულდა' });
     } catch (err) {
       toast({ type: 'error', title: 'ექსპორტი ვერ მოხერხდა', description: errorText(err) });
@@ -127,7 +127,7 @@ const Audit = () => {
                   <td className="nowrap muted">{longDateTime(a.createdAt)}</td>
                   <td>{a.staffName}</td>
                   <td>{details ? <button type="button" className="row-link" aria-haspopup="dialog">{actionLabel(a.action)}</button> : actionLabel(a.action)}</td>
-                  <td className="muted">{a.details || '—'}</td>
+                  <td className="muted">{a.details || '-'}</td>
                   <td><Result value={a.result} /></td>
                 </tr>
               ))}

@@ -1,5 +1,6 @@
 import axios from 'axios';
 import { t } from '../i18n';
+import { localize } from '../i18n/localize';
 import { readStore, writeStore } from '../utils/storage';
 
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api').replace(/\/$/, '');
@@ -48,7 +49,8 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-api.interceptors.response.use(undefined, (err) => {
+api.interceptors.response.use((res) => Object.assign(res, { data: localize(res.data) }), (err) => {
+  localize(err?.response?.data); // მაგ. გადათვლილი კალათა 409 პასუხში
   if (isGateError(err)) window.dispatchEvent(new CustomEvent(GATE_CLOSED, { detail: err.response.data.code }));
   return Promise.reject(err);
 });

@@ -10,6 +10,8 @@ export const MODULES = [
   { path: '/products', label: 'პროდუქტები', icon: 'box', permission: 'products.view', group: 'კატალოგი', Page: page(() => import('./pages/AdminProducts')) },
   { path: '/categories', label: 'კატეგორიები', icon: 'grid', permission: 'categories.view', Page: page(() => import('./pages/AdminCategories')) },
   { path: '/brands', label: 'ბრენდები', icon: 'tag', permission: 'brands.view', Page: resource('AdminBrands') },
+  { path: '/inventory', label: 'მარაგების მართვა', icon: 'list', permission: 'inventory.view', Page: page(() => import('./pages/Inventory')) },
+  { path: '/import-export', label: 'იმპორტი და ექსპორტი', icon: 'upload', permission: ['products.import', 'products.export', 'products.import.history.view'], Page: page(() => import('./pages/ImportExport')) },
   { path: '/reviews', label: 'შეფასებები', icon: 'star', permission: 'reviews.view', Page: page(() => import('./pages/AdminReviews')) },
   { path: '/banners', label: 'ბანერები', icon: 'monitor', permission: 'banners.view', group: 'მარკეტინგი', Page: resource('AdminBanners') },
   { path: '/campaigns', label: 'კამპანიები', icon: 'clock', permission: 'campaigns.view', Page: resource('AdminCampaigns') },

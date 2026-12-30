@@ -70,7 +70,8 @@ export const MfaConfirmation = ({ onConfirm, onCancel, submitText, allowRecovery
 };
 
 /**
- * ერთი ფანჯარა სამივე დონისთვის. options: { title, message, confirmText, cancelText, danger, lang, level, request }.
+ * ერთი ფანჯარა სამივე დონისთვის. options: { title, message, confirmText, cancelText, danger, lang, level, request, choice }.
+ * choice — არასავალდებულო მოსანიშნი: ტექსტი; პასუხი request-ს მეორე არგუმენტად გადაეცემა.
  * request(credentials)-ის დროს ფანჯარა ღიაა: შეცდომა აქვე ჩანს, წარმატებისას იხურება მისი შედეგით. request-ის გარეშე — true/false.
  */
 export const ConfirmDialog = ({ options, onResult }) => {
@@ -78,8 +79,9 @@ export const ConfirmDialog = ({ options, onResult }) => {
   const ref = useRef(null);
   const [level, setLevel] = useState(options.level || 'confirmation');
   const [form, setForm] = useState(EMPTY);
+  const [chosen, setChosen] = useState(false);
   const { error, busy, submit } = useSubmit(
-    async () => onResult(options.request ? await options.request(credentialsOf(level, form)) : true),
+    async () => onResult(options.request ? await options.request(credentialsOf(level, form), chosen) : true),
     (err) => {
       setForm(cleared(err));
       const wanted = requestedLevel(err);
@@ -103,6 +105,11 @@ export const ConfirmDialog = ({ options, onResult }) => {
         {secure && <small className="muted">{t.securityConfirmation}</small>}
         <h3>{options.title || t.confirmTitle}</h3>
         <p>{options.message || t.confirmText}</p>
+        {options.choice && (
+          <label className="check dialog-fields">
+            <input type="checkbox" checked={chosen} onChange={(e) => setChosen(e.target.checked)} disabled={busy} /> {options.choice}
+          </label>
+        )}
         {secure && (
           <div className="form-stack dialog-fields">
             <p>{level === 'password_mfa' ? t.mfaReason : t.passwordReason}</p>

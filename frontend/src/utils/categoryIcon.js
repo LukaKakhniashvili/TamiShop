@@ -1,3 +1,5 @@
+import { original } from '../i18n/localize';
+
 // ხატულა კატეგორიის სახელით — გამოიყენება, თუ ადმინს ხატულა არ აურჩევია
 const rules = [
   [['ტელეფონ', 'სმარტფონ', 'მობილურ', 'phone'], 'smartphone'],
@@ -20,6 +22,6 @@ const rules = [
 export const CATEGORY_ICONS = ['smartphone', 'tablet', 'watch', 'laptop', 'headphones', 'gamepad', 'monitor', 'camera', 'plug', 'box', 'gift', 'home', 'sparkle', 'dumbbell', 'shirt', 'sneaker', 'utensils', 'tag'];
 export const categoryIcon = (category) => {
   if (category.icon && CATEGORY_ICONS.includes(category.icon)) return category.icon;
-  const name = (category.name || '').toLowerCase();
+  const name = (original(category, 'name') || '').toLowerCase();
   return rules.find(([keys]) => keys.some((k) => name.includes(k)))?.[1] || 'tag';
 };

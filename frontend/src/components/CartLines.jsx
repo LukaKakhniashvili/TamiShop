@@ -26,6 +26,7 @@ const CartLines = ({ compact = false }) => {
                 {item.name || t('იტვირთება...')}
               </Link>
               {item.variantLabel && <span className="cart-row-unit">{item.variantLabel}</span>}
+              {item.sku && !compact && <span className="cart-row-unit sku">{t('კოდი: {sku}', { sku: item.sku })}</span>}
               {item.issue && (
                 <span className="field-error" role="status">
                   {item.issue.code === 'INSUFFICIENT_STOCK' ? (
@@ -62,7 +63,7 @@ const CartLines = ({ compact = false }) => {
                     <Icon name="heart" size={15} /> {t('სურვილებში გადატანა')}
                   </button>
                 )}
-                <button type="button" className="remove-btn" onClick={() => removeFromCart(key)} aria-label={t('{name} — წაშლა', { name: item.name })}>
+                <button type="button" className="remove-btn" onClick={() => removeFromCart(key)} aria-label={t('{name} - წაშლა', { name: item.name })}>
                   <Icon name="trash" size={15} /> {!compact && t('წაშლა')}
                 </button>
               </div>

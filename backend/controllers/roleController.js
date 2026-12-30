@@ -226,7 +226,7 @@ const duplicateRole = asyncHandler(async (req, res) => {
   res.status(201).json(await details(req, role._id));
 });
 
-const assigned = (count) => httpError(409, `როლი მინიჭებული აქვს ${count} თანამშრომელს — ჯერ შეუცვალეთ მათ როლი`, { code: 'ROLE_ASSIGNED', staffCount: count });
+const assigned = (count) => httpError(409, `როლი მინიჭებული აქვს ${count} თანამშრომელს - ჯერ შეუცვალეთ მათ როლი`, { code: 'ROLE_ASSIGNED', staffCount: count });
 
 // @desc    ლოგიკური წაშლა: როლი აღარ ჩანს და წვდომას არ იძლევა, ისტორია რჩება
 // @route   DELETE /api/role-delete/:id   body: { stepUp? }

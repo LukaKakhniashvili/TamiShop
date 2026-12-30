@@ -45,7 +45,7 @@ test('ფილტრები, სორტირება და ხილვ�
 test('facets: საკუთარი ფილტრი რაოდენობებს არ ზღუდავს', async () => {
   const { data } = await h.get('product-facets?category=phones&brand=apple');
   assert.deepEqual(data.brands.map((b) => [b.slug, b.count]), [['apple', 2], ['samsung', 1]]);
-  assert.deepEqual(data.attributes[0].values, [{ value: '128 GB', count: 1 }]);
+  assert.deepEqual(data.attributes[0].values, [{ value: '128 GB', label: '128 GB', labelEn: '', count: 1 }]);
   assert.deepEqual(data.categories.map((c) => c.slug), ['cases']);
   assert.deepEqual(data.price, { min: 50, max: 2500 });
   // სხვა კატეგორიიდან გადმოყოლილი მნიშვნელობა შეუთავსებელია; სხვა ფილტრით 0-მდე დასული — არა
@@ -153,7 +153,7 @@ test('sitemap და robots; გვერდის meta/JSON-LD', async () => {
   const { render, resolvePage } = require('../services/seo');
   const page = await resolvePage('/product/iphone-15');
   const html = render('<head><title>x</title><meta property="og:title" content="" /></head><body><div id="root"></div></body>', page);
-  assert.match(html, /<title>iPhone 15 — Arigato<\/title>/);
+  assert.match(html, /<title>iPhone 15 - Arigato<\/title>/);
   assert.match(html, /"@type":"Product"/);
   assert.doesNotMatch(html, /aggregateRating/);
   assert.equal(await resolvePage('/product/secret'), null);

@@ -19,6 +19,8 @@ const accessGate = require('../controllers/accessGateController');
 const staffMfa = require('../controllers/staffMfaController');
 const roles = require('../controllers/roleController');
 const audit = require('../controllers/auditController');
+const inventory = require('../controllers/inventoryController');
+const transfer = require('../controllers/productTransferController');
 const { limits, trustedOrigin } = require('../middleware/security');
 const { customerGate, adminGate, sharedGate } = require('../middleware/accessGate');
 const { authenticateCustomer, optionalCustomer, authenticateStaffSession, staff } = require('../middleware/auth');
@@ -87,8 +89,8 @@ site.get('/category-list', categories.getCategories);
 panel.get('/category-admin-list', ...staff.any('categories.view', 'products.view'), categories.getCategories); // გამორთულებიც
 site.get('/category-details/:id', categories.getCategoryById);
 panel.post('/category-create', ...staff('categories.create'), categories.createCategory);
-panel.put('/category-reorder', ...staff('categories.update'), categories.reorderCategories);
-panel.put('/category-update/:id', ...staff.any('categories.update', 'categories.activate', 'categories.deactivate'), categories.updateCategory);
+panel.put('/category-reorder', ...staff('categories.navigation.manage'), categories.reorderCategories);
+panel.put('/category-update/:id', ...staff.any('categories.update', 'categories.activate', 'categories.deactivate', 'categories.navigation.manage'), categories.updateCategory);
 panel.delete('/category-delete/:id', ...staff('categories.delete'), categories.deleteCategory);
 
 // ---- პროდუქტები
@@ -103,8 +105,29 @@ site.get('/product-best-sellers', products.getBestSellersHandler);
 site.get('/product-recommended', optionalCustomer, products.getRecommendedHandler);
 site.get('/product-details/:id', products.getProductById);
 panel.post('/product-create', ...staff('products.create'), products.createProduct);
-panel.put('/product-update/:id', ...staff.any('products.update', 'products.price.update', 'products.stock.update', 'products.images.manage', 'products.variants.manage', 'products.activate', 'products.deactivate'), products.updateProduct);
+panel.put('/product-update/:id', ...staff.any('products.update', 'products.price.update', 'products.stock.update', 'products.images.manage', 'products.variants.manage', 'products.sku.manage', 'products.activate', 'products.deactivate'), products.updateProduct);
+panel.post('/product-sku-generate', ...staff('products.sku.manage'), products.generateSku);
 panel.delete('/product-delete/:id', ...staff('products.delete'), products.deleteProduct);
+
+// ---- პროდუქტების იმპორტი და ექსპორტი (CSV, XLSX)
+panel.get('/product-export', ...staff('products.export'), limits.export, transfer.exportProducts);
+panel.get('/product-import-template', ...staff.any('products.import', 'products.export'), transfer.downloadTemplate);
+// ფაილი მხოლოდ მოწმდება და გეგმა სერვერზე ინახება; პროდუქტები execute-მდე არ იცვლება
+panel.post('/product-import-validate', ...staff('products.import'), limits.import, express.raw({ type: () => true, limit: '6mb' }), transfer.validateImport);
+panel.post('/product-import-execute/:id', ...staff('products.import'), limits.import, transfer.executeImport);
+panel.get('/product-import-list', ...staff.any('products.import', 'products.import.history.view'), transfer.listImports); // საკუთარი; ყველასი — ისტორიის უფლებით
+panel.get('/product-import-details/:id', ...staff.any('products.import', 'products.import.history.view'), transfer.getImport);
+panel.get('/product-import-report/:id', ...staff.any('products.import', 'products.import.history.view'), transfer.downloadReport);
+panel.post('/product-import-rollback/:id', ...staff('products.import.rollback'), limits.import, transfer.rollbackImport);
+
+// ---- მარაგები
+panel.get('/inventory-list', ...staff('inventory.view'), inventory.listInventory);
+panel.get('/inventory-export', ...staff('inventory.export'), limits.export, inventory.exportInventory); // CSV
+panel.get('/inventory-movement-list', ...staff('inventory.history.view'), inventory.listMovements); // ისტორია მხოლოდ იკითხება
+panel.post('/inventory-adjust/:id', ...staff('inventory.adjust'), inventory.adjust);
+panel.put('/inventory-tracking-update/:id', ...staff('inventory.tracking.manage'), inventory.updateTracking);
+panel.put('/inventory-threshold-update/:id', ...staff('inventory.threshold.manage'), inventory.updateThreshold);
+panel.put('/inventory-settings-update', ...staff('inventory.threshold.manage'), inventory.updateInventorySettings);
 
 // ---- კალათა
 site.post('/cart-quote', limits.promo, optionalCustomer, orders.getCartQuote); // ფასები/მარაგი/ფასდაკლებები

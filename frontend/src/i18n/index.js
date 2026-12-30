@@ -1,5 +1,5 @@
 /*
- * ლოკალიზაცია. ტექსტი კოდში ქართულად იწერება და თვითონაა გასაღები: t('კალათა'), t('დარჩა {n} ცალი', { n }).
+ * ლოკალიზაცია. ტექსტი კოდში ქართულად იწერება და თვითონაა გასაღები: t('კალათა'), t('მარაგშია მხოლოდ {n} ცალი', { n }).
  * თარგმანი — en.js; თუ არ არის, ჩანს ქართული. ენის დამატება: ახალი ფაილი + LANGUAGES-ში ჩანაწერი.
  */
 export const LANGUAGES = { ka: { label: 'ქართული' }, en: { label: 'English' } };
@@ -27,8 +27,17 @@ const translateNumbered = (text) => {
   return number && dictionary[text.replace(number, '{n}')]?.replace('{n}', number);
 };
 
+// სერვერის ტექსტი პროდუქტის სახელით: „iPhone: მოთხოვნილი რაოდენობა მარაგში არ არის."
+const translatePrefixed = (text) => {
+  const at = String(text || '').indexOf(': ');
+  const rest = at > 0 && dictionary[text.slice(at + 2)];
+  return rest ? `${text.slice(0, at)}: ${rest}` : undefined;
+};
+const lookup = (text) => dictionary[text] ?? translateNumbered(text) ?? translatePrefixed(text);
+
 export const t = (text, vars) => {
-  const result = dictionary[text] ?? translateNumbered(text) ?? text;
+  // ძველ შეკვეთებში შენახულ შეტყობინებებს ჯერ კიდევ გრძელი ტირე აქვს
+  const result = lookup(text) ?? (typeof text === 'string' && text.includes('\u2014') ? lookup(text.replaceAll('\u2014', '-')) : undefined) ?? text;
   return vars ? result.replace(/\{(\w+)\}/g, (m, name) => vars[name] ?? m) : result;
 };
 

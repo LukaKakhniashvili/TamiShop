@@ -118,7 +118,7 @@ const verifyPhoneCode = async (user, { requestId, phone: rawPhone, code }) => {
     const left = MAX_ATTEMPTS - request.attempts;
     throw left > 0
       ? httpError(400, `კოდი არასწორია. დარჩენილი მცდელობა: ${left}`, { code: 'CODE_INVALID' })
-      : httpError(429, 'კოდი არასწორია. მცდელობების ლიმიტი ამოიწურა — მოითხოვეთ ახალი კოდი.', { code: 'TOO_MANY_ATTEMPTS' });
+      : httpError(429, 'კოდი არასწორია. მცდელობების ლიმიტი ამოიწურა - მოითხოვეთ ახალი კოდი.', { code: 'TOO_MANY_ATTEMPTS' });
   }
 
   // ერთჯერადი გამოყენება: კოდს მხოლოდ ერთი მოთხოვნა „იღებს"

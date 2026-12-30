@@ -4,7 +4,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 const TEXT = {
   ka: {
     language: 'English', title: 'როლები და უფლებები', subtitle: 'რა შეუძლია თითოეულ თანამშრომელს პანელში', add: 'ახალი როლის დამატება',
-    name: 'როლის დასახელება', nameEn: 'დასახელება ინგლისურად', nameEnHint: 'არასავალდებულო', key: 'იდენტიფიკატორი', keyHint: 'არასავალდებულო; ცარიელი — დასახელებიდან შეიქმნება. შემდეგ აღარ იცვლება', description: 'აღწერა',
+    name: 'როლის დასახელება', nameEn: 'დასახელება ინგლისურად', nameEnHint: 'არასავალდებულო', key: 'იდენტიფიკატორი', keyHint: 'არასავალდებულო; ცარიელი - დასახელებიდან შეიქმნება. შემდეგ აღარ იცვლება', description: 'აღწერა',
     permissions: 'უფლებები', employees: 'თანამშრომლები', type: 'ტიპი', status: 'სტატუსი', created: 'შექმნილია', updated: 'შეცვლილია', actions: 'მოქმედება', by: (n) => `ავტორი: ${n}`,
     active: 'აქტიური', inactive: 'არააქტიური', system: 'სისტემური როლი', custom: 'დამატებული', protected: 'დაცული როლი', all: 'ყველა', search: 'ძიება', searchHint: 'დასახელება ან იდენტიფიკატორი...',
     empty: 'როლები ვერ მოიძებნა', view: 'ნახვა', edit: 'როლის რედაქტირება', duplicate: 'როლის დუბლირება', activate: 'როლის გააქტიურება', deactivate: 'როლის დეაქტივაცია', remove: 'როლის წაშლა',
@@ -75,4 +75,4 @@ export const useLanguage = () => {
   return { lang: current, t: TEXT[current], toggle };
 };
 /** როლის დასახელება არჩეულ ენაზე */
-export const roleName = (role, language = 'ka') => (role ? (language === 'en' && role.nameEn) || role.name : '—');
+export const roleName = (role, language = 'ka') => (role ? (language === 'en' && role.nameEn) || role.name : '-');

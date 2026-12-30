@@ -158,7 +158,7 @@ const PaymentModal = ({ order, bank, onClose, onPaid, onExpired }) => {
               <iframe
                 key={session.sessionId}
                 src={session.paymentUrl}
-                title={`${bank.latin} — ${t('გადახდის გვერდი')}`}
+                title={`${bank.latin} - ${t('გადახდის გვერდი')}`}
                 className={`pay-frame ${frameLoaded ? 'loaded' : ''}`}
                 onLoad={() => setFrameLoaded(true)}
                 allow="payment"
@@ -205,7 +205,7 @@ const PaymentModal = ({ order, bank, onClose, onPaid, onExpired }) => {
               </span>
               <strong>{phase === 'failed' ? t('გადახდა ვერ შესრულდა') : t('გადახდის გვერდი ვერ ჩაიტვირთა')}</strong>
               <span>{message}</span>
-              <span className="muted">{t('შეკვეთა შენახულია — შეგიძლიათ გადახდა თავიდან სცადოთ.')}</span>
+              <span className="muted">{t('შეკვეთა შენახულია - შეგიძლიათ გადახდა თავიდან სცადოთ.')}</span>
               <div className="pay-state-actions">
                 <button type="button" className="btn" onClick={onClose}>
                   {t('სხვა მეთოდის არჩევა')}

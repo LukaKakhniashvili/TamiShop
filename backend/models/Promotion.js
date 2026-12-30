@@ -7,9 +7,11 @@ const mongoose = require('mongoose');
 const promotionSchema = new mongoose.Schema(
   {
     title: { type: String, required: [true, 'სათაური სავალდებულოა'], trim: true },
+    titleEn: { type: String, default: '', trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true },
     type: { type: String, enum: ['flash', 'seasonal'], default: 'seasonal' },
     description: { type: String, default: '' },
+    descriptionEn: { type: String, default: '' },
     image: { type: String, default: '' },
     products: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Product' }], default: [] },
     order: { type: Number, default: 0 },

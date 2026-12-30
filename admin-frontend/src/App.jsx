@@ -40,7 +40,7 @@ const Titles = () => {
   const { pathname } = useLocation();
   useEffect(() => {
     const label = MODULES.find((m) => m.path === pathname)?.label;
-    document.title = label ? `${label} — Arigato Admin` : 'Arigato Admin';
+    document.title = label ? `${label} - Arigato Admin` : 'Arigato Admin';
   }, [pathname]);
   return null;
 };

@@ -3,7 +3,9 @@ const mongoose = require('mongoose');
 /** ვინ რა მოქმედება შეასრულა პანელში. მოთხოვნის შინაარსი არ ინახება (შეიძლება პაროლს შეიცავდეს) */
 const staffAuditSchema = new mongoose.Schema(
   {
-    staff: { type: mongoose.Schema.Types.ObjectId, ref: 'StaffUser', required: true, index: true },
+    // system — სერვერის ბრძანება (npm run ...), რომელსაც ანგარიში არ აქვს
+    system: { type: Boolean },
+    staff: { type: mongoose.Schema.Types.ObjectId, ref: 'StaffUser', required() { return !this.system; }, index: true },
     staffName: { type: String, default: '' },
     action: { type: String, required: true }, // endpoint-ის სახელი, მაგ. product-update
     target: { type: String, default: '', index: true },

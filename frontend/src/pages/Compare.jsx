@@ -11,9 +11,11 @@ import { COMPARE_MAX, useLists } from '../context/ListsContext';
 import { useRequest } from '../hooks/useRequest';
 import useSeo from '../hooks/useSeo';
 import { t } from '../i18n';
+import { original } from '../i18n/localize';
 import { productImages } from '../utils/image';
 import LoadError from './LoadError';
 
+const specKey = (s) => original(s, 'key').trim();
 const normalize = (v) => String(v ?? '').trim().toLowerCase();
 
 const Compare = () => {
@@ -29,10 +31,10 @@ const Compare = () => {
     { label: t('ბრენდი'), values: products.map((p) => p.brand?.name) },
     { label: t('მდგომარეობა'), values: products.map((p) => conditionLabels[p.condition]) },
     { label: t('გარანტია'), values: products.map((p) => p.warranty) },
-    ...[...new Set(products.flatMap((p) => p.specifications.map((s) => s.key.trim())))].map((key) => ({
-      label: key,
-      values: products.map((p) => p.specifications.find((s) => s.key.trim() === key)?.value),
-    })),
+    ...[...new Set(products.flatMap((p) => p.specifications.map(specKey)))].map((key) => {
+      const found = products.map((p) => p.specifications.find((s) => specKey(s) === key));
+      return { label: (found.find((s) => s?.keyKa) || found.find(Boolean)).key, values: found.map((s) => s?.value) };
+    }),
   ]
     .filter((r) => r.values.some(Boolean))
     .map((r) => ({ ...r, different: products.length > 1 && new Set(r.values.map(normalize)).size > 1 }));
@@ -71,7 +73,7 @@ const Compare = () => {
                 <td />
                 {products.map((p) => (
                   <th key={p._id} scope="col">
-                    <button type="button" className="round-btn" onClick={() => removeCompare(p._id)} aria-label={t('{name} — წაშლა', { name: p.name })}>
+                    <button type="button" className="round-btn" onClick={() => removeCompare(p._id)} aria-label={t('{name} - წაშლა', { name: p.name })}>
                       <Icon name="x" size={16} />
                     </button>
                     <Link to={`/product/${p.slug}`}>
@@ -98,7 +100,7 @@ const Compare = () => {
                 <tr key={r.label} className={r.different ? 'different' : ''}>
                   <th scope="row">{r.label}</th>
                   {r.values.map((v, i) => (
-                    <td key={products[i]._id}>{v || '—'}</td>
+                    <td key={products[i]._id}>{v || '-'}</td>
                   ))}
                 </tr>
               ))}

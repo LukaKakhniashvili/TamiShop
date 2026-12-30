@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const Product = require('../models/Product');
 const Brand = require('../models/Brand');
+const { PAGES } = require('../models/StoreSettings');
 const { BRAND_NAME } = require('../constants/brand');
 const { loadCategoryTree } = require('./categoryTree');
 const { publicFilter, CARD_POPULATE } = require('./productService');
@@ -39,10 +40,10 @@ const productPage = async (slug) => {
   if (!p) return null;
   const url = `/product/${p.slug}`;
   const images = (p.images?.length ? p.images : [p.image]).map(absolute).filter(Boolean);
-  const description = stripHtml(p.description).slice(0, 300) || p.name;
+  const description = p.shortDescription || stripHtml(p.description).slice(0, 300) || p.name;
   const crumbs = [HOME, ...tree.path(p.category?._id).map((c) => ({ name: c.name, path: `/category/${c.slug}` })), { name: p.name, path: url }];
   return {
-    title: `${p.name} — ${BRAND_NAME}`,
+    title: `${p.name} - ${BRAND_NAME}`,
     description,
     path: url,
     image: images[0],
@@ -89,9 +90,9 @@ const categoryPage = async (slug) => {
   const c = tree.find(slug) || tree.find(slug.toLowerCase());
   if (!c || tree.isHidden(c._id)) return null;
   return listingPage({
-    title: `${c.name} — ${BRAND_NAME}`,
+    title: `${c.name} - ${BRAND_NAME}`,
     heading: c.name,
-    description: c.description || `${c.name} — ფასები და მარაგი ${BRAND_NAME}-ზე.`,
+    description: c.description || `${c.name} - ფასები და მარაგი ${BRAND_NAME}-ზე.`,
     path: `/category/${c.slug}`,
     crumbs: [HOME, ...tree.path(c._id).map((x) => ({ name: x.name, path: `/category/${x.slug}` }))],
     filter: { category: { $in: tree.descendants(c._id) } },
@@ -104,7 +105,7 @@ const brandPage = async (slug) => {
   return (
     b &&
     listingPage({
-      title: `${b.name} — ${BRAND_NAME}`,
+      title: `${b.name} - ${BRAND_NAME}`,
       heading: b.name,
       description: b.description || `${b.name}-ის პროდუქტები ${BRAND_NAME}-ზე.`,
       path: `/brand/${b.slug}`,
@@ -133,7 +134,7 @@ const PRIVATE = /^\/(cart|checkout|login|register|profile|payment|wishlist|compa
 const resolvePage = async (pathname) => {
   const [, section, slug, extra] = pathname.split('/').map((s) => decodeURIComponent(s));
   if (pathname === '/') return homePage();
-  if (STATIC_TITLES[pathname]) return { title: `${STATIC_TITLES[pathname]} — ${BRAND_NAME}`, path: pathname };
+  if (STATIC_TITLES[pathname]) return { title: `${STATIC_TITLES[pathname]} - ${BRAND_NAME}`, path: pathname };
   if (PRIVATE.test(pathname)) return { noindex: true };
   if (!slug || extra) return null;
   const page = { product: productPage, category: categoryPage, brand: brandPage }[section];
@@ -189,7 +190,8 @@ const sitemap = async (req, res, next) => {
   try {
     const [tree, brands, settings] = await Promise.all([loadCategoryTree(), Brand.find({ isActive: true }).select('slug updatedAt').lean(), getStoreSettings()]);
     const products = await Product.find(publicFilter(tree)).select('slug updatedAt').sort('-updatedAt').limit(49000).lean();
-    const filled = Object.entries(settings.toObject().pages).filter(([, v]) => v).map(([k]) => (k === 'payment' ? '/payment-methods' : `/${k}`));
+    const { pages } = settings.toObject();
+    const filled = PAGES.filter((k) => pages[k]).map((k) => (k === 'payment' ? '/payment-methods' : `/${k}`));
     const urls = [
       ...[...new Set(['/', '/products', '/offers', '/brands', '/contact', '/delivery', '/payment-methods', ...filled, ...(settings.faq.length ? ['/faq'] : [])])].map((loc) => ({ loc })),
       ...tree.all.filter((c) => !tree.isHidden(c._id)).map((c) => ({ loc: `/category/${c.slug}`, at: c.updatedAt })),

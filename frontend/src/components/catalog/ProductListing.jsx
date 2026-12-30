@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import api from '../../api/axios';
 import { useStore } from '../../context/StoreContext';
 import { useRequest } from '../../hooks/useRequest';
-import { t } from '../../i18n';
+import { lang, t } from '../../i18n';
 import Icon from '../Icon';
 import Overlay from '../Overlay';
 import ProductCard from '../ProductCard';
@@ -37,6 +37,7 @@ const ProductListing = ({ fixed = {}, title, children, emptyText }) => {
   const page = getPage(params);
   const sort = getSort(params);
   query.set('sort', sort);
+  if (lang !== 'ka' && sort.startsWith('name')) query.set('lang', lang); // ანბანი იმ სახელით, რომელიც ჩანს
   query.set('page', page);
   query.set('limit', PAGE_SIZE);
   const listUrl = `/product-list?${query}`;
@@ -130,7 +131,7 @@ const ProductListing = ({ fixed = {}, title, children, emptyText }) => {
         ) : data.products.length === 0 ? (
           <EmptyState
             icon="search"
-            title={params.get('search') ? t('„{q}“ — ვერაფერი მოიძებნა', { q: params.get('search') }) : t('პროდუქტები ვერ მოიძებნა')}
+            title={params.get('search') ? t('„{q}“ - ვერაფერი მოიძებნა', { q: params.get('search') }) : t('პროდუქტები ვერ მოიძებნა')}
             text={chips.length ? t('სცადეთ სხვა საძიებო სიტყვა ან შეამცირეთ ფილტრები.') : emptyText}
           >
             {chips.length > 0 && (

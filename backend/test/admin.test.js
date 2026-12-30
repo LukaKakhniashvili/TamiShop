@@ -76,15 +76,17 @@ test('სტატუსები: მხოლოდ თანმიმდე�
   }
 });
 
-test('გაუქმება ნებისმიერი ეტაპიდან; მარაგი ერთხელ ბრუნდება; აღდგენა შეუძლებელია; გადახდა არ ბრუნდება ავტომატურად', async () => {
-  for (const steps of [[], ['processing'], ['processing', 'shipped'], ['processing', 'shipped', 'completed']]) {
+test('გაუქმება ნებისმიერი ეტაპიდან; მარაგი ერთხელ ბრუნდება, გაგზავნილის - მხოლოდ დადასტურებით; აღდგენა შეუძლებელია; გადახდა არ ბრუნდება ავტომატურად', async () => {
+  const shipped = ['processing', 'shipped'];
+  const cases = [[[], 10], [['processing'], 10], [shipped, 8], [shipped, 10, true], [[...shipped, 'completed'], 8], [[...shipped, 'completed'], 10, true]];
+  for (const [steps, left, stockReturned] of cases) {
     const { order, product } = await makeOrder();
     for (const s of steps) assert.equal((await setStatus(order._id, s)).status, 200);
     const before = (await h.Order.findById(order._id)).payment.status;
-    const results = await Promise.all([1, 2, 3].map(() => setStatus(order._id, 'cancelled')));
+    const results = await Promise.all([1, 2, 3].map(() => setStatus(order._id, 'cancelled', { stockReturned })));
     assert.deepEqual(results.map((r) => r.status).sort(), [200, 409, 409]);
     const p = await h.Product.findById(product._id);
-    assert.deepEqual([p.stockQuantity, p.salesCount], [10, 0]);
+    assert.deepEqual([p.stockQuantity, p.reservedQuantity, p.salesCount], [left, 0, 0]);
     const saved = await h.Order.findById(order._id);
     assert.equal(saved.payment.status, before);
     assert.equal(saved.statusHistory.filter((e) => e.status === 'cancelled').length, 1);
@@ -120,7 +122,7 @@ test('შეკვეთების CSV: ფილტრები, სრულ
   assert.equal((await h.get(`order-list?${query}`, { token: admin.token })).data.total, 130);
   const [row] = bulk.rows;
   assert.equal(row['გვარი'], "'+cmd");
-  assert.match(row['პროდუქტები'], /^'=HYPERLINK\("http:\/\/x"\), "ციტატა"\nმეორე ხაზი \[CSV-1\] × 2 — 200 ₾$/);
+  assert.match(row['პროდუქტები'], /^'=HYPERLINK\("http:\/\/x"\), "ციტატა"\nმეორე ხაზი \[CSV-1\] × 2 - 200 ₾$/);
   assert.deepEqual([row['ნივთების რაოდენობა'], row['ქვეჯამი'], row['ვალუტა'], row['ტელეფონი'], row['შეკვეთის სტატუსი']], ['2', '200', 'GEL', '(+995) 599123456', 'გაგზავნილია']);
   assert.equal((await h.get('order-list?phone=599%2012%2034%2056', { token: admin.token })).data.total, await h.Order.countDocuments());
   const empty = await h.get('order-export?customer=zzz', { token: admin.token });

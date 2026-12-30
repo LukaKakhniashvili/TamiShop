@@ -14,7 +14,7 @@ export { useSubmit };
 
 export const useCopy = () => {
   const toast = useToast();
-  return (text) => navigator.clipboard.writeText(text).then(() => toast({ title: 'დაკოპირდა' }), () => toast({ type: 'error', title: 'ვერ დაკოპირდა — მონიშნეთ ხელით' }));
+  return (text) => navigator.clipboard.writeText(text).then(() => toast({ title: 'დაკოპირდა' }), () => toast({ type: 'error', title: 'ვერ დაკოპირდა - მონიშნეთ ხელით' }));
 };
 
 /** ვინაობის დადასტურება: კოდი წერილიდან ან ადმინისტრატორისგან */
@@ -100,13 +100,13 @@ export const RecoveryCodes = ({ codes, onDone, doneText = 'გაგრძელ
   const copy = useCopy();
   const [saved, setSaved] = useState(false);
   const download = () => {
-    const url = URL.createObjectURL(new Blob([`Arigato Admin — აღდგენის კოდები (თითო ერთხელ მოქმედებს)\n\n${codes.join('\n')}\n`], { type: 'text/plain' }));
+    const url = URL.createObjectURL(new Blob([`Arigato Admin - აღდგენის კოდები (თითო ერთხელ მოქმედებს)\n\n${codes.join('\n')}\n`], { type: 'text/plain' }));
     Object.assign(document.createElement('a'), { href: url, download: 'arigato-recovery-codes.txt' }).click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   return (
     <div className="form-stack">
-      <Alert type="warning">აღდგენის კოდები მხოლოდ ახლა ჩანს. შეინახეთ უსაფრთხო ადგილას — თითოეული ერთხელ მოქმედებს, თუ Authenticator-ს დაკარგავთ.</Alert>
+      <Alert type="warning">აღდგენის კოდები მხოლოდ ახლა ჩანს. შეინახეთ უსაფრთხო ადგილას - თითოეული ერთხელ მოქმედებს, თუ Authenticator-ს დაკარგავთ.</Alert>
       <ul className="recovery-codes">{codes.map((c) => <li key={c}>{c}</li>)}</ul>
       <div className="form-actions">
         <button type="button" className="btn btn-sm" onClick={() => copy(codes.join('\n'))}>კოპირება</button>

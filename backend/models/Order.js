@@ -6,12 +6,14 @@ const orderItemSchema = new mongoose.Schema(
   {
     product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product', required: true },
     name: { type: String, required: true },
+    nameEn: { type: String, default: '' }, // ორივე ენის ასლი შეკვეთის მომენტში
     price: { type: Number, required: true },
     // თავდაპირველი ფასი შეკვეთის მომენტში (ფასდაკლების ჩვენებისთვის)
     oldPrice: { type: Number, default: null },
     quantity: { type: Number, required: true, min: 1 },
     variantId: { type: mongoose.Schema.Types.ObjectId, default: null },
     variantLabel: { type: String, default: '' },
+    variantLabelEn: { type: String, default: '' },
     sku: { type: String, default: '' },
     image: { type: String, default: '' },
     slug: { type: String, default: '' },
@@ -60,8 +62,10 @@ const orderSchema = new mongoose.Schema(
     delivery: {
       method: { type: String },
       label: { type: String },
+      labelEn: { type: String },
       cost: { type: Number, default: 0 },
       estimate: { type: String },
+      estimateEn: { type: String },
     },
 
     // ბარათის მონაცემებს მხოლოდ ბანკი იღებს. აქ ინახება მხოლოდ ბანკის სესიის ID,
@@ -107,7 +111,14 @@ const orderSchema = new mongoose.Schema(
     termsAcceptedAt: { type: Date },
 
     // შიდა მდგომარეობა — ერთჯერადი ეფექტების დასაცავად (services/orderInventory.js)
+    // stockReserved — შეკვეთას მარაგი უჭირავს (რეზერვი ან ჩამოწერა). inventory.state: reserved → deducted | released | restocked | not_returned.
+    // ძველ შეკვეთას state არ აქვს: მისი მარაგი შექმნისთანავე ჩამოიწერა, ამიტომ გაუქმებისას ფაქტობრივ რაოდენობას უბრუნდება
     stockReserved: { type: Boolean, default: false },
+    inventory: {
+      state: { type: String, enum: ['reserved', 'deducted', 'released', 'restocked', 'not_returned'] },
+      at: { type: Date },
+      reviewReason: { type: String }, // შეუსაბამობა, რომელიც თანამშრომელმა უნდა ნახოს
+    },
     salesCounted: { type: Boolean, default: false },
     // გადაუხდელი ბარათის შეკვეთის რეზერვი ამ დრომდე ინახება
     reservationExpiresAt: { type: Date },

@@ -66,7 +66,7 @@ const Gallery = ({ images, name, badges }) => {
       {thumbs}
       <Overlay open={full} onClose={() => setFull(false)} side="full" title={name}>
         <div className="gallery-full" onKeyDown={onKeyDown} {...swipe}>
-          <Img src={list[current]} alt={`${name} — ${current + 1} / ${list.length}`} eager sizes="100vw" />
+          <Img src={list[current]} alt={`${name} - ${current + 1} / ${list.length}`} eager sizes="100vw" />
           {arrows}
         </div>
         {thumbs}

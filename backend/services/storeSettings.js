@@ -1,4 +1,5 @@
 const StoreSettings = require('../models/StoreSettings');
+const { publicStock } = require('./inventory');
 
 /** პარამეტრები ყოველთვის არსებობს — პირველ მოთხოვნაზე იქმნება ნაგულისხმევი მნიშვნელობებით */
 const getStoreSettings = async () =>
@@ -9,4 +10,10 @@ const getActiveDeliveryMethods = async () => (await getStoreSettings()).toObject
 
 const deliveryCost = (method, subtotal) => (method.freeFrom !== null && method.freeFrom !== undefined && subtotal >= method.freeFrom ? 0 : method.cost);
 
-module.exports = { getStoreSettings, getActiveDeliveryMethods, deliveryCost };
+/** პროდუქტები მაღაზიისთვის: შიდა რაოდენობების გარეშე (services/inventory.js) */
+const toPublic = async (products) => {
+  const { lowStockThreshold } = await getStoreSettings();
+  return products.map((p) => publicStock(p, lowStockThreshold));
+};
+
+module.exports = { toPublic, getStoreSettings, getActiveDeliveryMethods, deliveryCost };

@@ -14,9 +14,11 @@ before(async () => {
 after(h.stop);
 const place = (body, token = buyer) => h.post('order-create', body, { token });
 const product = (fields) => h.makeProduct({ category: cat, ...fields });
-const stock = async (p) => (await h.Product.findById(p._id)).stockQuantity;
+/** ხელმისაწვდომი: ფაქტობრივს გამოკლებული აქტიურ შეკვეთებზე დაჯავშნილი */
+const available = (x) => x.stockQuantity - x.reservedQuantity;
+const stock = async (p) => available(await h.Product.findById(p._id));
 
-test('შეკვეთა: ფასი ბაზიდან, მარაგი იჭრება, წვდომა მხოლოდ მფლობელს', async () => {
+test('შეკვეთა: ფასი ბაზიდან, მარაგი იჯავშნება, წვდომა მხოლოდ მფლობელს', async () => {
   const p = await product({ stockQuantity: 3 });
   const { status, data } = await place(orderBody([{ ...line(p, 2), price: 1 }]));
   assert.equal(status, 201, JSON.stringify(data));
@@ -85,11 +87,11 @@ test('ვარიანტები: ფასი, საკუთარი მ
   assert.equal(data.itemsTotal, 600);
   assert.equal(data.items[0].variantLabel, 'შავი');
   let now = await h.Product.findById(p._id);
-  assert.deepEqual([now.variants[0].stockQuantity, now.variants[1].stockQuantity, now.stockQuantity], [0, 5, 5]);
+  assert.deepEqual([...now.variants, now].map(available), [0, 5, 5]);
   const upd = await h.put(`order-status-update/${data._id}`, { status: 'cancelled' }, { token: staff });
   assert.equal(upd.status, 200);
   now = await h.Product.findById(p._id);
-  assert.deepEqual([now.variants[0].stockQuantity, now.stockQuantity, now.salesCount], [2, 7, 0]);
+  assert.deepEqual([available(now.variants[0]), available(now), now.reservedQuantity, now.salesCount], [2, 7, 0, 0]);
   // განმეორებითი გაუქმება და აღდგენა უარყოფილია და მარაგს არ ცვლის
   for (const status of ['cancelled', 'processing', 'pending']) {
     assert.equal((await h.put(`order-status-update/${data._id}`, { status }, { token: staff })).status, 409);

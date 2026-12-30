@@ -32,7 +32,7 @@ const emailInput = async (value, exceptId) => {
 const roleInput = async (id) => {
   const role = isId(id) ? await Role.findById(id).lean() : null;
   if (!role || role.isDeleted) throw httpError(400, 'არასწორი როლი', { code: 'ROLE_INVALID' });
-  if (!isUsable(role)) throw httpError(409, 'როლი გათიშულია — ჯერ გაააქტიურეთ ან აირჩიეთ სხვა', { code: 'ROLE_INACTIVE' });
+  if (!isUsable(role)) throw httpError(409, 'როლი გათიშულია - ჯერ გაააქტიურეთ ან აირჩიეთ სხვა', { code: 'ROLE_INACTIVE' });
   return role;
 };
 const roleRef = (role) => (role ? { key: role.key, name: role.name } : null);
@@ -127,7 +127,7 @@ const updateStaffRole = asyncHandler(async (req, res) => {
     await assign(role._id, previous);
     throw err;
   });
-  res.locals.audit = { role: role._id, details: `${previous?.name || '—'} → ${role.name}`, previous: roleRef(previous), next: roleRef(role) };
+  res.locals.audit = { role: role._id, details: `${previous?.name || '-'} → ${role.name}`, previous: roleRef(previous), next: roleRef(role) };
   res.json(await present(await findStaff(req.params.id)));
 });
 

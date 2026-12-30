@@ -18,11 +18,9 @@ import useSeo, { breadcrumbLd } from '../hooks/useSeo';
 import { t } from '../i18n';
 import { trackProductView } from '../utils/activity';
 import { imageUrl, productImages } from '../utils/image';
-import { activeVariants, defaultVariant, variantGroups } from '../utils/variants';
+import { activeVariants, defaultVariant, isAvailable, variantGroups } from '../utils/variants';
 import { saveBuyNow } from '../utils/buyNow';
 import LoadError from './LoadError';
-
-const LOW_STOCK = 5;
 
 const Skeleton = () => (
   <div className="container page" role="status" aria-label={t('იტვირთება...')}>
@@ -95,7 +93,7 @@ const ProductDetail = () => {
   const onSale = variant ? variant.oldPrice > variant.price : product.onSale;
   const discount = productDiscount({ price: source.price, oldPrice: source.oldPrice, onSale });
   const stock = variant ? variant.stockQuantity : product.stockQuantity;
-  const inStock = variant ? variant.stockQuantity > 0 : product.inStock;
+  const inStock = variant ? isAvailable(variant) : product.inStock;
   const max = Math.min(99, stock ?? 99);
   const inCart = items.some((i) => i.productId === product._id && (i.variantId || null) === (variant?._id || null));
   const images = variant?.images?.length ? [...variant.images, ...allImages.filter((s) => !variant.images.includes(s))] : allImages;
@@ -158,28 +156,40 @@ const ProductDetail = () => {
             {product.condition !== 'new' && <span className="pill pill-neutral no-dot">{conditionLabels[product.condition]}</span>}
           </div>
 
+          {product.shortDescription && <p className="pd-short">{product.shortDescription}</p>}
+
           <div className="pd-price" aria-live="polite">
             <Price price={source.price} oldPrice={source.oldPrice} onSale={onSale} />
             {discount > 0 && <span className="save">{t('ზოგავთ {sum}', { sum: formatPrice(source.oldPrice - source.price) })}</span>}
           </div>
           <p className={`pd-stock ${inStock ? 'in' : 'out'}`} aria-live="polite">
-            {!inStock ? t('არ არის მარაგში') : stock != null && stock <= LOW_STOCK ? t('დარჩა {n} ცალი', { n: stock }) : t('მარაგშია')}
+            {!inStock ? t('ამოწურულია') : source.stockStatus === 'low_stock' ? t('დარჩენილია მცირე რაოდენობა') : t('მარაგშია')}
           </p>
 
           {variants.length > 0 &&
             variantGroups(product, variant).map((g) => (
               <fieldset className="variant-group" key={g.key}>
                 <legend>
-                  {g.key}: <strong>{g.values.find((v) => v.selected)?.value}</strong>
+                  {g.label}: <strong>{g.values.find((v) => v.selected)?.label}</strong>
                 </legend>
                 {g.values.map((v) => (
                   <label key={v.value} className={`${v.selected ? 'on' : ''} ${v.variant ? '' : 'off'}`} title={v.variant ? undefined : t('ეს კომბინაცია მიუწვდომელია')}>
                     <input type="radio" name={`variant-${g.key}`} className="sr-only" checked={v.selected} disabled={!v.variant} onChange={() => choose(v.variant)} />
-                    {v.value}
+                    {v.label}
                   </label>
                 ))}
               </fieldset>
             ))}
+
+          {product.features?.length > 0 && (
+            <ul className="pd-features">
+              {product.features.map((f, i) => (
+                <li key={i}>
+                  <Icon name="check" size={16} /> {f.text}
+                </li>
+              ))}
+            </ul>
+          )}
 
           <div className="pd-buy" ref={buyRef}>
             {inStock && <QuantityStepper value={quantity} max={max} onChange={setQuantity} />}

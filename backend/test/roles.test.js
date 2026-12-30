@@ -46,7 +46,9 @@ describe('რეესტრი', () => {
     const { permissions } = DEFAULT_ROLES.find((r) => r.key === 'manager');
     const outside = ALL_PERMISSIONS.filter((p) => !permissions.includes(p));
     // წინა ვერსია: products.delete, settings.manage, customers.manage, staff.manage, staff.mfa-reset — მხოლოდ ადმინისტრატორი
-    assert.ok(outside.every((p) => p === 'products.delete' || p === 'settings.update' || /^(customers|staff|roles|audit)\./.test(p)), outside.join());
+    // ახალი უფლებები (optIn) მენეჯერს თავისით არ ემატება
+    assert.equal(permissions.length, 58);
+    assert.ok(outside.every((p) => REGISTRY.get(p).optIn || p === 'products.delete' || p === 'settings.update' || /^(customers|staff|roles|audit)\./.test(p)), outside.join());
     assert.deepEqual(permissions, withDependencies(permissions));
     assert.deepEqual([...managerRole.permissions].sort(), [...permissions].sort());
   });

@@ -4,12 +4,13 @@ const PromoCode = require('../models/PromoCode');
 const Order = require('../models/Order');
 const { activeNow, isActiveNow } = require('./schedule');
 const { loadCategoryTree } = require('./categoryTree');
-const { variantLabel } = require('./productService');
+const { availableOf, isAvailable, isTracked } = require('./inventory');
+const { variantLabel } = require('./variantLabel');
+const { MAX_QUANTITY } = require('../constants/inventory');
 const { deliveryCost, getActiveDeliveryMethods } = require('./storeSettings');
 const { round2, isId } = require('../utils/helpers');
 
 const MAX_LINES = 60;
-const MAX_QUANTITY = 99;
 
 /*
  * ფასების ერთადერთი წყარო — კალათის გადათვლაც და შეკვეთის შექმნაც ამას იყენებს.
@@ -36,7 +37,7 @@ const normalizeLines = (items) => {
 const priceLine = (line, product, hidden) => {
   const base = { ...line, available: 0, issue: null };
   if (!product || !product.isActive || hidden) {
-    return { ...base, name: product?.name || '', price: 0, oldPrice: null, image: product?.image || '', slug: product?.slug || '', issue: { code: 'UNAVAILABLE', message: 'პროდუქტი აღარ არის ხელმისაწვდომი' } };
+    return { ...base, name: product?.name || '', price: 0, oldPrice: null, image: product?.image || '', slug: product?.slug || '', nameEn: product?.nameEn || '', issue: { code: 'UNAVAILABLE', message: 'პროდუქტი აღარ არის ხელმისაწვდომი' } };
   }
 
   const variants = (product.variants || []).filter((v) => v.isActive);
@@ -46,9 +47,11 @@ const priceLine = (line, product, hidden) => {
   const result = {
     ...base,
     name: product.name,
+    nameEn: product.nameEn || '',
     slug: product.slug,
     sku: (variant?.sku || product.sku || ''),
     variantLabel: variantLabel(variant),
+    variantLabelEn: variantLabel(variant, 'En'),
     image: variant?.images?.[0] || product.image || product.images?.[0] || '',
     price: source.price,
     oldPrice: onSale ? source.oldPrice : null,
@@ -56,16 +59,17 @@ const priceLine = (line, product, hidden) => {
     compatibleProducts: product.compatibleProducts,
   };
 
-  if (variants.length ? !variant : line.variantId) {
+  // ვარიანტებიანი პროდუქტი კონკრეტული ვარიანტის გარეშე არ იყიდება, თუნდაც ყველა ვარიანტი გამორთული იყოს
+  if (product.variants?.length ? !variant : line.variantId) {
     result.issue = { code: 'VARIANT_UNAVAILABLE', message: 'არჩეული ვარიანტი აღარ არის ხელმისაწვდომი' };
     return result;
   }
-  const tracked = variant ? true : product.stockQuantity !== null && product.stockQuantity !== undefined;
+  const tracked = isTracked(source);
   result.stockTracked = tracked;
-  result.available = tracked ? source.stockQuantity : product.inStock ? MAX_QUANTITY : 0;
+  result.available = tracked ? Math.min(availableOf(source), MAX_QUANTITY) : isAvailable(source) ? MAX_QUANTITY : 0;
   if (result.available <= 0) result.issue = { code: 'OUT_OF_STOCK', message: 'პროდუქტი ამოწურულია' };
   else if (line.quantity > result.available) {
-    result.issue = { code: 'INSUFFICIENT_STOCK', message: `მარაგშია მხოლოდ ${result.available} ცალი`, available: result.available };
+    result.issue = { code: 'INSUFFICIENT_STOCK', message: 'მოთხოვნილი რაოდენობა მარაგში არ არის.', available: result.available };
   }
   return result;
 };
@@ -92,7 +96,7 @@ const bundleDiscounts = async (lines) => {
         amount += (unit.price * bundle.discountPercent) / 100;
       }
     }
-    if (amount > 0) applied.push({ bundleId: bundle._id, title: bundle.title, amount: round2(amount) });
+    if (amount > 0) applied.push({ bundleId: bundle._id, title: bundle.title, titleEn: bundle.titleEn || '', amount: round2(amount) });
   }
   return applied;
 };
@@ -127,7 +131,7 @@ const checkPromoCode = async (rawCode, subtotal, customer = {}) => {
 const quoteCart = async ({ items, promoCode, deliveryMethod, customer }) => {
   const requested = normalizeLines(items);
   const [products, tree, methods] = await Promise.all([
-    Product.find({ _id: { $in: requested.map((l) => l.productId) } }).select('-description').lean(),
+    Product.find({ _id: { $in: requested.map((l) => l.productId) } }).select('-description -descriptionEn').lean(),
     loadCategoryTree(),
     getActiveDeliveryMethods(),
   ]);

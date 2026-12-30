@@ -23,7 +23,7 @@ const Dashboard = () => {
   const { data, error, reload } = useRequest((signal) => api.get('/admin-dashboard', { signal }).then((r) => r.data));
   if (error) return <LoadError error={error} reload={reload} />;
   if (!data) return <Loader />;
-  const { orders, products, pendingReviews, recentOrders } = data;
+  const { orders, products, pendingReviews, recentOrders, inventory } = data;
   return (
     <div>
       <div className="admin-head">
@@ -36,6 +36,8 @@ const Dashboard = () => {
         {orders && <Stat icon="alert" tone="warn" label="შეკვეთა მოლოდინში" value={orders.pending} to="/orders" />}
         {pendingReviews !== null && <Stat icon="star" label="მოსამოწმებელი შეფასება" value={pendingReviews} to="/reviews" />}
         {products && <Stat icon="box" label="ამოწურული პროდუქტი" value={`${products.outOfStock} / ${products.active}`} to="/products" />}
+        {inventory && <Stat icon="alert" tone={inventory.lowStock ? 'warn' : ''} label="დაბალი მარაგი" value={inventory.lowStock} to="/inventory?status=low_stock" />}
+        {inventory && <Stat icon="list" tone={inventory.outOfStock ? 'warn' : ''} label="ამოწურული პოზიცია" value={`${inventory.outOfStock} / ${inventory.total}`} to="/inventory?status=out_of_stock" />}
         {orders && <Stat icon="card" tone="ok" label="შემოსავალი სულ" value={formatPrice(orders.revenue)} to="/orders" />}
       </div>
       {orders && <div className="dashboard-grid">
@@ -65,7 +67,7 @@ const Dashboard = () => {
           </dl>
         </section>
       </div>}
-      {!orders && !products && pendingReviews === null && <p className="muted">აქ გამოჩნდება შეკვეთების, პროდუქტებისა და შეფასებების მონაცემები, როცა მათი ნახვის უფლება გექნებათ.</p>}
+      {!orders && !products && !inventory && pendingReviews === null && <p className="muted">აქ გამოჩნდება შეკვეთების, პროდუქტებისა და შეფასებების მონაცემები, როცა მათი ნახვის უფლება გექნებათ.</p>}
     </div>
   );
 };

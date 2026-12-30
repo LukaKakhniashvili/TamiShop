@@ -7,7 +7,7 @@
 | | ადრე | ახლა |
 |---|---|---|
 | როლები | ორი, კოდში: `admin`, `manager` | `roles` კოლექცია, რაოდენობა შეუზღუდავია |
-| უფლებები | 12 საერთო (`products.manage` …) | 86 ცალკე მოქმედება, `backend/constants/permissions.js` |
+| უფლებები | 12 საერთო (`products.manage` …) | 98 ცალკე მოქმედება, `backend/constants/permissions.js` |
 | კავშირი | `staff_users.role` (ტექსტი) | `staff_users.roleId` |
 | როლის შეცვლა | კოდი და განთავსება | პანელი; მოქმედებს შემდეგივე მოთხოვნაზე |
 
@@ -81,8 +81,8 @@
 | უფლება | აღწერა | დონე | საჭიროებს | მენეჯერი |
 |---|---|---|---|---|
 | `products.view` | ნახვა — პროდუქტების სია და დეტალები, გამორთულების ჩათვლით | — | — | ✓ |
-| `products.create` | დამატება — ახალი პროდუქტი საწყისი ფასით. მარაგი, სურათები, ვარიანტები და გამოქვეყნება ცალკე უფლებებია | — | `products.view` | ✓ |
-| `products.update` | რედაქტირება — აღწერა, კატეგორია, მახასიათებლები და სხვა ველები — ფასის, მარაგის, სურათების, ვარიანტებისა და სტატუსის გარდა | — | `products.view` | ✓ |
+| `products.create` | დამატება — ახალი პროდუქტი საწყისი ფასით. SKU ავტომატურად ენიჭება; მარაგი, სურათები, ვარიანტები და გამოქვეყნება ცალკე უფლებებია | — | `products.view` | ✓ |
+| `products.update` | რედაქტირება — აღწერა, კატეგორია, მახასიათებლები, ინგლისური თარგმანი და სხვა ველები - SKU-ს, ფასის, მარაგის, სურათების, ვარიანტებისა და სტატუსის გარდა | — | `products.view` | ✓ |
 | `products.delete` | წაშლა — სამუდამოდ წაშლა შეფასებებთან ერთად | — | `products.view` | — |
 | `products.activate` | გააქტიურება — საიტზე გამოჩენა | — | `products.view` | ✓ |
 | `products.deactivate` | გამორთვა — საიტიდან დამალვა | — | `products.view` | ✓ |
@@ -90,6 +90,22 @@
 | `products.stock.update` | მარაგის შეცვლა — რაოდენობა და ხელმისაწვდომობა, ვარიანტებისაც | — | `products.view` | ✓ |
 | `products.images.manage` | სურათების მართვა — ატვირთვა, წაშლა და მთავარი სურათი | — | `products.view` | ✓ |
 | `products.variants.manage` | ვარიანტების მართვა — ვარიანტის დამატება, წაშლა და თვისებები. ახალ ვარიანტს ფასის უფლებაც სჭირდება | — | `products.view` | ✓ |
+| `products.sku.manage` | SKU-ს მართვა — პროდუქტისა და ვარიანტის კოდის ხელით მითითება, შეცვლა და გენერაცია | — | `products.view` | — |
+| `products.import` | იმპორტი — CSV და XLSX ფაილი. თითოეულ ცვლილებას თავისი უფლებაც სჭირდება: ფასს - ფასის, SKU-ს - SKU-ს, რაოდენობას - მარაგის კორექტირების | — | `products.view` | — |
+| `products.export` | ექსპორტი — კატალოგის ჩამოტვირთვა CSV ან XLSX ფაილად | — | `products.view` | — |
+| `products.import.history.view` | იმპორტის ისტორია — ყველა თანამშრომლის იმპორტი, შედეგები და შეცდომების ანგარიში | — | `products.view` | — |
+| `products.import.rollback` | იმპორტის გაუქმება — მხოლოდ მაშინ, თუ იმპორტირებული ჩანაწერები მას შემდეგ არ შეცვლილა | — | `products.import.history.view` | — |
+
+**მარაგები** (`inventory`)
+
+| უფლება | აღწერა | დონე | საჭიროებს | მენეჯერი |
+|---|---|---|---|---|
+| `inventory.view` | ნახვა — ფაქტობრივი, დაჯავშნილი და ხელმისაწვდომი რაოდენობები | — | — | — |
+| `inventory.adjust` | რაოდენობის კორექტირება — გაზრდა, შემცირება და ზუსტი რაოდენობა მიზეზის მითითებით | — | `inventory.view` | — |
+| `inventory.tracking.manage` | აღრიცხვის რეჟიმი — რაოდენობის აღრიცხვის ჩართვა საწყისი მარაგით ან გამორთვა | — | `inventory.view` | — |
+| `inventory.threshold.manage` | დაბალი მარაგის ზღვარი — საერთო ზღვარი და გამონაკლისები | — | `inventory.view` | — |
+| `inventory.history.view` | ისტორიის ნახვა — მარაგის ყველა მოძრაობა | — | `inventory.view` | — |
+| `inventory.export` | ექსპორტი (CSV) — გაფილტრული სია რაოდენობებით | — | `inventory.view` | — |
 
 **კატეგორიები** (`categories`)
 
@@ -97,10 +113,11 @@
 |---|---|---|---|---|
 | `categories.view` | ნახვა — სია და დეტალები, გამორთულების ჩათვლით | — | — | ✓ |
 | `categories.create` | დამატება — გააქტიურების უფლების გარეშე ჩანაწერი გამორთული იქმნება | — | `categories.view` | ✓ |
-| `categories.update` | რედაქტირება — ველები, მშობელი კატეგორია და თანმიმდევრობა | — | `categories.view` | ✓ |
+| `categories.update` | რედაქტირება — ტექსტი, მშობელი, ხატულა, სურათი და ფილტრები | — | `categories.view` | ✓ |
 | `categories.delete` | წაშლა — მხოლოდ ცარიელი კატეგორია | — | `categories.view` | ✓ |
 | `categories.activate` | გააქტიურება — საიტზე გამოჩენა | — | `categories.view` | ✓ |
 | `categories.deactivate` | გამორთვა — საიტიდან დამალვა | — | `categories.view` | ✓ |
+| `categories.navigation.manage` | ნავიგაციის მართვა — კატალოგსა და მთავარ გვერდზე გამოჩენა და რიგითობა | — | `categories.view` | — |
 
 **ბრენდები** (`brands`)
 
@@ -122,7 +139,7 @@
 | `orders.status.processing` | სტატუსი: მუშავდება — მოლოდინში → მუშავდება | — | `orders.details.view` | ✓ |
 | `orders.status.shipped` | სტატუსი: გაგზავნილია — მუშავდება → გაგზავნილია | — | `orders.details.view` | ✓ |
 | `orders.status.completed` | სტატუსი: დასრულებულია — გაგზავნილია → დასრულებულია | — | `orders.details.view` | ✓ |
-| `orders.cancel` | გაუქმება — შეუქცევადია; მარაგი ბრუნდება | — | `orders.details.view` | ✓ |
+| `orders.cancel` | გაუქმება — შეუქცევადია; მარაგი თავისუფლდება, გაგზავნილის კი მხოლოდ დაბრუნების დადასტურებით | — | `orders.details.view` | ✓ |
 | `orders.export` | ექსპორტი (CSV) — ყველა გაფილტრული შეკვეთა კლიენტის მონაცემებით | მგრძნობიარე | `orders.view` | ✓ |
 
 **კლიენტები** (`customers`)
@@ -130,7 +147,7 @@
 | უფლება | აღწერა | დონე | საჭიროებს | მენეჯერი |
 |---|---|---|---|---|
 | `customers.view` | ნახვა — კლიენტების სია საკონტაქტო მონაცემებით | — | — | — |
-| `customers.details.view` | დეტალების ნახვა — მისამართები; შეკვეთები — მხოლოდ შეკვეთების ნახვის უფლებით | — | `customers.view` | — |
+| `customers.details.view` | დეტალების ნახვა — მისამართები; შეკვეთები - მხოლოდ შეკვეთების ნახვის უფლებით | — | `customers.view` | — |
 | `customers.activate` | გააქტიურება — ანგარიშის ჩართვა | — | `customers.details.view` | — |
 | `customers.deactivate` | გათიშვა — კლიენტი ვეღარ შევა მაღაზიაში | — | `customers.details.view` | — |
 | `customers.export` | ექსპორტი (CSV) — ყველა გაფილტრული კლიენტი | მგრძნობიარე | `customers.view` | — |
@@ -200,7 +217,7 @@
 | უფლება | აღწერა | დონე | საჭიროებს | მენეჯერი |
 |---|---|---|---|---|
 | `staff.view` | ნახვა — თანამშრომლების სია, როლი და სტატუსი | — | — | — |
-| `staff.details.view` | დეტალების ნახვა — სესიები და სანდო მოწყობილობები; მოქმედებები — აუდიტის უფლებით | მგრძნობიარე | `staff.view` | — |
+| `staff.details.view` | დეტალების ნახვა — სესიები და სანდო მოწყობილობები; მოქმედებები - აუდიტის უფლებით | მგრძნობიარე | `staff.view` | — |
 | `staff.create` | დამატება — ახალი ანგარიში როლითაა, ამიტომ მხოლოდ ადმინისტრატორს შეუძლია | მხოლოდ ადმინისტრატორი | `staff.role.assign` | — |
 | `staff.update` | რედაქტირება — სახელი და ელ. ფოსტა | უსაფრთხოება | `staff.details.view` | — |
 | `staff.activate` | გააქტიურება — ანგარიშის ჩართვა | უსაფრთხოება | `staff.details.view` | — |
@@ -242,7 +259,7 @@
 | `orders.manage` | `orders.*`, ექსპორტის ჩათვლით |
 | არ ჰქონდა | არ აქვს: `products.delete`, `settings.update`, `customers.*`, `staff.*`, `roles.*`, `audit.*` |
 
-**რაც მოთხოვნაში იყო, მაგრამ უფლება არ აქვს**, რადგან ასეთი ფუნქცია პანელში არ არსებობს: პროდუქტების ექსპორტი, კლიენტის რედაქტირება, შეტყობინებები. პაროლის შეცვლის მოთხოვნა `staff.password.reset`-შია. შეკვეთის სტატუსს ერთი საერთო უფლების ნაცვლად თითო ეტაპისთვის ცალკე აქვს.
+**რაც მოთხოვნაში იყო, მაგრამ უფლება არ აქვს**, რადგან ასეთი ფუნქცია პანელში არ არსებობს: კლიენტის რედაქტირება, შეტყობინებები. პაროლის შეცვლის მოთხოვნა `staff.password.reset`-შია. შეკვეთის სტატუსს ერთი საერთო უფლების ნაცვლად თითო ეტაპისთვის ცალკე აქვს.
 
 ## 5. როლების მართვა
 
@@ -301,14 +318,24 @@ if (hasPermission(req, 'orders.view')) result.orders = await loadOrders();
 | GET | `admin-dashboard` | `dashboard.view` |
 | GET | `category-admin-list` | `categories.view` ან `products.view` |
 | POST | `category-create` | `categories.create` |
-| PUT | `category-reorder` | `categories.update` |
-| PUT | `category-update/:id` | `categories.update` ან `categories.activate` ან `categories.deactivate` |
+| PUT | `category-reorder` | `categories.navigation.manage` |
+| PUT | `category-update/:id` | `categories.update` ან `categories.activate` ან `categories.deactivate` ან `categories.navigation.manage` (შეცვლილი ველის მიხედვით) |
 | DELETE | `category-delete/:id` | `categories.delete` |
 | GET | `product-admin-list` | `products.view` |
 | GET | `product-admin-details/:id` | `products.view` |
 | POST | `product-create` | `products.create` |
 | PUT | `product-update/:id` | `products.update` ან `products.price.update` ან `products.stock.update` ან `products.images.manage` ან `products.variants.manage` ან `products.activate` ან `products.deactivate` |
 | DELETE | `product-delete/:id` | `products.delete` |
+| POST | `product-sku-generate` | `products.sku.manage` |
+| GET | `product-export` | `products.export` |
+| GET | `product-import-template` | `products.import` ან `products.export` |
+| POST | `product-import-validate`, `product-import-execute/:id` | `products.import` |
+| GET | `product-import-list`, `product-import-details/:id`, `product-import-report/:id` | `products.import` (საკუთარი) ან `products.import.history.view` |
+| POST | `product-import-rollback/:id` | `products.import.rollback` |
+| GET | `inventory-list` / `inventory-export` / `inventory-movement-list` | `inventory.view` / `inventory.export` / `inventory.history.view` |
+| POST | `inventory-adjust/:id` | `inventory.adjust` |
+| PUT | `inventory-tracking-update/:id` | `inventory.tracking.manage` |
+| PUT | `inventory-threshold-update/:id`, `inventory-settings-update` | `inventory.threshold.manage` |
 | GET | `order-list` | `orders.view` |
 | GET | `order-export` | `orders.export` |
 | GET | `order-admin-details/:id` | `orders.details.view` |
@@ -388,6 +415,8 @@ const { can, hasPermission, hasAllPermissions, hasAnyPermission } = useAuth(); /
 | პროდუქტი, კატეგორია, ბრენდი, ბანერი, კამპანია, პრომოკოდი, კომპლექტი: დამატება და შეცვლა; ფასი, მარაგი, სურათები | `none` |
 | შეკვეთის სტატუსი; შეფასების გამოქვეყნება და უარყოფა; კლიენტის გააქტიურება; მაღაზიის პარამეტრები | `none` |
 | მათი წაშლა, შეფასების წაშლა, შეკვეთის გაუქმება, კლიენტის გათიშვა | `confirmation` |
+| კატეგორიების გამოჩენა და რიგითობა, მარაგის ზღვარი, SKU-ს გენერაცია | `none` |
+| მარაგის კორექტირება, აღრიცხვის ჩართვა და გამორთვა, იმპორტის შესრულება და გაუქმება | `confirmation` |
 | როლი: დასახელება, აღწერა, ჩვეულებრივი უფლებები; ჩვეულებრივი როლის შექმნა, დუბლირება, გააქტიურება | `none` |
 | როლი: მგრძნობიარე უფლების დამატება ან მოხსნა; მგრძნობიარე როლის შექმნა, დუბლირება, გააქტიურება | `password` |
 | როლის დეაქტივაცია და წაშლა | `confirmation`; პრივილეგირებულის — `password` |

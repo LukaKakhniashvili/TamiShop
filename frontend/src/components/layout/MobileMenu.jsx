@@ -4,12 +4,11 @@ import { useStore } from '../../context/StoreContext';
 import { t } from '../../i18n';
 import Icon from '../Icon';
 import Overlay from '../Overlay';
-import CategoryBranch from './CategoryBranch';
 import { useInfoLinks } from './Footer';
 import LanguageSelect from './LanguageSelect';
 
-const MobileMenu = ({ open, onClose }) => {
-  const { menuRoots, settings } = useStore();
+const MobileMenu = ({ open, onClose, onCatalog }) => {
+  const { settings } = useStore();
   const { user, logout } = useAuth();
   const info = useInfoLinks();
   const link = (to, icon, label) => (
@@ -24,12 +23,14 @@ const MobileMenu = ({ open, onClose }) => {
   return (
     <Overlay open={open} onClose={onClose} side="left" title={t('მენიუ')} className="mobile-menu" footer={<LanguageSelect />}>
       <nav aria-label={t('მობილური მენიუ')} onClick={(e) => e.target.closest('a') && onClose()}>
-        <h2>{t('კატეგორიები')}</h2>
         <ul>
-          {menuRoots.map((c) => (
-            <CategoryBranch key={c._id} category={c} />
-          ))}
-          {link('/products', 'grid', t('ყველა პროდუქტი'))}
+          <li>
+            <div className="mm-row">
+              <button type="button" aria-haspopup="dialog" onClick={onCatalog}>
+                <Icon name="grid" size={20} /> <span>{t('კატალოგი')}</span> <Icon name="chevronRight" size={18} />
+              </button>
+            </div>
+          </li>
           {link('/offers', 'tag', t('შეთავაზებები'))}
           {link('/brands', 'trophy', t('ბრენდები'))}
         </ul>

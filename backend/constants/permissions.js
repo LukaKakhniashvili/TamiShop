@@ -9,9 +9,10 @@
  *   ორივე „მგრძნობიარეა" (isSensitive): როლში დამატება, მოხსნა ან ასეთი როლის მინიჭება პაროლს ითხოვს (services/confirmation.js)
  *   admin      მხოლოდ დაცული ადმინისტრატორი; სხვა როლს ვერ მიენიჭება
  */
-const op = (operation, ka, en, descriptionKa, descriptionEn, { level = 'normal', requires, trackDenied = level !== 'normal' } = {}) => ({ operation, ka, en, descriptionKa, descriptionEn, level, requires, trackDenied });
+const op = (operation, ka, en, descriptionKa, descriptionEn, { level = 'normal', requires, trackDenied = level !== 'normal', optIn = false } = {}) => ({ operation, ka, en, descriptionKa, descriptionEn, level, requires, trackDenied, optIn });
 
 // trackDenied — უარყოფილი მცდელობა აუდიტში იწერება
+// optIn — მენეჯერის საწყის როლს არ ეკუთვნის: საწყისი როლის შექმნის შემდეგ დამატებული უფლება მხოლოდ ადმინისტრატორის გადაწყვეტილებით ენიჭება
 
 /** სტანდარტული რესურსი: ნახვა, დამატება, რედაქტირება, წაშლა, ჩართვა, გამორთვა */
 const crud = ({ delete: deleteNote = ['', ''], update = ['ყველა ველი, სტატუსის გარდა', 'Every field except the status'], create = ['', ''] } = {}) => [
@@ -32,8 +33,8 @@ const MODULES = [
     key: 'products', ka: 'პროდუქტები', en: 'Products',
     operations: [
       op('view', 'ნახვა', 'View', 'პროდუქტების სია და დეტალები, გამორთულების ჩათვლით', 'Product list and details, including inactive products'),
-      op('create', 'დამატება', 'Create', 'ახალი პროდუქტი საწყისი ფასით. მარაგი, სურათები, ვარიანტები და გამოქვეყნება ცალკე უფლებებია', 'New product with its initial price. Stock, images, variants and publishing need their own permissions'),
-      op('update', 'რედაქტირება', 'Edit', 'აღწერა, კატეგორია, მახასიათებლები და სხვა ველები — ფასის, მარაგის, სურათების, ვარიანტებისა და სტატუსის გარდა', 'Description, category, specifications and other fields, but not price, stock, images, variants or status'),
+      op('create', 'დამატება', 'Create', 'ახალი პროდუქტი საწყისი ფასით. SKU ავტომატურად ენიჭება; მარაგი, სურათები, ვარიანტები და გამოქვეყნება ცალკე უფლებებია', 'New product with its initial price. The SKU is assigned automatically; stock, images, variants and publishing need their own permissions'),
+      op('update', 'რედაქტირება', 'Edit', 'აღწერა, კატეგორია, მახასიათებლები, ინგლისური თარგმანი და სხვა ველები - SKU-ს, ფასის, მარაგის, სურათების, ვარიანტებისა და სტატუსის გარდა', 'Description, category, specifications, English translations and other fields, but not SKU, price, stock, images, variants or status'),
       op('delete', 'წაშლა', 'Delete', 'სამუდამოდ წაშლა შეფასებებთან ერთად', 'Permanent deletion together with reviews'),
       op('activate', 'გააქტიურება', 'Activate', 'საიტზე გამოჩენა', 'Make visible in the store'),
       op('deactivate', 'გამორთვა', 'Deactivate', 'საიტიდან დამალვა', 'Hide from the store'),
@@ -41,9 +42,28 @@ const MODULES = [
       op('stock.update', 'მარაგის შეცვლა', 'Change stock', 'რაოდენობა და ხელმისაწვდომობა, ვარიანტებისაც', 'Quantity and availability, including variants'),
       op('images.manage', 'სურათების მართვა', 'Manage images', 'ატვირთვა, წაშლა და მთავარი სურათი', 'Upload, removal and the main image'),
       op('variants.manage', 'ვარიანტების მართვა', 'Manage variants', 'ვარიანტის დამატება, წაშლა და თვისებები. ახალ ვარიანტს ფასის უფლებაც სჭირდება', 'Add, remove and edit variants. A new variant also needs the price permission'),
+      op('sku.manage', 'SKU-ს მართვა', 'Manage SKU', 'პროდუქტისა და ვარიანტის კოდის ხელით მითითება, შეცვლა და გენერაცია', 'Enter, change and generate product and variant codes', { optIn: true, trackDenied: true }),
+      op('import', 'იმპორტი', 'Import', 'CSV და XLSX ფაილი. თითოეულ ცვლილებას თავისი უფლებაც სჭირდება: ფასს - ფასის, SKU-ს - SKU-ს, რაოდენობას - მარაგის კორექტირების', 'CSV and XLSX files. Every change also needs its own permission: price, SKU, stock adjustment and so on', { optIn: true, trackDenied: true }),
+      op('export', 'ექსპორტი', 'Export', 'კატალოგის ჩამოტვირთვა CSV ან XLSX ფაილად', 'Download the catalogue as CSV or XLSX', { optIn: true, trackDenied: true }),
+      op('import.history.view', 'იმპორტის ისტორია', 'Import history', 'ყველა თანამშრომლის იმპორტი, შედეგები და შეცდომების ანგარიში', 'Imports of all employees, results and error reports', { optIn: true }),
+      op('import.rollback', 'იმპორტის გაუქმება', 'Roll back an import', 'მხოლოდ მაშინ, თუ იმპორტირებული ჩანაწერები მას შემდეგ არ შეცვლილა', 'Only when the imported records have not changed since', { optIn: true, trackDenied: true, requires: ['products.import.history.view'] }),
     ],
   },
-  { key: 'categories', ka: 'კატეგორიები', en: 'Categories', operations: crud({ update: ['ველები, მშობელი კატეგორია და თანმიმდევრობა', 'Fields, parent category and order'], delete: ['მხოლოდ ცარიელი კატეგორია', 'Empty categories only'] }) },
+  {
+    key: 'inventory', ka: 'მარაგები', en: 'Inventory',
+    operations: [
+      op('view', 'ნახვა', 'View', 'ფაქტობრივი, დაჯავშნილი და ხელმისაწვდომი რაოდენობები', 'On-hand, reserved and available quantities', { optIn: true }),
+      op('adjust', 'რაოდენობის კორექტირება', 'Adjust stock', 'გაზრდა, შემცირება და ზუსტი რაოდენობა მიზეზის მითითებით', 'Increase, decrease or set the quantity with a reason', { optIn: true, trackDenied: true }),
+      op('tracking.manage', 'აღრიცხვის რეჟიმი', 'Manage tracking', 'რაოდენობის აღრიცხვის ჩართვა საწყისი მარაგით ან გამორთვა', 'Turn quantity tracking on with an opening stock, or off', { optIn: true, trackDenied: true }),
+      op('threshold.manage', 'დაბალი მარაგის ზღვარი', 'Manage thresholds', 'საერთო ზღვარი და გამონაკლისები', 'Store-wide threshold and overrides', { optIn: true }),
+      op('history.view', 'ისტორიის ნახვა', 'View history', 'მარაგის ყველა მოძრაობა', 'All stock movements', { optIn: true }),
+      op('export', 'ექსპორტი (CSV)', 'Export (CSV)', 'გაფილტრული სია რაოდენობებით', 'Filtered list with quantities', { optIn: true, trackDenied: true }),
+    ],
+  },
+  { key: 'categories', ka: 'კატეგორიები', en: 'Categories', operations: [
+    ...crud({ update: ['ტექსტი, მშობელი, ხატულა, სურათი და ფილტრები', 'Text, parent, icon, image and filters'], delete: ['მხოლოდ ცარიელი კატეგორია', 'Empty categories only'] }),
+    op('navigation.manage', 'ნავიგაციის მართვა', 'Manage navigation', 'კატალოგსა და მთავარ გვერდზე გამოჩენა და რიგითობა', 'Visibility and order in the catalogue menu and on the homepage', { optIn: true }),
+  ] },
   { key: 'brands', ka: 'ბრენდები', en: 'Brands', operations: crud({ delete: ['მხოლოდ პროდუქტების გარეშე', 'Only without products'] }) },
   {
     key: 'orders', ka: 'შეკვეთები', en: 'Orders',
@@ -53,7 +73,7 @@ const MODULES = [
       op('status.processing', 'სტატუსი: მუშავდება', 'Status: processing', 'მოლოდინში → მუშავდება', 'Pending → processing', { requires: ['orders.details.view'] }),
       op('status.shipped', 'სტატუსი: გაგზავნილია', 'Status: shipped', 'მუშავდება → გაგზავნილია', 'Processing → shipped', { requires: ['orders.details.view'] }),
       op('status.completed', 'სტატუსი: დასრულებულია', 'Status: completed', 'გაგზავნილია → დასრულებულია', 'Shipped → completed', { requires: ['orders.details.view'] }),
-      op('cancel', 'გაუქმება', 'Cancel', 'შეუქცევადია; მარაგი ბრუნდება', 'Irreversible; stock is returned', { requires: ['orders.details.view'] }),
+      op('cancel', 'გაუქმება', 'Cancel', 'შეუქცევადია; მარაგი თავისუფლდება, გაგზავნილის კი მხოლოდ დაბრუნების დადასტურებით', 'Irreversible; stock is released, and for shipped goods only after the return is confirmed', { requires: ['orders.details.view'] }),
       op('export', 'ექსპორტი (CSV)', 'Export (CSV)', 'ყველა გაფილტრული შეკვეთა კლიენტის მონაცემებით', 'All filtered orders with customer data', { level: 'sensitive' }),
     ],
   },
@@ -61,7 +81,7 @@ const MODULES = [
     key: 'customers', ka: 'კლიენტები', en: 'Customers',
     operations: [
       op('view', 'ნახვა', 'View', 'კლიენტების სია საკონტაქტო მონაცემებით', 'Customer list with contact data'),
-      op('details.view', 'დეტალების ნახვა', 'View details', 'მისამართები; შეკვეთები — მხოლოდ შეკვეთების ნახვის უფლებით', 'Addresses; orders only with the order view permission'),
+      op('details.view', 'დეტალების ნახვა', 'View details', 'მისამართები; შეკვეთები - მხოლოდ შეკვეთების ნახვის უფლებით', 'Addresses; orders only with the order view permission'),
       op('activate', 'გააქტიურება', 'Activate', 'ანგარიშის ჩართვა', 'Enable the account', { trackDenied: true, requires: ['customers.details.view'] }),
       op('deactivate', 'გათიშვა', 'Deactivate', 'კლიენტი ვეღარ შევა მაღაზიაში', 'The customer can no longer sign in', { trackDenied: true, requires: ['customers.details.view'] }),
       op('export', 'ექსპორტი (CSV)', 'Export (CSV)', 'ყველა გაფილტრული კლიენტი', 'All filtered customers', { level: 'sensitive' }),
@@ -91,7 +111,7 @@ const MODULES = [
     key: 'staff', ka: 'თანამშრომლები', en: 'Staff',
     operations: [
       op('view', 'ნახვა', 'View', 'თანამშრომლების სია, როლი და სტატუსი', 'Staff list, role and status'),
-      op('details.view', 'დეტალების ნახვა', 'View details', 'სესიები და სანდო მოწყობილობები; მოქმედებები — აუდიტის უფლებით', 'Sessions and trusted devices; activity needs the audit permission', { level: 'sensitive' }),
+      op('details.view', 'დეტალების ნახვა', 'View details', 'სესიები და სანდო მოწყობილობები; მოქმედებები - აუდიტის უფლებით', 'Sessions and trusted devices; activity needs the audit permission', { level: 'sensitive' }),
       op('create', 'დამატება', 'Create', 'ახალი ანგარიში როლითაა, ამიტომ მხოლოდ ადმინისტრატორს შეუძლია', 'A new account comes with a role, so only an Administrator can create it', { level: 'admin', requires: ['staff.role.assign'] }),
       op('update', 'რედაქტირება', 'Edit', 'სახელი და ელ. ფოსტა', 'Name and email', { level: 'security', requires: ['staff.details.view'] }),
       op('activate', 'გააქტიურება', 'Activate', 'ანგარიშის ჩართვა', 'Enable the account', { level: 'security', requires: ['staff.details.view'] }),
@@ -164,7 +184,7 @@ const DEFAULT_ROLES = [
   { key: 'admin', name: 'ადმინისტრატორი', nameEn: 'Administrator', description: 'სრული წვდომა, ახალი უფლებების ჩათვლით', isSystem: true, isProtected: true, permissions: [] }, // უფლებები რეესტრიდან გამოითვლება
   {
     key: 'manager', name: 'მენეჯერი', nameEn: 'Manager', description: 'კატალოგი, შეკვეთები, შეფასებები და მარკეტინგი', isSystem: true, isProtected: false,
-    permissions: ALL_PERMISSIONS.filter((k) => MANAGER_MODULES.includes(REGISTRY.get(k).module) && k !== 'products.delete').concat('settings.view'),
+    permissions: ALL_PERMISSIONS.filter((k) => MANAGER_MODULES.includes(REGISTRY.get(k).module) && !REGISTRY.get(k).optIn && k !== 'products.delete').concat('settings.view'),
   },
 ];
 /** სხვა როლს ეს იდენტიფიკატორი ვერ ექნება */
