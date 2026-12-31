@@ -124,6 +124,7 @@ Wait for the line that starts with `READY`. The first start takes longer because
 | `admin@arigato.test`, `admin2@arigato.test`, `operator@arigato.test` | Administrator |
 | `manager@arigato.test` | Manager |
 | `stock@arigato.test` | Warehouse |
+| `viewer@arigato.test` | Inventory, view only |
 | `content@arigato.test` | Content |
 | `filters@arigato.test` | Attributes and filters |
 | `analyst@arigato.test`, `crm@arigato.test`, `marketing@arigato.test` | Analyst, CRM, Marketing |

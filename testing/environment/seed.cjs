@@ -24,6 +24,7 @@ module.exports = async ({ req, PASSWORD }) => {
       ]),
       'საწყობი',
     ],
+    ['viewer@arigato.test', await role('test-viewer', 'მარაგის ნახვა (ტესტი)', 'Inventory viewer (test)', ['inventory.view']), 'დამთვალიერებელი'],
     [
       'content@arigato.test',
       await role('test-content', 'კონტენტი (ტესტი)', 'Content (test)', [

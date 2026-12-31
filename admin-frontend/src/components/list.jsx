@@ -54,6 +54,13 @@ const SortHead = ({ list, column }) => {
 };
 const ariaSort = (list, c) => (!c.sort ? undefined : list.filters.sort !== c.sort ? 'none' : list.filters.direction === 'asc' ? 'ascending' : 'descending');
 
+/**
+ * სტრიქონზე დაჭერით გახსნა: <tr {...rowProps(open)}>. მართვის ელემენტი სტრიქონში მხოლოდ თავის მოქმედებას ასრულებს, ტექსტის მონიშვნა კი არაფერს ხსნის.
+ * კლავიატურისთვის სტრიქონში უნდა იყოს ღილაკი row-link. open არ არის - სტრიქონი ჩვეულებრივია
+ */
+export const rowProps = (open) =>
+  open ? { className: 'clickable', onClick: (e) => !e.target.closest('a, button, input, label, select') && !String(window.getSelection()) && open() } : {};
+
 /** columns: [{ label, render(row), sub(row), className, sort }]; onOpen(row) — სტრიქონი იხსნება; select — მონიშვნა: { all, toggleAll, has(row), toggle(row), label(row) } */
 export const DataTable = ({ list, columns, onOpen, empty, select }) => {
   if (list.error) return <LoadError error={list.error} reload={list.reload} />;
@@ -67,7 +74,7 @@ export const DataTable = ({ list, columns, onOpen, empty, select }) => {
           </thead>
           <tbody>
             {list.data.items.map((row) => (
-              <tr key={row._id ?? `${row.id}${row.variantId || ''}`} className={onOpen ? 'clickable' : ''} onClick={onOpen && ((e) => !e.target.closest('a, button, input, label') && onOpen(row))}>
+              <tr key={row._id ?? `${row.id}${row.variantId || ''}`} {...rowProps(onOpen && (() => onOpen(row)))}>
                 {select && <td><input type="checkbox" className="row-check" checked={select.has(row)} onChange={() => select.toggle(row)} aria-label={select.label(row)} /></td>}
                 {columns.map((c, i) => (
                   <td key={c.label} className={c.className}>

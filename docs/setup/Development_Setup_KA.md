@@ -124,6 +124,7 @@ npm start
 | `admin@arigato.test`, `admin2@arigato.test`, `operator@arigato.test` | ადმინისტრატორი |
 | `manager@arigato.test` | მენეჯერი |
 | `stock@arigato.test` | საწყობი |
+| `viewer@arigato.test` | მარაგები, მხოლოდ ნახვა |
 | `content@arigato.test` | შიგთავსი |
 | `filters@arigato.test` | მახასიათებლები და ფილტრები |
 | `analyst@arigato.test`, `crm@arigato.test`, `marketing@arigato.test` | ანალიტიკოსი, CRM, მარკეტინგი |

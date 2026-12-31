@@ -4,11 +4,12 @@ import api, { errorText } from '../api/axios';
 import Icon from '../components/Icon';
 import Img from '../components/Img';
 import LoadError from '../components/LoadError';
+import { rowProps } from '../components/list';
 import { Field, Loader, Pagination, Tabs } from '../components/ui';
 import { useAuth } from '../context/AuthContext';
 import { useConfirmAction, useToast } from '../context/UIContext';
 import { useRequest } from '../hooks/useRequest';
-import { longDateTime } from '../utils/date';
+import { shortDateTime } from '../utils/date';
 import { downloadFile } from '../utils/download';
 import { categoryOptions } from '../utils/categoryNavigation';
 import { useLanguage } from '../utils/i18n';
@@ -71,8 +72,11 @@ const Inventory = () => {
   };
   const selected = dialog?.id && data?.items.find((i) => i._id === dialog.id);
   const dialogProps = { t, lang, onClose: () => setDialog(null), onDone: reload };
-  const action = (icon, label, onClick) => (
-    <button type="button" className="icon-btn" title={label} aria-label={label} onClick={onClick}><Icon name={icon} size={17} /></button>
+  // აღრიცხვის გარეშე პოზიციას იგივე ფანჯარა საწყის მარაგს ანიჭებს, ამიტომ სხვა უფლება სჭირდება
+  const canAdjust = (item) => can(item.tracked ? 'inventory.adjust' : 'inventory.tracking.manage');
+  const adjust = (item) => setDialog({ kind: 'adjust', id: item._id });
+  const action = (icon, label, item, onClick) => (
+    <button type="button" className="icon-btn" title={label} aria-label={`${itemLabel(item, lang)} - ${label}`} onClick={onClick}><Icon name={icon} size={17} /></button>
   );
   const optionSelect = (name) => options && (
     <Field label={t[name]}>
@@ -136,7 +140,6 @@ const Inventory = () => {
             <table className="table stock-table">
               <thead>
                 <tr>
-                  <th style={{ width: 60 }}><span className="sr-only">{t.image}</span></th>
                   <th>{t.product}</th><th>SKU</th><th>{t.category}</th><th>{t.tracking}</th>
                   <th className="right">{t.onHand}</th><th className="right">{t.reserved}</th><th className="right">{t.available}</th><th className="right">{t.threshold}</th>
                   <th>{t.status}</th><th>{t.updated}</th><th className="right">{t.actions}</th>
@@ -144,12 +147,16 @@ const Inventory = () => {
               </thead>
               <tbody>
                 {data.items.map((i) => (
-                  <tr key={i._id}>
-                    <td><Img className="thumb-sm" src={i.image} small /></td>
-                    <td className="stock-name">
-                      <span className="strong">{localName(i, lang)}</span>
-                      {i.label && <span className="sub">{localName(i, lang, 'label')}</span>}
-                      {!i.isActive && <span className="pill pill-neutral no-dot">{t.hidden}</span>}
+                  <tr key={i._id} {...rowProps(canAdjust(i) && (() => adjust(i)))}>
+                    <td>
+                      <div className="stock-name">
+                        <Img className="thumb-sm" src={i.image} small />
+                        <div>
+                          {canAdjust(i) ? <button type="button" className="row-link" onClick={() => adjust(i)} aria-haspopup="dialog" aria-label={itemLabel(i, lang)}>{localName(i, lang)}</button> : <span className="strong">{localName(i, lang)}</span>}
+                          {i.label && <span className="sub">{localName(i, lang, 'label')}</span>}
+                          {!i.isActive && <span className="pill pill-neutral no-dot">{t.hidden}</span>}
+                        </div>
+                      </div>
                     </td>
                     <td className="nowrap"><CopySku sku={i.sku} /></td>
                     <td>{localName(i.category, lang) || '-'}<span className="sub">{localName(i.brand, lang)}</span></td>
@@ -159,18 +166,18 @@ const Inventory = () => {
                     <td className="right strong">{i.available ?? '-'}</td>
                     <td className="right" title={i.ownThreshold !== null ? t.ownThreshold : undefined}>{i.tracked ? <>{i.lowStockThreshold}{i.ownThreshold !== null && '*'}</> : '-'}</td>
                     <td><span className={`pill ${STATUS_PILL[i.status]}`}>{t.statuses[i.status]}</span>{!i.tracked && <span className="sub">{i.inStock ? t.forSale : t.notForSale}</span>}</td>
-                    <td className="muted">{i.stockUpdatedAt ? longDateTime(i.stockUpdatedAt) : '-'}</td>
+                    <td className="muted stock-date">{i.stockUpdatedAt ? shortDateTime(i.stockUpdatedAt) : '-'}</td>
                     <td>
                       <div className="row-actions">
-                        {can(i.tracked ? 'inventory.adjust' : 'inventory.tracking.manage') && action(i.tracked ? 'edit' : 'plus', i.tracked ? t.adjust : t.startTracking, () => setDialog({ kind: 'adjust', id: i._id }))}
-                        {can('inventory.threshold.manage') && i.tracked && action('settings', t.editThreshold, () => setDialog({ kind: 'threshold', id: i._id }))}
-                        {can('inventory.history.view') && action('clock', t.history, () => showHistory({ product: i.product, variant: i.variantId }))}
-                        {can('inventory.tracking.manage') && i.tracked && action('x', t.stopTracking, () => stopTracking(i))}
+                        {canAdjust(i) && action(i.tracked ? 'edit' : 'plus', i.tracked ? t.adjust : t.startTracking, i, () => adjust(i))}
+                        {can('inventory.threshold.manage') && i.tracked && action('settings', t.editThreshold, i, () => setDialog({ kind: 'threshold', id: i._id }))}
+                        {can('inventory.history.view') && action('clock', t.history, i, () => showHistory({ product: i.product, variant: i.variantId }))}
+                        {can('inventory.tracking.manage') && i.tracked && action('x', t.stopTracking, i, () => stopTracking(i))}
                       </div>
                     </td>
                   </tr>
                 ))}
-                {!data.items.length && <tr><td colSpan="12" className="empty">{t.empty}</td></tr>}
+                {!data.items.length && <tr><td colSpan="11" className="empty">{t.empty}</td></tr>}
               </tbody>
             </table>
           </div>

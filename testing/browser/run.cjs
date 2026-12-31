@@ -6,7 +6,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const { URLS } = require('../environment/config.cjs');
 
-const PARALLEL = ['store-pages', 'admin-pages', 'admin-english', 'admin-roles'];
+const PARALLEL = ['store-pages', 'admin-pages', 'admin-english', 'admin-roles', 'admin-inventory'];
 const SERIAL = ['store-flows', 'admin-flows', 'business-flows'];
 const file = (name) => path.join(__dirname, `${name}.test.cjs`);
 const running = () =>

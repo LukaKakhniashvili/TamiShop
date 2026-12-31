@@ -241,7 +241,7 @@ An attribute is a question about a product, for example "Storage" or "Color". A 
 | Reserved | Held for unpaid or unprocessed orders |
 | Available | What can be bought: on hand minus reserved |
 
-1. Find the product and press Adjust stock.
+1. Find the product and click its row or press Adjust stock. The action buttons stay on the right while you scroll the table sideways.
 2. Choose the type (Increase, Decrease, Set exact quantity, Inventory correction, Damaged stock, Other adjustment), the quantity and a reason.
 3. Check the new quantity and confirm.
 
