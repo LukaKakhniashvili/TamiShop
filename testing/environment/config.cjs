@@ -15,6 +15,7 @@ const url = (name) => `http://${HOST}:${PORTS[name]}`;
 const URLS = { api: `${url('api')}/api`, mail: url('mail'), store: url('store'), admin: url('admin') };
 const DATABASE = 'arigato_local_test';
 const PASSWORD = 'LocalTest1'; // synthetic accounts only
+const GATE_CODE = 'LocalGate1'; // access code of both applications, when it is turned on (start.cjs)
 
 const random = () => crypto.randomBytes(32).toString('hex');
 const isolatedEnv = () => {
@@ -64,4 +65,4 @@ const guardDatabase = (mongoose) => {
   };
 };
 
-module.exports = { ROOT, TMP, HOST, PORTS, URLS, DATABASE, PASSWORD, isolatedEnv, guardDatabase };
+module.exports = { ROOT, TMP, HOST, PORTS, URLS, DATABASE, PASSWORD, GATE_CODE, isolatedEnv, guardDatabase };

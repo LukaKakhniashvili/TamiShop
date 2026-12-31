@@ -7,7 +7,7 @@ const path = require('path');
 const { URLS } = require('../environment/config.cjs');
 
 const PARALLEL = ['store-pages', 'admin-pages', 'admin-english', 'admin-roles', 'admin-inventory'];
-const SERIAL = ['store-flows', 'admin-flows', 'business-flows'];
+const SERIAL = ['store-flows', 'admin-flows', 'business-flows', 'admin-gate'];
 const file = (name) => path.join(__dirname, `${name}.test.cjs`);
 const running = () =>
   fetch(`${URLS.api}/health`).then(

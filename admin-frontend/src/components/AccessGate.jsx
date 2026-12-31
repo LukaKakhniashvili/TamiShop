@@ -74,13 +74,20 @@ const CodeForm = ({ onOpen }) => {
 const AccessGate = () => {
   const [gate, setGate] = useState({ status: 'loading' }); // loading | locked | open | error
   const open = useCallback(({ expiresAt }) => setGate({ status: 'open', expiresAt }), []);
-  const check = useCallback(
-    () => fetchStatus().then((data) => (data.granted ? open(data) : setGate({ status: 'locked' })), () => setGate({ status: 'error' })),
-    [open]
-  );
+  const checking = useRef(false); // რამდენიმე ერთდროული უარი ერთხელ მოწმდება
+  const check = useCallback(() => {
+    if (checking.current) return;
+    checking.current = true;
+    fetchStatus()
+      .then((data) => (data.granted ? open(data) : setGate({ status: 'locked' })), () => setGate({ status: 'error' }))
+      .finally(() => {
+        checking.current = false;
+      });
+  }, [open]);
   useEffect(() => {
     check();
-    const onClosed = (e) => setGate({ status: e.detail === 'ACCESS_GATE_REQUIRED' ? 'locked' : 'error' });
+    // ერთი მოთხოვნის უარი საკმარისი არ არის: კოდს მხოლოდ მაშინ ვითხოვთ, თუ სერვერი ადასტურებს, რომ პანელის წვდომა აღარ მოქმედებს
+    const onClosed = () => check();
     const onShow = (e) => e.persisted && check(); // „უკან" ღილაკით აღდგენილი გვერდი
     window.addEventListener(GATE_CLOSED, onClosed);
     window.addEventListener('pageshow', onShow);

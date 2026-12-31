@@ -140,6 +140,7 @@ Sample files for the import page are in [testing/samples](../../testing/samples)
 - No email is sent. Every message, including confirmation codes, appears at `http://127.0.0.1:5101`; the page refreshes itself.
 - No SMS is sent. The phone code is always `000000`.
 - Three buttons on the mailbox page simulate time: they expire trusted devices, expire unpaid card orders, or run the marketing jobs (abandoned carts, product alerts, campaigns).
+- A fourth button turns the access code of the store and the panel on or off, as on the shared DEV environment. It is off at the start; the page shows the local code.
 
 ## 10. Sandbox payments
 

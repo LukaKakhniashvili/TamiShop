@@ -1,15 +1,16 @@
 import api from '../api/axios';
 import { CheckList } from '../components/crm';
+import { useBrandOptions, useCategoryOptions } from '../hooks/useCatalogOptions';
 import { useRequest } from '../hooks/useRequest';
 import { categoryOptions } from '../utils/categoryNavigation';
 import { localized, tr } from '../utils/i18n';
 
 const Categories = (props) => {
-  const { data } = useRequest((signal) => api.get('/category-admin-list', { signal }).then((r) => r.data, () => []));
+  const data = useCategoryOptions();
   return <CheckList {...props} label={tr('კატეგორიები (ქვეკატეგორიებიც)', 'Categories (subcategories included)')} options={categoryOptions(data || [], (c) => localized(c, 'name'))} />;
 };
 const Brands = (props) => {
-  const { data } = useRequest((signal) => api.get('/brand-list', { signal }).then((r) => r.data, () => []));
+  const data = useBrandOptions();
   return <CheckList {...props} label={tr('ბრენდები', 'Brands')} options={(data || []).map((b) => [b._id, localized(b, 'name')])} />;
 };
 export const Segments = (props) => {

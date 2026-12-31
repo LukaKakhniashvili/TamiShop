@@ -1,5 +1,7 @@
 const { test, before, after, afterEach } = require('node:test');
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const h = require('./helpers');
@@ -46,6 +48,27 @@ test('ყველა endpoint-ს აქვს წვდომის კოდ�
   // საჭირო ინტეგრაციები ღიაა: health და ბანკის შეტყობინება (ხელმოწერას თავად ამოწმებს)
   assert.equal((await h.get('health')).status, 200);
   assert.notEqual(await code('POST', 'payments/callback/bog', { body: {} }), 'ACCESS_GATE_REQUIRED');
+});
+
+test('პანელი მაღაზიის endpoint-ს არ იძახებს და მაღაზია - პანელისას: მათ სხვადასხვა კოდი აქვთ', () => {
+  const gates = new Map(); // endpoint-ის სახელი პარამეტრების გარეშე → კოდის შემოწმებები
+  for (const { route } of router.stack.filter((l) => l.route)) {
+    const name = route.path.split('/')[1];
+    gates.set(name, [...(gates.get(name) || []), route.stack[0].handle]);
+  }
+  const files = (dir) => fs.readdirSync(dir, { recursive: true }).filter((f) => /\.jsx?$/.test(f)).map((f) => path.join(dir, f));
+  for (const [app, foreign] of [['admin-frontend', customerGate], ['frontend', adminGate]]) {
+    let known = 0;
+    const wrong = [];
+    for (const file of files(path.join(__dirname, '../..', app, 'src')))
+      for (const [, name] of fs.readFileSync(file, 'utf8').matchAll(/['"`]\/([a-z]+(?:-[a-z]+)+)(?=[/?'"`$])/g)) {
+        if (!gates.has(name)) continue; // გვერდის მისამართი
+        known += 1;
+        if (gates.get(name).every((gate) => gate === foreign)) wrong.push(`${path.basename(file)}: /${name}`);
+      }
+    assert.ok(known > 40, `${app}: ${known}`);
+    assert.deepEqual(wrong, [], app);
+  }
 });
 
 test('გამორთული; მხოლოდ მაღაზია; მხოლოდ პანელი; ორივე', async () => {

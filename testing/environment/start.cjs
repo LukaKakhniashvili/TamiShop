@@ -9,7 +9,7 @@ const fs = require('fs');
 const http = require('http');
 const net = require('net');
 const path = require('path');
-const { ROOT, TMP, HOST, PORTS, URLS, DATABASE, PASSWORD, isolatedEnv, guardDatabase } = require('./config.cjs');
+const { ROOT, TMP, HOST, PORTS, URLS, DATABASE, PASSWORD, GATE_CODE, isolatedEnv, guardDatabase } = require('./config.cjs');
 
 const req = require('module').createRequire(path.join(ROOT, 'backend/app.js'));
 const free = (port) =>
@@ -43,6 +43,10 @@ const installed = () => {
   fs.rmSync(TMP, { recursive: true, force: true });
   fs.mkdirSync(TMP, { recursive: true });
   Object.assign(process.env, isolatedEnv());
+  // the access code is off at the start; the mailbox page turns it on, as on the shared DEV environment
+  process.env.APP_ACCESS_CODE_HASH = await req('bcryptjs').hash(GATE_CODE, 10);
+  const gateOn = () => process.env.ADMIN_ACCESS_GATE_ENABLED === 'true';
+  const setGate = (on) => Object.assign(process.env, { ADMIN_ACCESS_GATE_ENABLED: String(on), CUSTOMER_ACCESS_GATE_ENABLED: String(on) });
 
   // captured mail; must be replaced before the app loads
   const mails = [];
@@ -94,6 +98,7 @@ const installed = () => {
           await M('Order').updateMany({ reservationExpiresAt: { $gt: new Date() } }, { reservationExpiresAt: new Date(Date.now() - 1000) });
           await expire();
         }
+        if (q.url === '/gate-on' || q.url === '/gate-off') setGate(q.url === '/gate-on');
         if (q.url === '/jobs') {
           // carts look old enough and the reminder interval has passed
           const ago = new Date(Date.now() - 25 * 3600000);
@@ -117,7 +122,8 @@ const installed = () => {
         .join(', ')}, customer@arigato.test, ${commerce.customers.join(', ')}. Password: <code>${PASSWORD}</code></p>
 <form method="post" action="/expire"><button>Expire all trusted devices now (simulates day 30)</button></form>
 <form method="post" action="/expire-orders"><button>Expire all unpaid card orders now (simulates 60 minutes)</button></form>
-<form method="post" action="/jobs"><button>Run marketing jobs now: abandoned carts (simulates a day), product alerts, campaigns</button></form><hr>
+<form method="post" action="/jobs"><button>Run marketing jobs now: abandoned carts (simulates a day), product alerts, campaigns</button></form>
+<form method="post" action="/gate-${gateOn() ? 'off' : 'on'}"><button>Turn the access code ${gateOn() ? 'off' : 'on'} (as on shared DEV; the code is ${GATE_CODE})</button></form><hr>
 ${mails.map((m) => `<h3>${esc(m.subject)}</h3><small>${esc(m.to)} · ${m.at.toLocaleTimeString()}</small><pre style="white-space:pre-wrap">${esc(m.text)}</pre><hr>`).join('') || '<p>No mail yet.</p>'}`);
     })
     .listen(PORTS.mail, HOST);

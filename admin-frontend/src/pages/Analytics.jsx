@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router-dom';
 import api from '../api/axios';
+import AccessDenied from '../components/AccessDenied';
 import LoadError from '../components/LoadError';
 import { BarList, ChartCard, Donut, Kpi, TimeChart, money, number, percent } from '../components/charts';
 import { DataTable, ExportButton, Filters, PageHead } from '../components/list';
@@ -7,6 +8,7 @@ import { RangePicker, useRange, withLabels } from '../components/RangePicker';
 import { Alert, Loader, Tabs } from '../components/ui';
 import { orderStatuses, paymentMethodLabels, paymentStatusLabels, refundStatusLabels, returnStatusLabels, statusLabels, transactionStatusLabels } from '../constants';
 import { useAuth } from '../context/AuthContext';
+import { useBrandOptions, useCategoryOptions } from '../hooks/useCatalogOptions';
 import { useList } from '../hooks/useList';
 import { useRequest } from '../hooks/useRequest';
 import { categoryOptions } from '../utils/categoryNavigation';
@@ -151,11 +153,10 @@ const DIMENSIONS = bilingual({ product: ['პროდუქტი', 'Product'],
 const STOCK = bilingual({ available: ['მარაგშია', 'In stock'], out_of_stock: ['ამოწურულია', 'Out of stock'], inactive: ['გამორთულია', 'Inactive'], deleted: ['წაშლილია', 'Deleted'] });
 /** პროდუქტი, კატეგორია და ბრენდი ერთი ცხრილია სხვადასხვა დაჯგუფებით */
 const Products = ({ state, dimension }) => {
-  const { can } = useAuth();
   const fixed = dimension !== 'product';
   const list = useList(`/analytics-products?${state.query || 'range=30d'}`, { dimension, search: '', sku: '', category: '', brand: '', orderStatus: '', paymentStatus: '', sort: 'net', direction: 'desc' });
-  const { data: categories } = useRequest((signal) => api.get('/category-admin-list', { signal }).then((r) => r.data, () => []), can('categories.view') ? 'c' : null);
-  const { data: brands } = useRequest((signal) => api.get('/brand-list', { signal }).then((r) => r.data, () => []));
+  const categories = useCategoryOptions();
+  const brands = useBrandOptions();
   const name = (r) => localized(r, 'name') || tr('მითითებული არ არის', 'Not specified');
   const items = list.data?.items || [];
   return (
@@ -165,7 +166,7 @@ const Products = ({ state, dimension }) => {
       <Filters list={list} fields={[
         ...(fixed ? [] : [{ name: 'dimension', label: tr('დაჯგუფება', 'Group by'), type: 'select', all: false, options: DIMENSIONS }, { name: 'search', label: tr('ძიება', 'Search'), placeholder: tr('დასახელება', 'Name') }, { name: 'sku', label: 'SKU' }]),
         ...(categories ? [{ name: 'category', label: tr('კატეგორია ქვეკატეგორიებით', 'Category with subcategories'), type: 'select', options: Object.fromEntries(categoryOptions(categories, (c) => localized(c, 'name'))) }] : []),
-        ...(Array.isArray(brands) && brands.length ? [{ name: 'brand', label: tr('ბრენდი', 'Brand'), type: 'select', options: Object.fromEntries(brands.map((b) => [b._id, b.name])) }] : []),
+        ...(brands?.length ? [{ name: 'brand', label: tr('ბრენდი', 'Brand'), type: 'select', options: Object.fromEntries(brands.map((b) => [b._id, b.name])) }] : []),
         { name: 'orderStatus', label: tr('შეკვეთის სტატუსი', 'Order status'), type: 'select', options: statusLabels },
         { name: 'paymentStatus', label: tr('გადახდის სტატუსი', 'Payment status'), type: 'select', options: paymentStatusLabels },
       ]} />
@@ -365,12 +366,14 @@ const Analytics = () => {
   const [params] = useSearchParams();
   const state = useRange();
   const tabs = TABS.filter((t) => can(t[3]));
+  // პირდაპირ გახსნილი განყოფილება, რომელზეც უფლება არ არის, ამას ამბობს და სხვას არ ხსნის
+  const denied = TABS.some((t) => t[0] === params.get('tab') && !can(t[3]));
   const [id, , , , Page] = tabs.find((t) => t[0] === params.get('tab')) || tabs[0];
   return (
     <div>
       <PageHead title={tr('ანალიტიკა', 'Analytics')} text={tr('გაყიდვები, კლიენტები და მარაგი არჩეულ პერიოდში', 'Sales, customers and stock for the selected period')} />
-      <div className="page-tabs"><Tabs active={id} onChange={(tab) => state.set({ tab: tab === tabs[0][0] ? '' : tab })} tabs={tabs.map(([key, ka, en]) => ({ id: key, label: tr(ka, en) }))} /></div>
-      <Page key={id} state={state} />
+      <div className="page-tabs"><Tabs active={denied ? '' : id} onChange={(tab) => state.set({ tab: tab === tabs[0][0] ? '' : tab })} tabs={tabs.map(([key, ka, en]) => ({ id: key, label: tr(ka, en) }))} /></div>
+      {denied ? <AccessDenied /> : <Page key={id} state={state} />}
     </div>
   );
 };
