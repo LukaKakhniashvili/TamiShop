@@ -2,7 +2,7 @@
 
 | Document version | Last updated | Language |
 |---|---|---|
-| 1.0 | 2026-12-30 | English ([ქართული](Arigato_Customer_User_Guide_KA.md)) |
+| 1.1 | 2026-12-31 | English ([ქართული](Arigato_Customer_User_Guide_KA.md)) |
 
 This guide explains how to find a product, order it, pay and return it if needed. The data in the pictures is invented.
 
@@ -39,6 +39,8 @@ The store can turn some features off for a while (for example pickup, online ret
 - [27. Notifications](#27-notifications)
 - [28. Notification preferences](#28-notification-preferences)
 - [29. Personal information and account security](#29-personal-information-and-account-security)
+- [30. My offers](#30-my-offers)
+- [31. Back-in-stock and price alerts](#31-back-in-stock-and-price-alerts)
 
 ## 1. Opening the storefront
 ![Store homepage](images/store-en/home.webp)
@@ -214,7 +216,14 @@ In the return form choose Exchange and write what you would like instead: a colo
 The bell shows news about your orders, payments, delivery and returns. Press a message to open the related page. Mark all as read removes the unread marks.
 
 ## 28. Notification preferences
-Account → Preferences. Here you choose whether to receive emails about order status changes and offers. Order confirmation, payment and security emails are always sent.
+Account → Preferences. Here you choose whether to receive emails about order status changes. Order confirmation, payment and security emails are always sent.
+
+News and offers are optional and off until you choose them:
+
+1. Under What, choose the topics: offers and cart reminders, back in stock, price drops.
+2. Under Where, choose the channels: messages in the account or email.
+
+A message arrives only when at least one topic and one channel are chosen. To stop, clear the box or use the link at the end of the email. Messages about your orders are not affected.
 
 ## 29. Personal information and account security
 ![Account overview](images/store-en/account.webp)
@@ -225,3 +234,14 @@ Account → Preferences. Here you choose whether to receive emails about order s
 ![Changing the password](images/store-en/security.webp)
 
 > Use a password that you do not have on another site. If you get an email about a change you did not make, reset your password at once and write to us.
+
+## 30. My offers
+Account → My offers. Here are the discounts the store prepared for you, with their conditions and end date. Some apply in the cart by themselves; for others press Use this offer. An offer works only in your account.
+
+## 31. Back-in-stock and price alerts
+If a product is out of stock, press Notify me when it is back on its page. For a product in stock you can ask to be told when its price falls. You need to be signed in.
+
+1. Choose where to write to you. Nothing is selected in advance.
+2. Press Turn on the alert.
+
+An alert is sent once. Your active alerts are in Account → Preferences, where you can cancel them.

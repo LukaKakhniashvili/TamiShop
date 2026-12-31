@@ -5,17 +5,15 @@ import { useToast } from '../context/UIContext';
 import { useList } from '../hooks/useList';
 import { useRequest } from '../hooks/useRequest';
 import { longDateTime, shortDateTime } from '../utils/date';
-import { bilingual, tr as text, useTr } from '../utils/i18n';
+import { tr as text, useTr } from '../utils/i18n';
+import { CHANNELS, DELIVERY_PILL as PILLS, DELIVERY_STATUS as STATUS, REASONS } from './marketingText';
 
-const STATUS = bilingual({ queued: ['რიგშია', 'Queued'], sent: ['გაგზავნილია', 'Sent'], captured: ['სატესტოდ ჩაწერილია', 'Captured (test mode)'], failed: ['ვერ გაიგზავნა', 'Failed'], skipped: ['არ გაიგზავნა', 'Skipped'] });
-const PILLS = { queued: 'pill-warning', sent: 'pill-success', captured: 'pill-info', failed: 'pill-danger', skipped: 'pill-neutral' };
-const CHANNELS = bilingual({ email: ['ელ. ფოსტა', 'Email'], sms: ['SMS', 'SMS'] });
 
 const NotificationHistory = () => {
   const { tr } = useTr();
   const { can } = useAuth();
   const toast = useToast();
-  const list = useList('/notification-delivery-list', { search: '', status: '', channel: '', event: '' });
+  const list = useList('/notification-delivery-list', { search: '', status: '', channel: '', category: '', event: '' });
   const { data: templates } = useRequest((signal) => api.get('/notification-template-list', { signal }).then((r) => r.data, () => null), can('notifications.view') ? 'events' : null);
   const retry = async (d) => {
     try {
@@ -28,20 +26,21 @@ const NotificationHistory = () => {
   };
   return (
     <div>
-      <PageHead title={tr('გაგზავნის ისტორია', 'Delivery history')} text={tr('ელ. ფოსტა და SMS. მიმღების მისამართი დაფარულია', 'Email and SMS. Recipient addresses are masked')} />
+      <PageHead title={tr('გაგზავნის ისტორია', 'Delivery history')} text={tr('მიმღების მისამართი დაფარულია', 'Recipient addresses are masked')} />
       <Filters list={list} fields={[
         { name: 'search', label: tr('ძიება', 'Search'), placeholder: tr('შეკვეთის ან დაბრუნების ნომერი', 'Order or return number') },
         { name: 'status', label: tr('სტატუსი', 'Status'), type: 'select', options: STATUS },
         { name: 'channel', label: tr('არხი', 'Channel'), type: 'select', options: CHANNELS },
+        { name: 'category', label: tr('სახე', 'Kind'), type: 'select', options: { transactional: tr('შეკვეთა და ანგარიში', 'Orders and account'), marketing: tr('მარკეტინგი', 'Marketing') } },
         ...(templates ? [{ name: 'event', label: tr('მოვლენა', 'Event'), type: 'select', options: Object.fromEntries(templates.events.map((e) => [e.event, tr(e.ka, e.en)])) }] : []),
       ]} />
       <DataTable list={list} empty={tr('ჯერ არაფერი გაგზავნილა', 'Nothing has been sent yet')} columns={[
         { label: tr('მოვლენა', 'Event'), render: (d) => <strong>{text(d.eventKa, d.eventEn) || d.event}</strong>, sub: (d) => d.returnNumber || d.orderNumber },
         { label: tr('მიმღები', 'Recipient'), render: (d) => d.recipient, sub: (d) => `${CHANNELS[d.channel]} · ${d.language.toUpperCase()}` },
-        { label: tr('სტატუსი', 'Status'), render: (d) => <Pill value={d.status} labels={STATUS} pills={PILLS} />, sub: (d) => d.error },
-        { label: tr('მცდელობა', 'Attempts'), render: (d) => `${d.attempts} / ${list.data.maxAttempts}`, sub: (d) => (d.status === 'queued' && d.attempts > 0 ? `${tr('შემდეგი', 'next')}: ${shortDateTime(d.nextAttemptAt)}` : '') },
+        { label: tr('სტატუსი', 'Status'), render: (d) => <Pill value={d.status} labels={STATUS} pills={PILLS} />, sub: (d) => REASONS[d.error] || d.error },
+        { label: tr('მცდელობა', 'Attempts'), render: (d) => `${d.attempts} / ${list.data.maxAttempts}`, sub: (d) => (d.status === 'retry' ? `${tr('შემდეგი', 'next')}: ${shortDateTime(d.nextAttemptAt)}` : '') },
         { label: tr('დრო', 'Time'), className: 'nowrap', render: (d) => longDateTime(d.lastAttemptAt || d.createdAt) },
-        { label: tr('მოქმედება', 'Actions'), className: 'right', render: (d) => d.status === 'failed' && can('notifications.history.retry') && <button type="button" className="btn btn-sm" onClick={() => retry(d)}>{tr('ხელახლა გაგზავნა', 'Retry')}</button> },
+        { label: tr('მოქმედება', 'Actions'), className: 'right', render: (d) => d.canRetry && can('notifications.history.retry') && <button type="button" className="btn btn-sm" onClick={() => retry(d)}>{tr('ხელახლა გაგზავნა', 'Retry')}</button> },
       ]} />
     </div>
   );

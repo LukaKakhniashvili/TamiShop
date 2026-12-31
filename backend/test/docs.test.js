@@ -36,7 +36,7 @@ test('openapi.json აღწერს ზუსტად იმ მისამ�
   assert.deepEqual([...documented].filter(([key, permissions]) => String(permissions) !== String(actual.get(key))), []);
 });
 
-const PAIRS = ['setup/Development_Setup', 'technical/Arigato_Technical_Documentation', 'technical/Arigato_API_Reference', 'technical/Arigato_Commerce_Core_Release', 'user/Arigato_Admin_User_Guide', 'user/Arigato_Customer_User_Guide'];
+const PAIRS = ['setup/Development_Setup', 'technical/Arigato_Technical_Documentation', 'technical/Arigato_API_Reference', 'technical/Arigato_Commerce_Core_Release', 'technical/Arigato_Business_Release', 'user/Arigato_Admin_User_Guide', 'user/Arigato_Customer_User_Guide'];
 const withoutCode = (text) => text.replace(/^```[\s\S]*?^```$/gm, '');
 const headings = (text) => [...withoutCode(text).matchAll(/^(#{1,6}) (.+)$/gm)].map(([, level, title]) => ({ level: level.length, title }));
 const anchor = (title) => title.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');

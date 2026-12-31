@@ -39,7 +39,7 @@ test('every setting that the server reads is listed in .env.example', () => {
     ),
   );
   assert.deepEqual(
-    [...used].filter((n) => n !== 'TEST_RATE_LIMITS' && !new RegExp(`^#?\\s*${n}=`, 'm').test(example)),
+    [...used].filter((n) => !n.startsWith('TEST_') && n !== 'RENDER_GIT_COMMIT' && !new RegExp(`^#?\\s*${n}=`, 'm').test(example)),
     [],
   );
 });

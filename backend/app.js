@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const cors = require('cors');
 const helmet = require('helmet');
 const compression = require('compression');
@@ -8,6 +9,8 @@ const cookieParser = require('cookie-parser');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { customerGate } = require('./middleware/accessGate');
 const { allowedOrigins, noSqlGuard } = require('./middleware/security');
+const { requestLog } = require('./middleware/requestLog');
+const { parseTrustProxy } = require('./utils/proxy');
 const { DIST, frontendHandler, robots, sitemap } = require('./services/seo');
 
 const authRoutes = require('./routes/authRoutes');
@@ -20,7 +23,10 @@ const apiRoutes = require('./routes/apiRoutes');
 const app = express();
 
 // პროქსის უკან (nginx, Render ...) კლიენტის რეალური IP — საჭიროა მოთხოვნების ლიმიტებისთვის
-if (process.env.TRUST_PROXY) app.set('trust proxy', Number(process.env.TRUST_PROXY) || process.env.TRUST_PROXY);
+const proxy = parseTrustProxy(process.env.TRUST_PROXY);
+if (proxy.error) console.warn(`[security] TRUST_PROXY არასწორია (${proxy.error}) და არ გამოიყენება`);
+app.set('trust proxy', proxy.value);
+app.use(requestLog);
 
 app.use(
   helmet({
@@ -38,7 +44,7 @@ app.use(
     origin: allowedOrigins(),
     credentials: true,
     // ხელახლა მოთხოვნამდე დარჩენილი დრო; ექსპორტის ფაილის სახელი
-    exposedHeaders: ['Retry-After', 'Content-Disposition'],
+    exposedHeaders: ['Retry-After', 'Content-Disposition', 'X-Request-Id'],
   })
 );
 app.use(compression());
@@ -50,7 +56,11 @@ app.use(noSqlGuard);
 morgan.token('url', (req) => (req.originalUrl || req.url).replace(/([?&](?:email|token)=)[^&]*/gi, '$1***'));
 if (!['production', 'test'].includes(process.env.NODE_ENV)) app.use(morgan('dev'));
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+// საჯარო: მხოლოდ ცოცხალია თუ არა. ?ready=1 — ბაზაც ხელმისაწვდომია. დეტალები: GET /api/system-health (system.view)
+app.get('/api/health', (req, res) => {
+  const ready = req.query.ready === undefined || mongoose.connection.readyState === 1;
+  res.status(ready ? 200 : 503).json({ status: ready ? 'ok' : 'unavailable' });
+});
 app.get('/robots.txt', robots);
 app.get('/sitemap.xml', sitemap);
 

@@ -14,11 +14,12 @@ const { httpError, isId, uniqueSlug, escapeRegex } = require('./helpers');
  * @param {object}  [p.clean]     field -> (value) => value (სანიტიზაცია)
  * @param {string}  [p.slugFrom]  ამ ველიდან იქმნება slug (შექმნისას; შემდეგ უცვლელია, რომ ბმულები არ გაფუჭდეს)
  * @param {string}  [p.searchField]
+ * @param {object}  [p.filter]    მხოლოდ ეს ჩანაწერები ჩანს და იცვლება
  * @param {Function}[p.validate] (doc, req) => Promise — შენახვამდე; httpError აჩერებს
  * @param {Function}[p.beforeDelete] (doc) => Promise
  * @param {Function}[p.afterChange] (doc, previous|null) => Promise
  */
-const crud = (Model, { module, entity, translated = [], fields: ownFields, clean: ownClean = {}, slugFrom, sort = '-createdAt', populate, searchField, validate, beforeDelete, afterChange }) => {
+const crud = (Model, { module, entity, translated = [], fields: ownFields, clean: ownClean = {}, slugFrom, sort = '-createdAt', populate, searchField, filter: scope = {}, validate, beforeDelete, afterChange }) => {
   const fields = [...new Set([...ownFields, ...withTranslations(translated)])];
   // თარგმანი იმავე წესებით სუფთავდება, რითაც ქართული ველი
   const clean = { ...ownClean, ...Object.fromEntries(translated.flatMap((f) => (ownClean[f] ? withTranslations([f]).map((name) => [name, ownClean[f]]) : []))) };
@@ -36,14 +37,14 @@ const crud = (Model, { module, entity, translated = [], fields: ownFields, clean
     return data;
   };
   const load = async (id) => {
-    const doc = isId(id) ? await Model.findById(id) : null;
+    const doc = isId(id) ? await Model.findOne({ _id: id, ...scope }) : null;
     if (!doc) throw httpError(404, 'ჩანაწერი ვერ მოიძებნა');
     return doc;
   };
 
   return {
     list: asyncHandler(async (req, res) => {
-      const filter = searchField && req.query.search ? { $or: (translated.includes(searchField) ? withTranslations([searchField]) : [searchField]).map((f) => ({ [f]: { $regex: escapeRegex(req.query.search), $options: 'i' } })) } : {};
+      const filter = { ...scope, ...(searchField && req.query.search ? { $or: (translated.includes(searchField) ? withTranslations([searchField]) : [searchField]).map((f) => ({ [f]: { $regex: escapeRegex(req.query.search), $options: 'i' } })) } : {}) };
       const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
       const page = Math.max(1, Number(req.query.page) || 1);
       let query = Model.find(filter).sort(sort).skip((page - 1) * limit).limit(limit);

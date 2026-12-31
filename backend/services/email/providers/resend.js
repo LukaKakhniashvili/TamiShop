@@ -30,7 +30,7 @@ const classify = (status, name, message) => {
 };
 
 /** ერთი მოთხოვნა, განმეორების გარეშე. დაბრუნება ნიშნავს, რომ Resend-მა წერილი მიიღო — არა მიმღებამდე მისვლას */
-const send = async ({ to, subject, html, text, replyTo, idempotencyKey }) => {
+const send = async ({ to, subject, html, text, replyTo, idempotencyKey, headers }) => {
   const from = sender();
   let res;
   let data;
@@ -45,7 +45,7 @@ const send = async ({ to, subject, html, text, replyTo, idempotencyKey }) => {
         'User-Agent': 'arigato-backend/1.0', // Resend ამის გარეშე 403-ს აბრუნებს
         ...(idempotencyKey ? { 'Idempotency-Key': idempotencyKey } : {}),
       },
-      body: JSON.stringify({ from: `${from.name} <${from.address}>`, to: [to], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}) }),
+      body: JSON.stringify({ from: `${from.name} <${from.address}>`, to: [to], subject, html, text, ...(replyTo ? { reply_to: replyTo } : {}), ...(headers ? { headers } : {}) }),
     });
     const body = await res.text();
     try {

@@ -59,8 +59,10 @@ const checkIndexes = async (models) => {
     const legacy = { $or: required.map((p) => ({ [p]: null })) };
     const count = await Model.collection.countDocuments(legacy);
     if (!count) continue;
-    report.notes.push(`${name}: ${count} ძველი სტრუქტურის ჩანაწერი უცვლელი რჩება, ახალი კოდი მათ არ აჩვენებს`);
-    for (const [keys, options] of declared.filter(([, o]) => ttl(o) !== null && !o.partialFilterExpression)) {
+    report.notes.push(`${name}: ${count} ძველი სტრუქტურის ჩანაწერი უცვლელი რჩება`);
+    // ბაზაში არსებული ვადიანი ინდექსიც ითვლება, თუნდაც სქემაში აღარ იყოს
+    const expiring = new Map([...declared, ...existing.map((i) => [i.key, i])].filter(([, o]) => ttl(o) !== null && !o.partialFilterExpression).map(([keys, o]) => [label(keys), [keys, o]]));
+    for (const [keys, options] of expiring.values()) {
       const [field] = Object.keys(keys);
       const [oldest] = await Model.collection.find({ $and: [legacy, { [field]: { $type: 'date' } }] }, { projection: { [field]: 1 } }).sort({ [field]: 1 }).limit(1).toArray();
       if (oldest) report.notes.push(`${name}: ინდექსი „${options.name || label(keys)}" ამ ძველ ჩანაწერებს ვადის გასვლისას წაშლის, პირველს - ${new Date(oldest[field].getTime() + ttl(options) * 1000).toISOString().slice(0, 10)}`);

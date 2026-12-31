@@ -10,7 +10,7 @@ import { t } from '../../i18n';
 import { longDateTime } from '../../utils/date';
 import LoadError from '../LoadError';
 
-const LINKS = { order: (id) => `/order/${id}`, return: (id) => `/profile?tab=returns&id=${id}`, account: () => '/profile' };
+const LINKS = { order: (id) => `/order/${id}`, return: (id) => `/profile?tab=returns&id=${id}`, account: () => '/profile', product: (id) => `/product/${id}`, cart: () => '/cart', offer: () => '/profile?tab=offers', page: (id) => (/^\/(?!\/)/.test(id || '') ? id : null) };
 
 const Notifications = () => {
   const { setUnread } = useNotifications();
@@ -18,9 +18,10 @@ const Notifications = () => {
   const toast = useToast();
   const [page, setPage] = useState(1);
   const [unreadOnly, setUnreadOnly] = useState(false);
+  const [archive, setArchive] = useState(false);
   const { data, error, reload, setData } = useRequest(
-    (signal) => api.get('/notification-list', { params: { page, unread: unreadOnly || undefined }, signal }).then((r) => { setUnread(r.data.unread); return r.data; }),
-    `${page}:${unreadOnly}`,
+    (signal) => api.get('/notification-list', { params: { page, unread: (!archive && unreadOnly) || undefined, archive: archive || undefined }, signal }).then((r) => { setUnread(r.data.unread); return r.data; }),
+    `${page}:${unreadOnly}:${archive}`,
     { keep: true }
   );
   if (error) return <LoadError error={error} reload={reload} />;
@@ -30,7 +31,7 @@ const Notifications = () => {
     setData({ ...data, unread, items: data.items.map(change) });
   };
   const open = async (n) => {
-    if (!n.readAt) {
+    if (!n.readAt && !archive) {
       try {
         const { data: result } = await api.post(`/notification-read/${n._id}`);
         mark(result.unread, (x) => (x._id === n._id ? { ...x, readAt: new Date().toISOString() } : x));
@@ -52,17 +53,18 @@ const Notifications = () => {
   return (
     <>
       <div className="chips">
-        <label className="check">
+        {archive ? <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setArchive(false); setPage(1); }}><Icon name="arrowLeft" size={15} /> {t('ახალი შეტყობინებები')}</button> : <label className="check">
           <input type="checkbox" checked={unreadOnly} onChange={(e) => { setUnreadOnly(e.target.checked); setPage(1); }} />
           <span>{t('მხოლოდ წაუკითხავი')}</span>
-        </label>
-        {data.unread > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={readAll}><Icon name="check" size={15} /> {t('ყველას წაკითხულად მონიშვნა')}</button>}
+        </label>}
+        {!archive && data.archived > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setArchive(true); setPage(1); }}>{t('ძველი შეტყობინებები ({n})', { n: data.archived })}</button>}
+        {!archive && data.unread > 0 && <button type="button" className="btn btn-ghost btn-sm" onClick={readAll}><Icon name="check" size={15} /> {t('ყველას წაკითხულად მონიშვნა')}</button>}
       </div>
       {data.items.length ? (
         <ul className="card notification-list">
           {data.items.map((n) => (
             <li key={n._id}>
-              <button type="button" className={n.readAt ? '' : 'unread'} onClick={() => open(n)}>
+              <button type="button" className={n.readAt || archive ? '' : 'unread'} onClick={() => open(n)}>
                 <span className="notification-dot" aria-hidden="true" />
                 <span>
                   <strong>{n.title}{!n.readAt && <span className="sr-only"> ({t('წაუკითხავი')})</span>}</strong>

@@ -145,6 +145,11 @@ const number = (field) => (v) => {
   if (!Number.isFinite(Number(v))) throw invalid(field, 'მიუთითეთ რიცხვი');
   return Number(v);
 };
+/** ცარიელი ველი შეცდომაა და არა ნული; საზღვრებს სქემა ამოწმებს */
+const whole = (field) => (v) => {
+  if (v === '' || v === null || !Number.isInteger(Number(v))) throw invalid(field, 'მიუთითეთ მთელი რიცხვი');
+  return Number(v);
+};
 const flag = (field) => (v) => {
   if (typeof v !== 'boolean') throw invalid(field, 'მნიშვნელობა არასწორია');
   return v;
@@ -183,6 +188,16 @@ const SECTIONS = {
     check: async (s) => {
       if (!Number.isInteger(s.periodDays)) throw invalid('periodDays', 'დაბრუნების ვადა: 1-365 დღე');
       if (!s.statuses.length) throw invalid('statuses', 'აირჩიეთ მინიმუმ ერთი ეტაპი');
+    },
+  },
+  communications: { permission: 'settings.communications.manage', fields: Object.fromEntries(['maxAttempts', 'backoffMinutes', 'perMinute', 'notificationRetentionDays'].map((k) => [k, whole(k)])) },
+  crm: { permission: 'settings.marketing.manage', fields: { inactivityDays: whole('inactivityDays') } },
+  marketing: {
+    permission: 'settings.marketing.manage',
+    fields: {
+      ...Object.fromEntries(['externalDelivery', 'emailEnabled', 'smsEnabled', 'inAppEnabled', 'abandonedCart', 'backInStock', 'priceDrop'].map((k) => [k, flag(k)])),
+      ...Object.fromEntries(['abandonedAfterMinutes', 'reminderIntervalHours', 'maxReminders', 'priceDropPercent', 'maxPerWeek', 'attributionDays', 'batchSize'].map((k) => [k, whole(k)])),
+      consentVersion: (v) => { const version = text(v, 20); if (!version) throw invalid('consentVersion', 'მიუთითეთ ვერსია'); return version; },
     },
   },
   features: { permission: 'settings.features.manage', fields: Object.fromEntries(Object.keys(StoreSettings.FEATURES).map((k) => [k, flag(k)])) },

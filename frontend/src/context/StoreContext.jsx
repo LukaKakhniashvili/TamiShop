@@ -8,6 +8,7 @@ const StoreContext = createContext(null);
 const EMPTY_SETTINGS = {
   contact: {}, social: {}, general: {}, topBarText: '', deliveryMethods: [], pickupLocations: [], pages: [], availablePages: [], hasFaq: false, commerce: {}, maintenance: { active: false },
   features: { wishlist: true, reviews: true, promotions: true, comparison: true, pickup: true, returns: false, notifications: true },
+  alerts: { backInStock: false, priceDrop: false },
 };
 
 const STALE_MS = 60 * 1000;

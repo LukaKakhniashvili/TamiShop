@@ -207,7 +207,7 @@ const expireUnpaidOrders = async () => {
     'payment.status': { $nin: ledger.RECEIVED },
     status: 'pending',
     reservationExpiresAt: { $lte: new Date() },
-  }).limit(50);
+  }).sort('reservationExpiresAt').limit(200);
   let cancelled = 0;
   for (const order of stale) {
     try {

@@ -21,6 +21,7 @@ const decode = (verify, token) => {
 
 // ---------------------------------------------------------------- კლიენტი → req.user
 
+const ACTIVITY_MS = 60 * 60 * 1000;
 const loadCustomer = async (req) => {
   const token = bearer(req);
   const decoded = token && decode(verifyCustomerToken, token);
@@ -28,6 +29,8 @@ const loadCustomer = async (req) => {
   if (!user?.isActive) return null;
   // პაროლის შეცვლის შემდეგ მანამდე გაცემული ტოკენები უქმდება
   if (user.passwordChangedAt && decoded.iat * 1000 < user.passwordChangedAt.getTime() - 1000) return null;
+  // ბოლო აქტივობა საათში ერთხელ იწერება
+  if (!(Date.now() - user.lastActiveAt < ACTIVITY_MS)) await User.updateOne({ _id: user._id }, { $set: { lastActiveAt: new Date() } }, { timestamps: false });
   return user;
 };
 

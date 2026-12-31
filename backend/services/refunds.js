@@ -22,6 +22,8 @@ const { inTransaction } = require('../utils/transaction');
 /** შეკვეთის ხაზების ღირებულება ფასდაკლებების შემდეგ (თეთრი). გაცვლის კრედიტი ფასდაკლება არ არის */
 const lineValues = (order) => {
   const gross = order.items.map((i) => toMinor(i.price) * i.quantity);
+  // შეთავაზება მხოლოდ ზოგ ნივთს ეხებოდა: თითო ხაზს საკუთარი წილი აქვს
+  if (order.items.length && order.items.every((i) => typeof i.discount === 'number')) return gross.map((g, i) => Math.max(0, g - toMinor(order.items[i].discount)));
   const discount = Math.min(toMinor(order.discounts?.bundle || 0) + toMinor(order.discounts?.promo || 0), gross.reduce((a, b) => a + b, 0));
   const shares = allocate(discount, gross);
   return gross.map((g, i) => g - shares[i]);

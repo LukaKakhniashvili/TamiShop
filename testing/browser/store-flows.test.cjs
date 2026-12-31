@@ -94,11 +94,11 @@ run({
     );
     await next(p);
     await p.click('#f-city');
-    await p.keyboard.type('Mestia');
+    const city = p.locator('.city-pop input');
+    await city.fill('Mestia');
     await p.waitForTimeout(400);
-    ok(/unavailable/i.test(await body(p)), 'Mestia marked unavailable');
-    for (let i = 0; i < 6; i++) await p.keyboard.press('Backspace');
-    await p.keyboard.type('Kutaisi');
+    ok(/unavailable/i.test(await p.locator('.city-pop').innerText()), 'Mestia marked unavailable', await p.locator('.city-pop').innerText());
+    await city.fill('Kutaisi');
     await p.waitForTimeout(300);
     await p
       .getByRole('option', { name: /Kutaisi/ })

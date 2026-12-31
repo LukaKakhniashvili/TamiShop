@@ -80,7 +80,7 @@ const NumberRange = ({ params, update, keys: [minKey, maxKey], labels, bounds, u
   return (
     <div className="filter-price">
       {input(0)}
-      <span aria-hidden="true">–</span>
+      <span aria-hidden="true">-</span>
       {input(1)}
     </div>
   );

@@ -1,7 +1,7 @@
 /* Every store page opens without errors and fits the screen. Read only. */
 const { S, ok, run, customer, noOverflow } = require('./lib.cjs');
 
-const ACCOUNT = ['', '?tab=orders', '?tab=returns', '?tab=notifications', '?tab=addresses', '?tab=info', '?tab=preferences', '?tab=security', '?tab=wishlist'].map(
+const ACCOUNT = ['', '?tab=orders', '?tab=returns', '?tab=notifications', '?tab=addresses', '?tab=info', '?tab=preferences', '?tab=security', '?tab=wishlist', '?tab=offers'].map(
   (t) => `/profile${t}`,
 );
 const PAGES = [
@@ -16,6 +16,8 @@ const PAGES = [
   '/terms',
   '/offers',
   '/brands',
+  '/product/demo-smartwatch',
+  '/unsubscribe?token=x',
   '/no-such-page',
   ...ACCOUNT,
 ];

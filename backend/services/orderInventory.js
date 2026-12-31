@@ -1,5 +1,6 @@
 const Order = require('../models/Order');
 const Product = require('../models/Product');
+const PromoClaim = require('../models/PromoClaim');
 const PromoCode = require('../models/PromoCode');
 const { moveOrderStock } = require('./inventory');
 const { httpError } = require('../utils/helpers');
@@ -42,14 +43,27 @@ const deductOrder = async (orderId, actor, session) => {
 };
 
 /** პრომოკოდის გამოყენების ატომური დაფიქსირება ლიმიტის გათვალისწინებით */
-const claimPromo = async (code, session) => {
-  if (!code) return;
+const claimPromo = async (code, customer, session) => {
   const claimed = await PromoCode.findOneAndUpdate(
     { code, isActive: true, $or: [{ usageLimit: null }, { $expr: { $lt: ['$usedCount', '$usageLimit'] } }] },
     { $inc: { usedCount: 1 } },
     { session }
   );
   if (!claimed) throw httpError(409, 'პრომოკოდის გამოყენების ლიმიტი ამოწურულია', { code: 'CART_CHANGED' });
+  if (!claimed.usageLimitPerCustomer && !claimed.firstOrderOnly) return;
+  // ერთი კლიენტის ორი პარალელური შეკვეთა ერთსა და იმავე ჩანაწერზე ხვდება: მეორე ტრანზაქცია პირველის შედეგს უკვე ხედავს
+  const lock = claimed.firstOrderOnly ? 'first-order' : code;
+  await PromoClaim.updateOne({ _id: `${lock}:${customer.userId || customer.email}` }, { $inc: { n: 1 }, $set: { at: new Date() } }, { upsert: true, session });
+  const { customerOrders, usedCode } = require('./pricing');
+  const mine = customerOrders(customer);
+  if (!mine) return;
+  if (claimed.firstOrderOnly && (await Order.exists(mine).session(session))) throw httpError(409, 'შეთავაზება მხოლოდ პირველ შეკვეთაზე მოქმედებს', { code: 'CART_CHANGED' });
+  if (claimed.usageLimitPerCustomer && (await Order.countDocuments({ $and: [usedCode(code), mine] }).session(session)) >= claimed.usageLimitPerCustomer) throw httpError(409, 'ეს პრომოკოდი უკვე გამოყენებული გაქვთ', { code: 'CART_CHANGED' });
+};
+const promoCodesOf = (order) => [...new Set([order.discounts?.promoCode, ...(order.discounts?.promotions || []).map((p) => p.code)].filter(Boolean))];
+/** შეკვეთის ყველა წესი, შეკვეთის ჩაწერამდე; ერთი და იგივე რიგით, რომ პარალელურმა შეკვეთებმა ერთმანეთი არ დაბლოკონ */
+const claimPromos = async (order, session) => {
+  for (const code of promoCodesOf(order).sort()) await claimPromo(code, { userId: order.user, email: order.customerInfo?.email }, session);
 };
 
 const countSales = (items, sign = 1, session) =>
@@ -66,11 +80,10 @@ const releaseOrderResources = async (orderId, { returned = true, reason = 'შ�
     const state = reserved ? 'released' : returned ? 'restocked' : 'not_returned';
     if (state !== 'not_returned') await flagForReview(order, await moveOrderStock(order, reserved ? 'release' : 'restock', { ...actor, reason }, session), session);
     await Order.updateOne({ _id: orderId }, { $set: setState(state) }, { session });
-    const code = order.discounts?.promoCode;
-    if (code) await PromoCode.updateOne({ code, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session });
+    for (const code of promoCodesOf(order)) await PromoCode.updateOne({ code, usedCount: { $gt: 0 } }, { $inc: { usedCount: -1 } }, { session });
   }
   const counted = await Order.findOneAndUpdate({ _id: orderId, salesCounted: true }, { $set: { salesCounted: false } }, { session });
   if (counted) await countSales(counted.items, -1, session);
 };
 
-module.exports = { RESERVATION_MINUTES, setState, reserveOrder, deductOrder, claimPromo, releaseOrderResources, countSales };
+module.exports = { RESERVATION_MINUTES, setState, reserveOrder, deductOrder, claimPromos, releaseOrderResources, countSales };

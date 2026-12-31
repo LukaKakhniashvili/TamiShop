@@ -2,9 +2,9 @@
 
 | დოკუმენტის ვერსია | ბოლო განახლება | ენა |
 |---|---|---|
-| 1.0 | 2026-12-30 | ქართული ([English](Arigato_Technical_Documentation_EN.md)) |
+| 1.1 | 2026-12-31 | ქართული ([English](Arigato_Technical_Documentation_EN.md)) |
 
-დოკუმენტი აღწერს მთელ პლატფორმას: მაღაზიას, სამართავ პანელს, საერთო API-ს და ბაზას. ის განკუთვნილია პროგრამისტისა და სისტემის ადმინისტრატორისთვის. ყველა მისამართის დეტალი ცალკე ფაილშია: [API-ს ცნობარი](Arigato_API_Reference_KA.md) და [openapi.json](openapi.json). მომხმარებლის სახელმძღვანელოები: [დოკუმენტების სია](../README.md).
+დოკუმენტი აღწერს მთელ პლატფორმას: მაღაზიას, სამართავ პანელს, საერთო API-ს და ბაზას. ის განკუთვნილია პროგრამისტისა და სისტემის ადმინისტრატორისთვის. ყველა მისამართის დეტალი ცალკე ფაილშია: [API-ს ცნობარი](Arigato_API_Reference_KA.md) და [openapi.json](openapi.json). მომხმარებლის სახელმძღვანელოები: [დოკუმენტების სია](../README.md). ანალიტიკა, CRM, მარკეტინგი და ფონური სამუშაოები უფრო დეტალურად აღწერილია დოკუმენტში [ბიზნესის მართვის რელიზი](Arigato_Business_Release_KA.md).
 
 ## სარჩევი
 
@@ -73,7 +73,7 @@ React-ის ერთგვერდიანი აპლიკაცია. �
 ცალკე React აპლიკაცია ცალკე მისამართზე, თანამშრომლის საკუთარი ანგარიშებით. მენიუ და მისამართები ერთ ფაილშია აღწერილი: `admin-frontend/src/modules.jsx`.
 
 ### 2.3 Backend
-Express აპლიკაცია ერთ პროცესში. HTTP მოთხოვნების გარდა ორ პერიოდულ სამუშაოს ასრულებს: ვადაგასული გადაუხდელი შეკვეთები (5 წუთში ერთხელ) და შეტყობინებების რიგი (30 წამში ერთხელ). ორივეს მდგომარეობა ბაზაშია, ამიტომ გადატვირთვა არაფერს კარგავს.
+Express აპლიკაცია ერთ პროცესში. HTTP მოთხოვნების გარდა პერიოდულ სამუშაოებსაც ასრულებს ერთი ადგილიდან, `services/jobs.js`: ვადაგასული გადაუხდელი შეკვეთები, შეტყობინებების რიგი, კამპანიები, მიტოვებული კალათები, პროდუქტის შეხსენებები, სეგმენტების დათვლა და შენახვის ვადა. განრიგი, საკეტი და ბოლო შედეგი ბაზაშია, ამიტომ გადატვირთვა არაფერს კარგავს და ორი პროცესი ერთსა და იმავეს არ აკეთებს.
 
 ### 2.4 MongoDB
 სავალდებულოა replica set, რადგან შეკვეთა, მარაგი, გადახდა და დაბრუნება ტრანზაქციით იწერება. სურათებიც ბაზაშია.
@@ -170,9 +170,13 @@ testing/                   იზოლირებული სატესტ�
 | `transfer/` | იმპორტი, ექსპორტი, იმპორტის გაუქმება |
 | `pages.js`, `homepage.js`, `storeSettings.js`, `mediaUsage.js` | შიგთავსი და პარამეტრები |
 | `confirmation.js`, `staffMfa.js`, `trustedDevices.js`, `accessGate.js` | დადასტურება, 2FA, მოწყობილობები, წვდომის კოდი |
+| `analytics/` | მაჩვენებლები, პერიოდები, ექსპორტი |
+| `crm/` | სეგმენტის წესები, კლიენტის ბარათი |
+| `marketing/` | თანხმობა, კამპანიები, კალათები, შეხსენებები |
+| `jobs.js` | ფონური სამუშაოები |
 
 ### 4.2 კონტროლერები
-კონტროლერი კითხულობს მოთხოვნას, იძახებს სერვისს და აბრუნებს პასუხს. დაჯგუფებულია მოდულების მიხედვით: ავტორიზაცია (`auth`, `staffAuth`, `staffMfa`, `phone`, `accessGate`), კატალოგი (`product`, `category`, `inventory`, `productTransfer`, `review`, `storefront`), გაყიდვა (`order`, `orderAdmin`, `payment`, `commerceAdmin`, `return`), შიგთავსი (`content`, `config`, `media`, `image`), ადამიანები (`account`, `customer`, `staff`, `role`, `audit`, `notification`, `dashboard`).
+კონტროლერი კითხულობს მოთხოვნას, იძახებს სერვისს და აბრუნებს პასუხს. დაჯგუფებულია მოდულების მიხედვით: ავტორიზაცია (`auth`, `staffAuth`, `staffMfa`, `phone`, `accessGate`), კატალოგი (`product`, `category`, `inventory`, `productTransfer`, `review`, `storefront`), გაყიდვა (`order`, `orderAdmin`, `payment`, `commerceAdmin`, `return`), შიგთავსი (`content`, `config`, `media`, `image`), ადამიანები (`account`, `customer`, `staff`, `role`, `audit`, `notification`, `dashboard`), ბიზნესი (`analytics`, `crm`, `marketing`, `system`).
 
 ### 4.3 Middleware
 | ფაილი | რას აკეთებს |
@@ -212,7 +216,8 @@ testing/                   იზოლირებული სატესტ�
 | `CLIENT_URL`, `ADMIN_URL` | კი | მაღაზიისა და პანელის მისამართი: CORS და წერილის ბმულები | `https://store.example.com` |
 | `PUBLIC_API_URL` | production-ში | API-ს საჯარო მისამართი: ბანკის callback, სურათები | `https://api.example.com` |
 | `SERVE_FRONTEND` | არა | backend აბრუნებს `frontend/dist`-ს და SEO მონაცემს | `false` |
-| `TRUST_PROXY` | პროქსის უკან | პროქსების რაოდენობა; ლიმიტებს სჭირდება | `1` |
+| `TRUST_PROXY` | პროქსის უკან | სანდო პროქსების ზუსტი რაოდენობა ან მათი მისამართები. `true` არ მიიღება. სწორი რიცხვი ჩანს „სისტემის მდგომარეობაში“ | `1` |
+| `MARKETING_DELIVERY` | არა | `enabled` რთავს მარკეტინგულ ელ. ფოსტასა და SMS-ს; საჭიროა პარამეტრის ჩართვაც | `enabled` |
 | `EMAIL_PROVIDER` | არა | `smtp` ან `resend` | `resend` |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_FROM_NAME` | Resend-ისთვის | გასაღები და გამგზავნი | `<api key>` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | SMTP-სთვის | SMTP სერვერი | `smtp.example.com`, `587` |
@@ -469,6 +474,8 @@ sequenceDiagram
 | მაღაზიის პარამეტრები | `settings.returns.update` | დაბრუნების წესები: ვადა, გამონაკლისები და გაცვლა | ჩვეულებრივი |
 | მაღაზიის პარამეტრები | `settings.features.manage` | მოდულების ჩართვა: სურვილების სია, შეფასებები, აქციები და სხვა | ჩვეულებრივი |
 | მაღაზიის პარამეტრები | `settings.maintenance.manage` | ტექნიკური რეჟიმი: მაღაზიის დროებით დახურვა; პანელი მუშაობს | ჩვეულებრივი |
+| მაღაზიის პარამეტრები | `settings.communications.manage` | შეტყობინებების გაგზავნა: განმეორების ლიმიტები, სიჩქარე და შენახვის ვადა | ჩვეულებრივი |
+| მაღაზიის პარამეტრები | `settings.marketing.manage` | CRM და მარკეტინგი: არხები, ავტომატიზაცია, სიხშირე და გარე გაგზავნის ჩართვა | ჩვეულებრივი |
 | თანამშრომლები | `staff.view` | ნახვა: თანამშრომლების სია, როლი და სტატუსი | ჩვეულებრივი |
 | თანამშრომლები | `staff.details.view` | დეტალების ნახვა: სესიები და სანდო მოწყობილობები; მოქმედებები - აუდიტის უფლებით | მგრძნობიარე |
 | თანამშრომლები | `staff.create` | დამატება: ახალი ანგარიში როლითაა, ამიტომ მხოლოდ ადმინისტრატორს შეუძლია | მხოლოდ ადმინისტრატორი |
@@ -490,6 +497,35 @@ sequenceDiagram
 | აუდიტი | `audit.view` | ნახვა: ვინ, როდის და რა შეასრულა | მგრძნობიარე |
 | აუდიტი | `audit.details.view` | დეტალების ნახვა: IP მისამართი, ძველი და ახალი მნიშვნელობები | მგრძნობიარე |
 | აუდიტი | `audit.export` | ექსპორტი (CSV): ყველა გაფილტრული ჩანაწერი დეტალებით | მგრძნობიარე |
+| ანალიტიკა | `analytics.view` | მიმოხილვა: გაყიდვების, კლიენტებისა და მარაგის ძირითადი მაჩვენებლები | ჩვეულებრივი |
+| ანალიტიკა | `analytics.sales.view` | გაყიდვები და შეკვეთები: შემოსავალი, ფასდაკლება და შეკვეთების დინამიკა | ჩვეულებრივი |
+| ანალიტიკა | `analytics.products.view` | პროდუქტები, კატეგორიები, ბრენდები: გაყიდვები პროდუქტების მიხედვით | ჩვეულებრივი |
+| ანალიტიკა | `analytics.customers.view` | კლიენტები: სახელი და ელ. ფოსტა მხოლოდ კლიენტების ნახვის უფლებით | ჩვეულებრივი |
+| ანალიტიკა | `analytics.payments.view` | გადახდები: მეთოდები, წარმატება და დაბრუნება | ჩვეულებრივი |
+| ანალიტიკა | `analytics.delivery.view` | მიწოდება: მეთოდები, რეგიონები და ვადები | ჩვეულებრივი |
+| ანალიტიკა | `analytics.returns.view` | დაბრუნებები: მიზეზები, პროდუქტები და თანხები | ჩვეულებრივი |
+| ანალიტიკა | `analytics.export` | ექსპორტი: CSV და XLSX. საჭიროა შესაბამისი განყოფილების უფლებაც | მგრძნობიარე |
+| CRM | `crm.view` | ნახვა: ჭდეებისა და სეგმენტების სია | ჩვეულებრივი |
+| CRM | `crm.customers.details.view` | კლიენტის სრული პროფილი: შესყიდვების შეჯამება, თანხმობა და სეგმენტები. შეკვეთას, დაბრუნებასა და თანხას თავისი უფლებაც სჭირდება | მგრძნობიარე |
+| CRM | `crm.tags.manage` | ჭდეების მართვა: შექმნა, რედაქტირება, გამორთვა და წაშლა | ჩვეულებრივი |
+| CRM | `crm.tags.assign` | ჭდის მინიჭება: ერთ ან რამდენიმე კლიენტზე | ჩვეულებრივი |
+| CRM | `crm.segments.manage` | სეგმენტების მართვა: წესები, ხელით შერჩეული სია და გადახედვა | ჩვეულებრივი |
+| CRM | `crm.notes.view` | შენიშვნების ნახვა: შიდა შენიშვნები კლიენტზე | ჩვეულებრივი |
+| CRM | `crm.notes.create` | შენიშვნის დამატება: კლიენტი შენიშვნას ვერ ხედავს | ჩვეულებრივი |
+| CRM | `crm.notes.update` | შენიშვნის რედაქტირება: მხოლოდ საკუთარი | ჩვეულებრივი |
+| CRM | `crm.notes.delete` | შენიშვნის წაშლა: ნებისმიერი ავტორის; ჩანაწერი არქივში რჩება | ჩვეულებრივი |
+| მარკეტინგი | `marketing.view` | ნახვა: კამპანიები, შეთავაზებები, შაბლონები და მიტოვებული კალათები | ჩვეულებრივი |
+| მარკეტინგი | `marketing.campaigns.create` | კამპანიის შექმნა: მონახაზი; არაფერი იგზავნება | ჩვეულებრივი |
+| მარკეტინგი | `marketing.campaigns.update` | კამპანიის რედაქტირება: მხოლოდ მონახაზი, და არქივი | ჩვეულებრივი |
+| მარკეტინგი | `marketing.campaigns.schedule` | კამპანიის დაგეგმვა: გაგზავნა მითითებულ დროს | მგრძნობიარე |
+| მარკეტინგი | `marketing.campaigns.send` | კამპანიის გაგზავნა: მაშინვე, თანხმობის მქონე კლიენტებთან | მგრძნობიარე |
+| მარკეტინგი | `marketing.campaigns.cancel` | შეჩერება და გაუქმება: პაუზა, გაგრძელება და გაუქმება | ჩვეულებრივი |
+| მარკეტინგი | `marketing.campaigns.delete` | კამპანიის წაშლა: მხოლოდ მონახაზი | ჩვეულებრივი |
+| მარკეტინგი | `marketing.offers.manage` | პერსონალური შეთავაზებები: კლიენტისთვის ან სეგმენტისთვის | ჩვეულებრივი |
+| მარკეტინგი | `marketing.templates.manage` | შაბლონების მართვა: კამპანიის ტექსტის ნიმუშები | ჩვეულებრივი |
+| მარკეტინგი | `marketing.reports.view` | შედეგების ნახვა: კამპანიების შედეგი და გამოყენება | ჩვეულებრივი |
+| მარკეტინგი | `marketing.reports.export` | შედეგების ექსპორტი: CSV და XLSX | მგრძნობიარე |
+| სისტემა | `system.view` | მდგომარეობის ნახვა: ბაზა, ფონური სამუშაოები, რიგი, გადახდის ინტეგრაცია და ვერსია | მგრძნობიარე |
 
 ### 6.8 დადასტურების პოლიტიკა
 ერთადერთი წყაროა `backend/services/confirmation.js`. დონე სერვერზე განისაზღვრება. პაროლი იმავე მოთხოვნას მოჰყვება და მომავალზე არ ვრცელდება. „ფანჯარა" პანელის გაფრთხილებაა და არა დაცვა.
@@ -519,7 +555,7 @@ sequenceDiagram
 | `order-status-update` | ფანჯარა გაუქმებისას |
 | `return-status-update` | ფანჯარა უარყოფისა და გაუქმებისას |
 | `payment-method-update` | ფანჯარა გამორთვისას |
-| `store-settings-section-update` | ფანჯარა ფუნქციებსა და ტექნიკურ რეჟიმზე |
+| `store-settings-section-update` | ფანჯარა ფუნქციებზე, ტექნიკურ რეჟიმსა და მარკეტინგზე |
 | `customer-status-update` | ფანჯარა გათიშვისას |
 | `admin-user-password-expire` | დადასტურების ფანჯარა |
 | `admin-auth-device-revoke` | დადასტურების ფანჯარა |
@@ -553,8 +589,19 @@ sequenceDiagram
 | `homepage-publish` | დადასტურების ფანჯარა |
 | `homepage-restore` | დადასტურების ფანჯარა |
 | `media-delete` | დადასტურების ფანჯარა |
+| `crm-tag-delete` | დადასტურების ფანჯარა |
+| `crm-segment-delete` | დადასტურების ფანჯარა |
+| `crm-note-delete` | დადასტურების ფანჯარა |
+| `marketing-offer-delete` | დადასტურების ფანჯარა |
+| `marketing-template-delete` | დადასტურების ფანჯარა |
+| `marketing-campaign-delete` | დადასტურების ფანჯარა |
+| `crm-tag-bulk-assign` | დადასტურების ფანჯარა |
+| `marketing-campaign-send` | დადასტურების ფანჯარა |
+| `marketing-campaign-schedule` | დადასტურების ფანჯარა |
+| `marketing-campaign-resume` | დადასტურების ფანჯარა |
+| `marketing-campaign-cancel` | დადასტურების ფანჯარა |
 
-დადასტურება არ სჭირდება: `admin-auth-logout`, `product-create`, `product-update`, `category-create`, `category-update`, `brand-create`, `brand-update`, `banner-create`, `banner-update`, `campaign-create`, `campaign-update`, `promo-code-create`, `promo-code-update`, `bundle-create`, `bundle-update`, `shipping-method-create`, `shipping-method-update`, `shipping-location-create`, `shipping-location-update`, `pickup-location-create`, `pickup-location-update`, `return-reason-create`, `return-reason-update`, `faq-create`, `faq-update`, `product-sku-generate`, `inventory-threshold-update`, `inventory-settings-update`, `product-import-validate`, `category-reorder`, `image-upload`, `review-moderate`, `order-shipping-update`, `order-assign`, `order-note-create`, `order-bulk-assign`, `transaction-sync`, `return-note-create`, `return-exchange-quote`, `admin-notification-read`, `notification-template-update`, `notification-template-preview`, `notification-delivery-retry`, `page-create`, `page-update`, `homepage-update`, `media-upload`, `media-update`, `media-status-update`, `store-settings-update`.
+დადასტურება არ სჭირდება: `admin-auth-logout`, `product-create`, `product-update`, `category-create`, `category-update`, `brand-create`, `brand-update`, `banner-create`, `banner-update`, `campaign-create`, `campaign-update`, `promo-code-create`, `promo-code-update`, `bundle-create`, `bundle-update`, `shipping-method-create`, `shipping-method-update`, `shipping-location-create`, `shipping-location-update`, `pickup-location-create`, `pickup-location-update`, `return-reason-create`, `return-reason-update`, `faq-create`, `faq-update`, `product-sku-generate`, `inventory-threshold-update`, `inventory-settings-update`, `product-import-validate`, `category-reorder`, `image-upload`, `review-moderate`, `order-shipping-update`, `order-assign`, `order-note-create`, `order-bulk-assign`, `transaction-sync`, `return-note-create`, `return-exchange-quote`, `admin-notification-read`, `notification-template-update`, `notification-template-preview`, `notification-delivery-retry`, `page-create`, `page-update`, `homepage-update`, `media-upload`, `media-update`, `media-status-update`, `store-settings-update`, `crm-tag-create`, `crm-tag-update`, `crm-segment-create`, `crm-segment-update`, `crm-note-create`, `crm-note-update`, `marketing-offer-create`, `marketing-offer-update`, `marketing-template-create`, `marketing-template-update`, `marketing-campaign-create`, `marketing-campaign-update`, `crm-tag-assign`, `crm-segment-preview`, `crm-segment-recalculate`, `marketing-campaign-preview`, `marketing-campaign-pause`, `marketing-campaign-archive`.
 
 მგრძნობიარეა როლი, რომელსაც თუნდაც ერთი „მგრძნობიარე" ან „უსაფრთხოების" უფლება აქვს; პრივილეგირებულია ადმინისტრატორი და როლი, რომელიც თანამშრომლებს მართავს.
 
@@ -644,7 +691,7 @@ TTL ნიშნავს, რომ ჩანაწერი ვადის �
 | `bundles` | `Bundle` | კომპლექტი | `products` |
 | `notification_events` | `NotificationEvent` | მოვლენა რიგში (outbox) | `key` უნიკალური; `status + nextAttemptAt`; `updatedAt` TTL |
 | `notification_deliveries` | `NotificationDelivery` | წერილისა და SMS-ის გაგზავნა | `key` უნიკალური; `status + nextAttemptAt`; `createdAt ↓`; `order` |
-| `notifications` | `Notification` | შეტყობინება აპლიკაციაში | `key` უნიკალური; `createdAt` TTL; `user + createdAt ↓`; `user + readAt`; `audience + permission + createdAt ↓` |
+| `notifications` | `Notification` | შეტყობინება აპლიკაციაში | `key` უნიკალური; `audience + createdAt`; `user + createdAt ↓`; `user + readAt`; `audience + permission + createdAt ↓` |
 | `notification_templates` | `NotificationTemplate` | შეცვლილი შაბლონი | `event + channel` უნიკალური |
 | `storesettings` | `StoreSettings` | მაღაზიის პარამეტრები (ერთი ჩანაწერი) | `key` უნიკალური |
 | `pages` | `Page` | გვერდი: მონახაზი და გამოქვეყნებული | `slug` უნიკალური |
@@ -654,6 +701,17 @@ TTL ნიშნავს, რომ ჩანაწერი ვადის �
 | `banners` | `Banner` | ბანერი | - |
 | `images` | `Image` | სურათის WebP ასლები | `hash` უნიკალური; `visibility + status + createdAt ↓`; `expiresAt` TTL |
 | `image_originals` | `ImageOriginal` | ატვირთული ორიგინალი | - |
+| `customer_tags` | `CustomerTag` | ჭდე | `name` უნიკალური |
+| `customer_segments` | `CustomerSegment` | სეგმენტი და წესები | `name` უნიკალური; `key` უნიკალური |
+| `customer_notes` | `CustomerNote` | შიდა შენიშვნა | `user + archivedAt + createdAt ↓` |
+| `consent_records` | `ConsentRecord` | თანხმობის ისტორია | `user + at ↓` |
+| `cart_recoveries` | `CartRecovery` | მიტოვებული კალათა | `user + cartUpdatedAt` უნიკალური; `status + createdAt ↓` |
+| `product_alerts` | `ProductAlert` | პროდუქტის შეხსენება | `user + product + variantId + kind` უნიკალური სანამ მოქმედია; `status + kind + product` |
+| `marketing_campaigns` | `MarketingCampaign` | კამპანია | `status + scheduledAt`; `archivedAt + createdAt ↓` |
+| `campaign_recipients` | `CampaignRecipient` | კამპანიის მიმღები | `campaign + user` უნიკალური; `user + createdAt ↓` |
+| `marketing_templates` | `MarketingTemplate` | კამპანიის შაბლონი | `name` უნიკალური |
+| `promo_claims` | `PromoClaim` | კლიენტზე ლიმიტირებული კოდის საკეტი | - |
+| `job_states` | `JobState` | ფონური სამუშაოს მდგომარეობა | - |
 
 ### 7.2 მნიშვნელოვანი ველები
 
@@ -672,7 +730,8 @@ TTL ნიშნავს, რომ ჩანაწერი ვადის �
 |---|---|
 | შეკვეთა, ტრანზაქცია, თანხის დაბრუნება, მოთხოვნა, აუდიტი, მარაგის ისტორია | უვადოდ |
 | კოდები, შესვლის ეტაპები, სესიები | ვადის გასვლამდე (TTL) |
-| შეტყობინება აპლიკაციაში | 365 დღე |
+| შეტყობინებები საიტზე | 365 დღე, იცვლება პარამეტრებში; ძველს ყოველდღიური სამუშაო შლის. წინა ვერსიის შეტყობინება არ იშლება |
+| თანხმობის ისტორია, შიდა შენიშვნა, კამპანიის შედეგი | შეუზღუდავად |
 | დამუშავებული მოვლენა | 180 დღე |
 | ბანკის შეტყობინების კვალი | 90 დღე |
 | იმპორტის გაუქმების მონაცემი | 30 დღე შესრულებიდან |
@@ -840,7 +899,7 @@ flowchart TD
 ### 10.5 გაგზავნის ისტორია, იდემპოტენტურობა, განმეორება
 - ყოველ მოვლენასა და გაგზავნას უნიკალური გასაღები აქვს: იგივე წერილი მეორედ არ იქმნება.
 - ჩანაწერს ერთდროულად ერთი დამმუშავებელი იღებს (2 წუთი).
-- მაქსიმუმ 5 მცდელობა. არასწორი მისამართი და გაუმართავი პროვაიდერი არ მეორდება.
+- ნაგულისხმევად მაქსიმუმ 5 მცდელობა (პარამეტრებში 1-10), მზარდი პაუზით. არასწორი მისამართი და გაუმართავი პროვაიდერი არ მეორდება. ხელით გამეორებას საკუთარი უფლება სჭირდება და შეზღუდულია.
 - ისტორიაში მიმღები დაფარულია; ტექსტი არ ინახება.
 
 ## 11. შიგთავსის მართვა
@@ -852,7 +911,7 @@ flowchart TD
 სექციები მონახაზად იცვლება და ერთად ქვეყნდება. ტიპები: ბანერები, კატეგორიები, პროდუქტები, კამპანიები, ბრენდები, სურათი, უპირატესობები, ინფორმაცია. სანამ პირველად არ გამოქვეყნდება, საიტი ძველ განლაგებას აჩვენებს.
 
 ### 11.3 სისტემის პარამეტრები
-სექციები: კონტაქტი, მაღაზია, შეკვეთა, დაბრუნება, ფუნქციები, ტექნიკური რეჟიმი. თითოს საკუთარი უფლება აქვს. გაშვებულ პროცესში ცვლილება მაშინვე მოქმედებს, სხვა პროცესში 15 წამში.
+სექციები: კონტაქტი, მაღაზია, შეკვეთა, დაბრუნება, ფუნქციები, ტექნიკური რეჟიმი, შეტყობინებების გაგზავნა, CRM, მარკეტინგი. თითოს საკუთარი უფლება აქვს. გაშვებულ პროცესში ცვლილება მაშინვე მოქმედებს, სხვა პროცესში 15 წამში.
 
 ### 11.4 მედიის ბიბლიოთეკა
 - ფორმატი შიგთავსიდან დგინდება: JPG, PNG, WebP, GIF, AVIF; 12 მბ-მდე, გვერდი 16-12 000 პიქსელი. SVG არ მიიღება.
@@ -1210,12 +1269,96 @@ flowchart TD
 | `PUT /faq-update/:id` | კითხვა: შეცვლა | პანელი | თანამშრომელი | `faq.update` ან `faq.activate` ან `faq.deactivate` |
 | `DELETE /faq-delete/:id` | კითხვა: წაშლა | პანელი | თანამშრომელი | `faq.delete` |
 
+**ანალიტიკა**
+
+| მეთოდი და მისამართი | დანიშნულება | აპლიკაცია | სესია | უფლება |
+| --- | --- | --- | --- | --- |
+| `GET /analytics-overview` | პერიოდის მთავარი მაჩვენებლები შედარებით | პანელი | თანამშრომელი | `analytics.view` |
+| `GET /analytics-sales` | გაყიდვები, ფასდაკლებები, დაბრუნებები, მიწოდების შემოსავალი და საშუალო შეკვეთა | პანელი | თანამშრომელი | `analytics.sales.view` |
+| `GET /analytics-orders` | შეკვეთები დროის, საათის, სტატუსისა და გაუქმების მიზეზის მიხედვით | პანელი | თანამშრომელი | `analytics.sales.view` |
+| `GET /analytics-products` | პროდუქტების, ვარიანტების, კატეგორიების ან ბრენდების გაყიდვები; view=unsold აჩვენებს გაუყიდავს | პანელი | თანამშრომელი | `analytics.products.view` |
+| `GET /analytics-customers` | პერიოდის მყიდველები. სახელი და ელ. ფოსტა მხოლოდ customers.view უფლებით | პანელი | თანამშრომელი | `analytics.customers.view` |
+| `GET /analytics-payments` | გადახდის მცდელობები, წარმატების წილი, მეთოდები და დაბრუნებები | პანელი | თანამშრომელი | `analytics.payments.view` |
+| `GET /analytics-delivery` | მიწოდების მეთოდები, ლოკაციები და დრო | პანელი | თანამშრომელი | `analytics.delivery.view` |
+| `GET /analytics-returns` | დაბრუნების მოთხოვნები, მიზეზები და პროდუქტები | პანელი | თანამშრომელი | `analytics.returns.view` |
+| `GET /analytics-export` | ანგარიშის ფაილი, CSV ან XLSX, მაქსიმუმ 20 000 სტრიქონი. საჭიროა ანგარიშის განყოფილების უფლებაც | პანელი | თანამშრომელი | `analytics.export` |
+
+**CRM**
+
+| მეთოდი და მისამართი | დანიშნულება | აპლიკაცია | სესია | უფლება |
+| --- | --- | --- | --- | --- |
+| `GET /crm-customer-details/:id` | კლიენტის ბარათი: შესყიდვები, ჭდეები, სეგმენტები, თანხმობა, დაბრუნებები, შეტყობინებები. ნაწილები უფლების მიხედვით ჩანს | პანელი | თანამშრომელი | `crm.customers.details.view` |
+| `GET /crm-customer-search` | კლიენტის პოვნა არჩევისთვის, მაქსიმუმ 10 | პანელი | თანამშრომელი | `customers.view` |
+| `GET /crm-tag-list` | ჭდეები და კლიენტების რაოდენობა | პანელი | თანამშრომელი | `crm.view` |
+| `POST /crm-tag-create` | ჭდის დამატება | პანელი | თანამშრომელი | `crm.tags.manage` |
+| `PUT /crm-tag-update/:id` | ჭდის შეცვლა | პანელი | თანამშრომელი | `crm.tags.manage` |
+| `DELETE /crm-tag-delete/:id` | გამოუყენებელი ჭდის წაშლა | პანელი | თანამშრომელი | `crm.tags.manage` |
+| `PUT /crm-tag-assign/:id` | ერთი კლიენტის ჭდეების დამატება და მოხსნა (:id კლიენტია) | პანელი | თანამშრომელი | `crm.tags.assign` |
+| `POST /crm-tag-bulk-assign` | ჭდე რამდენიმე კლიენტზე. ჯერ preview, შემდეგ expected რაოდენობით | პანელი | თანამშრომელი | `crm.tags.assign` |
+| `GET /crm-segment-list` | სეგმენტები; options=true ამატებს ხელმისაწვდომ წესებს | პანელი | თანამშრომელი | `crm.view` |
+| `GET /crm-segment-details/:id` | ერთი სეგმენტი და მისი წევრები | პანელი | თანამშრომელი | `crm.segments.manage` |
+| `POST /crm-segment-preview` | შესაბამისი კლიენტების დათვლა შენახვის გარეშე | პანელი | თანამშრომელი | `crm.segments.manage` |
+| `POST /crm-segment-create` | დინამიკური ან ხელით შედგენილი სეგმენტის შექმნა | პანელი | თანამშრომელი | `crm.segments.manage` |
+| `PUT /crm-segment-update/:id` | სეგმენტის შეცვლა. revision პარალელური რედაქტირებისგან იცავს | პანელი | თანამშრომელი | `crm.segments.manage` |
+| `DELETE /crm-segment-delete/:id` | სეგმენტის წაშლა, თუ შეთავაზება ან მოქმედი კამპანია მას არ იყენებს | პანელი | თანამშრომელი | `crm.segments.manage` |
+| `POST /crm-segment-recalculate/:id` | სეგმენტის თავიდან დათვლა | პანელი | თანამშრომელი | `crm.view` |
+| `GET /crm-segment-customer-list/:id` | სეგმენტის კლიენტები | პანელი | თანამშრომელი | `crm.view`, `customers.view` |
+| `GET /crm-note-list/:id` | კლიენტის შიდა შენიშვნები (:id კლიენტია) | პანელი | თანამშრომელი | `crm.notes.view` |
+| `POST /crm-note-create/:id` | შიდა შენიშვნის დამატება (:id კლიენტია) | პანელი | თანამშრომელი | `crm.notes.create` |
+| `PUT /crm-note-update/:id` | საკუთარი შენიშვნის შეცვლა; წინა ტექსტი ისტორიაში რჩება | პანელი | თანამშრომელი | `crm.notes.update` |
+| `DELETE /crm-note-delete/:id` | შენიშვნის არქივში გადატანა | პანელი | თანამშრომელი | `crm.notes.delete` |
+
+**მარკეტინგი**
+
+| მეთოდი და მისამართი | დანიშნულება | აპლიკაცია | სესია | უფლება |
+| --- | --- | --- | --- | --- |
+| `GET /marketing-consent-details` | შესული კლიენტის მარკეტინგული თანხმობა | მაღაზია | კლიენტი | - |
+| `PUT /marketing-consent-update` | თანხმობის შეცვლა. გასაღებები: inApp, email, sms, promotional, availability, priceDrop | მაღაზია | კლიენტი | - |
+| `POST /marketing-unsubscribe` | ერთი არხის გამორთვა შეტყობინების ხელმოწერილი ბმულით, შესვლის გარეშე | მაღაზია | - | - |
+| `GET /offer-list` | შესული კლიენტის პირადი შეთავაზებები | მაღაზია | კლიენტი | - |
+| `GET /product-alert-list` | კლიენტის მოქმედი შეხსენებები | მაღაზია | კლიენტი | - |
+| `POST /product-alert-create` | მარაგში დაბრუნების ან ფასის შემცირების შეხსენება. consent: კლიენტის ახლახან მონიშნული არხები | მაღაზია | კლიენტი | - |
+| `DELETE /product-alert-delete/:id` | საკუთარი შეხსენების გაუქმება | მაღაზია | კლიენტი | - |
+| `GET /marketing-overview` | თანხმობების რაოდენობა, მოქმედი კამპანიები, კალათები, შეხსენებები და არხების მდგომარეობა | პანელი | თანამშრომელი | `marketing.view` |
+| `GET /marketing-offer-list` | პირადი შეთავაზებები და მათი გამოყენება | პანელი | თანამშრომელი | `marketing.view` |
+| `POST /marketing-offer-create` | პირადი შეთავაზების შექმნა კლიენტებისთვის ან სეგმენტებისთვის | პანელი | თანამშრომელი | `marketing.offers.manage` |
+| `PUT /marketing-offer-update/:id` | შეთავაზების შეცვლა | პანელი | თანამშრომელი | `marketing.offers.manage` |
+| `DELETE /marketing-offer-delete/:id` | გამოუყენებელი შეთავაზების წაშლა | პანელი | თანამშრომელი | `marketing.offers.manage` |
+| `GET /marketing-template-list` | შეტყობინების შაბლონები | პანელი | თანამშრომელი | `marketing.view` |
+| `POST /marketing-template-create` | შაბლონის შექმნა | პანელი | თანამშრომელი | `marketing.templates.manage` |
+| `PUT /marketing-template-update/:id` | შაბლონის შეცვლა; არსებულ კამპანიას საკუთარი ტექსტი რჩება | პანელი | თანამშრომელი | `marketing.templates.manage` |
+| `DELETE /marketing-template-delete/:id` | შაბლონის წაშლა | პანელი | თანამშრომელი | `marketing.templates.manage` |
+| `GET /marketing-campaign-list` | კამპანიები | პანელი | თანამშრომელი | `marketing.view` |
+| `GET /marketing-campaign-details/:id` | ერთი კამპანია და მისი შედეგი | პანელი | თანამშრომელი | `marketing.view` |
+| `GET /marketing-campaign-recipient-list/:id` | კამპანიის მიმღებები და გაგზავნის მდგომარეობა | პანელი | თანამშრომელი | `customers.view`, `marketing.view` |
+| `POST /marketing-campaign-create` | მონახაზის შექმნა | პანელი | თანამშრომელი | `marketing.campaigns.create` |
+| `PUT /marketing-campaign-update/:id` | მონახაზის შეცვლა | პანელი | თანამშრომელი | `marketing.campaigns.update` |
+| `POST /marketing-campaign-preview/:id` | თანხმობის მქონე მიმღებების დათვლა და არხის დაკეტვის მიზეზი | პანელი | თანამშრომელი | `marketing.view` |
+| `POST /marketing-campaign-send/:id` | გაგზავნის დაწყება. expected გადახედვის რაოდენობას უნდა ემთხვეოდეს | პანელი | თანამშრომელი | `marketing.campaigns.send` |
+| `POST /marketing-campaign-schedule/:id` | გაგზავნის დაგეგმვა | პანელი | თანამშრომელი | `marketing.campaigns.schedule` |
+| `POST /marketing-campaign-pause/:id` | დაგეგმილი ან მიმდინარე კამპანიის შეჩერება | პანელი | თანამშრომელი | `marketing.campaigns.cancel` |
+| `POST /marketing-campaign-resume/:id` | შეჩერებული კამპანიის გაგრძელება | პანელი | თანამშრომელი | `marketing.campaigns.cancel` |
+| `POST /marketing-campaign-cancel/:id` | კამპანიის გაუქმება; რიგში მყოფი შეტყობინებები აღარ იგზავნება | პანელი | თანამშრომელი | `marketing.campaigns.cancel` |
+| `POST /marketing-campaign-archive/:id` | დასრულებული კამპანიის არქივში გადატანა | პანელი | თანამშრომელი | `marketing.campaigns.update` |
+| `DELETE /marketing-campaign-delete/:id` | მონახაზის წაშლა | პანელი | თანამშრომელი | `marketing.campaigns.delete` |
+| `GET /marketing-cart-list` | მიტოვებული კალათები და შეჯამება | პანელი | თანამშრომელი | `marketing.view` |
+| `GET /marketing-alert-list` | შეხსენებები პროდუქტების მიხედვით | პანელი | თანამშრომელი | `marketing.view` |
+| `GET /marketing-report` | პერიოდში დაწყებული კამპანიების შედეგი | პანელი | თანამშრომელი | `marketing.reports.view` |
+| `GET /marketing-report-export` | იგივე შედეგი ფაილად | პანელი | თანამშრომელი | `marketing.reports.export` |
+
+**სისტემის მდგომარეობა**
+
+| მეთოდი და მისამართი | დანიშნულება | აპლიკაცია | სესია | უფლება |
+| --- | --- | --- | --- | --- |
+| `GET /system-health` | ბაზა, ფონური სამუშაოები, შეტყობინებები, გადახდები, პროქსი და ვერსია. საიდუმლო მნიშვნელობებს არ აბრუნებს | პანელი | თანამშრომელი | `system.view` |
+
 ## 13. ბიზნეს-წესები
 
 ### 13.1 ფასი და ფასდაკლება
 - ფასდაკლება პროდუქტის ფასში იწერება: `price` მიმდინარეა, `oldPrice` ძველი. კამპანია ფასს არ ცვლის.
 - კომპლექტის ფასდაკლება მოქმედებს, როცა მისი ყველა პროდუქტი კალათაშია; ერთი ერთეული ერთ კომპლექტში მონაწილეობს, უპირატესია მეტი პროცენტი.
-- პრომოკოდი: პროცენტი, თანხა ან უფასო მიწოდება; მინიმალური ჯამი, მაქსიმალური ფასდაკლება, საერთო და ერთი მომხმარებლის ლიმიტი, ვადა. ერთ შეკვეთაზე ერთი კოდი.
+- პრომოკოდი: პროცენტი, თანხა ან უფასო მიწოდება; მინიმალური ჯამი, მაქსიმალური ფასდაკლება, საერთო და ერთი მომხმარებლის ლიმიტი, ვადა.
+- აქცია შეიძლება შეიზღუდოს პროდუქტით, კატეგორიით, ბრენდით, მინიმალური რაოდენობით, პირველი შეკვეთით, კლიენტით ან სეგმენტით და იმოქმედოს კოდის გარეშეც. შეკვეთაზე ერთი კოდია; რამდენიმე წესი ერთად მოქმედებს მხოლოდ მაშინ, როცა ყველა უშვებს, პრიორიტეტის რიგით. პირადი შეთავაზება ანგარიშზე მიბმული აქციაა.
 - თუ პარამეტრებში „პრომოკოდი, კამპანია და კომპლექტი" გამორთულია, არცერთი არ მოქმედებს.
 
 ### 13.2 მიწოდება
@@ -1470,6 +1613,7 @@ npm test
 | ბრძანება | რას აკეთებს | უკან დაბრუნება |
 |---|---|---|
 | `npm run migrate:commerce` | ლოკაციები, მიწოდების და გადახდის მეთოდები, გვერდები, კითხვები, დაბრუნების მიზეზები - მხოლოდ ცარიელ კოლექციებში | ახალი კოლექციების გასუფთავება |
+| `npm run migrate:business` | ანალიტიკის, CRM-ისა და მარკეტინგის ინდექსები და პარამეტრები; ცვლის შეტყობინებების ავტომატურ წაშლას | `--rollback`; იხ. [ბიზნესის მართვის რელიზი](Arigato_Business_Release_KA.md#13-მიგრაცია) |
 | `npm run migrate:roles` | საწყისი როლები და `roleId` | სარეზერვო ასლი |
 | `npm run migrate:catalog` | SKU-ს რეესტრი, ძიების ველები | სარეზერვო ასლი |
 | `npm run migrate:legacy` | ძველი სქემის ველები | `--rollback` |
@@ -1562,7 +1706,8 @@ sequenceDiagram
 | `503 MFA_UNAVAILABLE` | `STAFF_MFA_ENCRYPTION_KEY` აკლია ან არასწორია | ცვლადის დაყენება და გადატვირთვა |
 | 2FA-ს კოდი არ მიიღება | ტელეფონის საათი აცდენილია ან კოდი უკვე გამოყენებულია | საათის ავტომატური სინქრონიზაცია, შემდეგი კოდი |
 | CORS შეცდომა ბრაუზერში | `CLIENT_URL` ან `ADMIN_URL` ზუსტად არ ემთხვევა მისამართს | ცვლადის შესწორება |
-| `429 RATE_LIMITED` ყველასთვის | `TRUST_PROXY` არ არის მითითებული | `TRUST_PROXY=1` |
+| `429 RATE_LIMITED` ყველასთვის ან პირადი მისამართები აუდიტში | `TRUST_PROXY` არ არის მითითებული ან მცირეა | ზუსტი რიცხვი ჩანს „სისტემის მდგომარეობაში“ |
+| კამპანია ელ. ფოსტით არ იგზავნება | `MARKETING_DELIVERY` ან პარამეტრი გამორთულია | საჭიროა ორივე; მათ გარეშე მხოლოდ საიტის შეტყობინება მუშაობს |
 | `Transaction numbers are only allowed on a replica set` | MongoDB replica set არ არის | `rs.initiate()` ან Atlas |
 | ბაზასთან კავშირი არ არის | არასწორი `MONGO_URI` ან IP აკრძალულია Atlas-ში | მისამართისა და Network Access-ის შემოწმება |
 | ბარათით გადახდა არ ჩანს | `CARD_PAYMENTS_ENABLED`, ბანკის მონაცემი ან მეთოდი გამორთულია | გადახდის მეთოდების გვერდზე მიზეზი ჩანს |
@@ -1578,7 +1723,7 @@ sequenceDiagram
 - SMS პროვაიდერი არ არის დაკავშირებული: production-ში ახალი ნომერი ვერ დადასტურდება და ახალი კლიენტი ვერ შეუკვეთავს.
 - რეალური ბანკის ადაპტერები ბანკის გარემოში არ შემოწმებულა; თანხის ავტომატური დაბრუნება მხოლოდ სატესტო რეჟიმშია.
 - ექსპორტის ფაილების სვეტებისა და აუდიტის ჩანაწერების დეტალების ნაწილი მხოლოდ ქართულადაა.
-- კლიენტების სია ერთ პასუხად იტვირთება, გვერდების გარეშე.
+- პროდუქტის თვითღირებულება არ ინახება, ამიტომ პანელი მარჟასა და მოგებას არ აჩვენებს.
 - სურათები ბაზაში ინახება და მის მოცულობას ზრდის.
 - შეტყობინებების რიგი და ვადის შემოწმება backend-ის პროცესშია: თუ უფასო სერვერი იძინებს, სამუშაო გაღვიძებისას გრძელდება.
 - მოთხოვნების ლიმიტი ერთი პროცესის მეხსიერებაშია.
@@ -1592,7 +1737,7 @@ sequenceDiagram
 |---|---|
 | backend-ის ორი ან მეტი პროცესი | ლიმიტებისა და ქეშის საერთო საცავი (მაგ. Redis); რიგი და ვადა უკვე უსაფრთხოა ბაზის საკეტით |
 | ბევრი სურათი | ობიექტების საცავი და CDN `mediaStorage.js`-ის გავლით |
-| ათასობით კლიენტი | კლიენტების სიის გვერდებად დაყოფა სერვერზე |
+| ასიათასობით შეკვეთა | ანალიტიკისთვის წინასწარ დათვლილი დღიური ჯამები |
 | ათიათასობით პროდუქტი | ცალკე საძიებო სერვისი ან Atlas Search |
 | მეტი წერილი | გაგზავნის ცალკე პროცესი იმავე კოლექციებით |
 
@@ -1620,3 +1765,7 @@ sequenceDiagram
 | 14 | მისამართის შეცვლისას მეთოდი ჩუმად არ იცვლება | მყიდველმა ფასის ცვლილება უნდა დაინახოს | მიუწვდომელი მეთოდი ჩანს და ახალი აირჩევა |
 | 15 | მიგრაცია იდემპოტენტური და ერთ ტრანზაქციად | ნახევრად შესრულებული კონფიგურაცია საშიშია | ხელახალი გაშვება დუბლიკატს არ ქმნის |
 | 16 | ფორმატირებულ ტექსტში სურათის მისამართი ფარდობითია | API-ს მისამართი შეიძლება შეიცვალოს | აპლიკაცია სრულ მისამართს ჩვენებისას აგებს |
+| 17 | ანალიტიკა მოთხოვნისას ითვლება შეკვეთებიდან და ტრანზაქციებიდან | მაჩვენებლების მეორე საცავი ჟურნალს დასცდებოდა | გრძელი პერიოდი უფრო ნელია; პერიოდი შეზღუდულია |
+| 18 | პირადი შეთავაზება პრომოკოდის ნაირსახეობაა | ყველა ფასდაკლებას ერთი ადგილი ითვლის | შეთავაზება თავისით ჩანს და გასაზიარებელი კოდი არ აქვს |
+| 19 | მარკეტინგული გაგზავნა იკეტება გარემოშიც და პარამეტრებშიც | ერთმა შეცდომამ ათასობით წერილი არ უნდა გააგზავნოს | საჭიროა ორივეს ჩართვა |
+| 20 | ახალი უფლება მხოლოდ ადმინისტრატორს აქვს | მოქმედი როლი შეუმჩნევლად არ უნდა გაფართოვდეს | ადმინისტრატორი ხელით ანიჭებს |

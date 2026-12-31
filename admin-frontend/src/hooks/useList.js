@@ -24,9 +24,11 @@ export const useList = (endpoint, empty, { limit = 20, map = (data) => data } = 
     }, 300);
     return () => clearTimeout(timer);
   }, [filters, query]);
+  useEffect(() => setPage(1), [endpoint]);
   const request = useRequest((signal) => api.get(endpoint, { params: { ...cleanParams(query), page, limit }, signal }).then((r) => map(r.data)), JSON.stringify([endpoint, query, page, limit]), { keep: true });
   return {
     ...request, filters, page, setPage,
+    patch: (changes) => setFilters((f) => ({ ...f, ...changes })),
     set: (key, value) => setFilters((f) => ({ ...f, [key]: value })),
     reset: () => setFilters({ ...empty }),
     active: Object.keys(empty).some((k) => String(filters[k] ?? '') !== String(empty[k] ?? '')),

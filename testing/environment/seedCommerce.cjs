@@ -425,8 +425,9 @@ module.exports = async ({ req, PASSWORD, api }) => {
   await as('POST', `return-exchange-create/${r3._id}`, { items: [line('sneakers', 1, 1)], paymentMethod: 'cod', expectedDifference: 0, stepUp });
   await completed(main, [line('headphones', 2), line('t-shirt', 1, 1)]); // free to use for trying a new return
 
+  const business = await require('./seedBusiness.cjs')({ req, PASSWORD, as, call, signCustomerToken, cities, section, main, nino, giorgi });
   await req('./services/notifications/outbox').processOutbox();
   await M('StaffSession').deleteMany({ staff: _id });
   await M('StaffUser').updateOne({ _id }, { $set: { mfaEnabled: false }, $unset: { mfaSecretEncrypted: 1, mfaLastCounter: 1 } }); // enrol normally on first sign-in
-  return { staff: ['operator@arigato.test'], customers: ['nino@arigato.test', 'giorgi@arigato.test'] };
+  return { staff: ['operator@arigato.test', ...business.staff], customers: ['nino@arigato.test', 'giorgi@arigato.test', `sample1-${business.customers}@arigato.test`] };
 };

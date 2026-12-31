@@ -1,6 +1,7 @@
 /* ==========================================================================
    Design tokens — Arigato
-   ნარინჯისფერზე (#FF6000) ტექსტი მუქია (6.4:1); თეთრი ვერ აკმაყოფილებს WCAG AA-ს
+   #FF6000 ბრენდის ფერია: ხაზი, ვარსკვლავი, მონიშვნა. ნარინჯისფერ ფონზე (ღილაკი, მრიცხველი, მონიშნული პუნქტი)
+   ტექსტი და ხატულა თეთრია, ამიტომ ფონი ოდნავ მუქია: --accent-fill და თეთრი 4.6:1 (WCAG AA)
    ========================================================================== */
 :root {
   --font: 'Manrope', 'Noto Sans Georgian', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -21,8 +22,10 @@
   --on-dark-2: #b9bdc6;
 
   --accent: #ff6000;
-  --accent-hover: #e65300;
-  --accent-text: #181818;
+  --accent-fill: #cc4b00;
+  --accent-hover: #b84300;
+  --accent-active: #a33b00;
+  --accent-text: #ffffff; /* მხოლოდ --accent-fill, -hover და -active ფონზე */
   --accent-ink: #b84500; /* ნარინჯისფერი ტექსტი ღია ფონზე */
   --accent-soft: #fff0e6;
 
@@ -73,7 +76,6 @@
   --muted: #a0a6b0;
 
   --dark: #101010;
-  --accent-hover: #ff7a29;
   --accent-ink: #ff9a5c;
   --accent-soft: rgba(255, 96, 0, 0.16);
 
@@ -192,9 +194,10 @@ p { margin: 0; }
 .btn:hover { border-color: var(--border-strong); background: var(--surface-2); }
 .btn:disabled { opacity: 0.5; cursor: not-allowed; transform: none; }
 
-.btn-primary { --btn-bg: var(--accent); --btn-fg: var(--accent-text); --btn-border: transparent; }
+.btn-primary { --btn-bg: var(--accent-fill); --btn-fg: var(--accent-text); --btn-border: transparent; }
 .btn-primary:hover { background: var(--accent-hover); border-color: transparent; }
-.btn-primary:disabled { box-shadow: none; background: var(--accent); }
+.btn-primary:active, .btn-primary[aria-pressed='true'], .btn-primary[aria-expanded='true'] { background: var(--accent-active); }
+.btn-primary:disabled { box-shadow: none; background: var(--accent-fill); opacity: 0.6; }
 
 .btn-dark { --btn-bg: var(--text); --btn-fg: var(--bg); --btn-border: transparent; }
 .btn-dark:hover { background: var(--text); border-color: transparent; opacity: 0.9; }
@@ -328,7 +331,7 @@ p { margin: 0; }
   transition: all var(--dur-fast) ease;
   flex-shrink: 0;
 }
-.checkbox input:checked + .box { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.checkbox input:checked + .box { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--accent-text); }
 .checkbox input:focus-visible + .box { box-shadow: var(--focus-ring); }
 
 .switch { display: inline-flex; align-items: center; gap: 12px; cursor: pointer; font-size: 14px; font-weight: 600; user-select: none; }
@@ -888,7 +891,7 @@ button.chip:hover { background: var(--surface-3); }
 .step { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
 .step .dot { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); font-size: 12px; font-weight: 700; transition: all var(--dur) var(--ease-out); }
 .step.active { color: var(--text); }
-.step.active .dot { background: var(--accent); color: var(--accent-text); }
+.step.active .dot { background: var(--accent-fill); color: var(--accent-text); }
 .step.done .dot { background: var(--success); color: var(--surface); }
 .steps .line { flex: 1; height: 2px; background: var(--border); border-radius: 2px; min-width: 12px; position: relative; overflow: hidden; }
 .steps .line.done::after { content: ''; position: absolute; inset: 0; background: var(--success); animation: progress 400ms var(--ease-out) both; transform-origin: left; }

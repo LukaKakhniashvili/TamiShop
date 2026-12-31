@@ -1,5 +1,5 @@
 // სტატიკურ ტექსტებში გრძელი ტირე (U+2014) აღარ გამოიყენება — ორივე საიტი და სერვერის ის შეტყობინებები, რომლებიც მათზე ჩანს.
-// კომენტარები, წერილების შაბლონები, ბრძანებები (utils/) და console.* შემოწმებაში არ შედის.
+// კომენტარები, ბრძანებები (utils/) და console.* შემოწმებაში არ შედის.
 const fs = require('fs');
 const path = require('path');
 const { test } = require('node:test');
@@ -10,7 +10,7 @@ const DASH = '\u2014';
 const SOURCES = [
   { dir: 'frontend', files: /\.(jsx?|html)$/ },
   { dir: 'admin-frontend', files: /\.(jsx?|html)$/ },
-  { dir: 'backend', files: /\.js$/, skip: /^backend\/(test|utils|services\/email)\// },
+  { dir: 'backend', files: /\.js$/, skip: /^backend\/(test|utils)\// },
 ];
 const walk = (dir) =>
   fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true }).flatMap((e) => {

@@ -34,6 +34,7 @@ const isolatedEnv = () => {
     CUSTOMER_ACCESS_GATE_ENABLED: 'false',
     ADMIN_ACCESS_GATE_ENABLED: 'false',
     EMAIL_DELIVERY: 'log',
+    MARKETING_DELIVERY: 'enabled', // safe only here: mail is captured and the SMS provider is a test one
     SMS_PROVIDER: 'test',
     OTP_TEST_MODE: 'true',
     CARD_PAYMENTS_ENABLED: 'true',

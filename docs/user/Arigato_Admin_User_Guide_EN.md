@@ -2,7 +2,7 @@
 
 | Document version | Last updated | Language |
 |---|---|---|
-| 1.0 | 2026-12-30 | English ([ქართული](Arigato_Admin_User_Guide_KA.md)) |
+| 1.1 | 2026-12-31 | English ([ქართული](Arigato_Admin_User_Guide_KA.md)) |
 
 This guide is for staff who work in the administration panel. No technical knowledge is needed. The data in the screenshots is invented. Technical details: [technical documentation](../technical/Arigato_Technical_Documentation_EN.md).
 
@@ -56,6 +56,13 @@ In the field tables "Yes" marks a required field.
 - [38. Audit log](#38-audit-log)
 - [39. Common errors](#39-common-errors)
 - [40. Frequently asked questions](#40-frequently-asked-questions)
+- [41. Analytics](#41-analytics)
+- [42. Customer card, tags and segments](#42-customer-card-tags-and-segments)
+- [43. Marketing](#43-marketing)
+  - [43.1 Personal offers](#431-personal-offers)
+  - [43.2 Campaigns](#432-campaigns)
+  - [43.3 Abandoned carts and product alerts](#433-abandoned-carts-and-product-alerts)
+- [44. System health](#44-system-health)
 
 ## 1. Staff login
 ![Panel sign-in page](images/admin-en/login.webp)
@@ -110,13 +117,13 @@ Lost your phone? At sign-in choose "Use a recovery code". Each code works once. 
 
 | Group | Sections |
 |---|---|
-| Dashboard | Summary numbers and quick links |
+| Dashboard | Summary numbers and quick links, Analytics |
 | Commerce | Orders, Transactions, Returns and refunds, Payment methods, Delivery methods, Delivery locations, Pickup locations |
 | Catalog | Products, Categories, Brands, Inventory, Import and export |
-| Customers | Customers, Reviews |
-| Marketing and content | Homepage, Banners, Campaigns, Promo codes, Bundles, Pages, FAQ, Media library |
+| Customers | Customers, Segments and tags, Marketing, Reviews |
+| Promotions and content | Homepage, Banners, Campaigns, Promo codes, Bundles, Pages, FAQ, Media library |
 | Communications | Notifications, Notification templates, Delivery history |
-| Administration | System settings, Staff, Roles and permissions, Audit log |
+| Administration | System settings, Staff, Roles and permissions, Audit log, System health |
 
 - Change the language with the "EN" or „ქარ" button in the top bar; the dark theme is next to it.
 - The bell shows new notifications: [26. Notifications](#26-notifications).
@@ -497,12 +504,13 @@ Pressing a notification opens the record. Mark as read affects only your own lis
 | Failed | All attempts are used |
 | Skipped | Turned off by the customer or the channel is not available |
 
-For a failed message press Retry. The same message does not reach the customer twice.
+For a failed message press Retry; one message can be retried by hand 5 times. Expired codes are never sent again. The filter separates order messages from marketing.
 
 ## 29. Customers
 **Where:** Customers → Customers. **Permission:** Customers: View, View details, Activate, Deactivate, Export (CSV).
 
-- The details show contacts, addresses and orders (if you may view orders).
+- The list has pages, a search, and filters by status, segment and tag. Orders and their value are shown if you may view orders.
+- The details show contacts, addresses and orders (if you may view orders). The full card is described in [42. Customer card, tags and segments](#42-customer-card-tags-and-segments).
 - "Deactivate account": the customer can no longer sign in; orders stay.
 - The export needs its own permission and is recorded in the audit log.
 
@@ -512,7 +520,7 @@ Staff cannot see or change a customer password: customers reset it themselves.
 Customers → Reviews. **Permission:** Reviews: View, Approve, Reject, Delete. Only published reviews appear in the store.
 
 ## 30. Promotions and promo codes
-**Where:** Marketing and content → Promo codes, Campaigns, Bundles. **Permission:** each section has its own: View, Create, Edit, Delete, Activate, Deactivate.
+**Where:** Promotions and content → Promo codes, Campaigns, Bundles. **Permission:** each section has its own: View, Create, Edit, Delete, Activate, Deactivate.
 
 | Promo code field | Required | Note |
 |---|---|---|
@@ -522,6 +530,11 @@ Customers → Reviews. **Permission:** Reviews: View, Approve, Reject, Delete. O
 | Minimum order, maximum discount | No | |
 | Usage limit; limit per customer | No | Empty means unlimited |
 | Start, end | No | Tbilisi time |
+| Applies without a code | No | The discount is added by itself when the conditions are met |
+| Products, categories, brands | No | The discount covers only these items. Empty means all |
+| Minimum quantity, first order only | No | |
+| Customers, segments | No | Only these customers can use it |
+| Can be combined, priority | No | Rules act together only when all of them allow it |
 
 - A **campaign** groups products on the Offers page with a timer. It does not change prices: set the discount on the product.
 - A **bundle** is at least 2 products with one percentage. The discount applies when all of them are in the cart.
@@ -590,6 +603,9 @@ The question (KA) and answer (KA) are required. Category, translation and displa
 | Returns | Period in days, stage, exchange, excluded products and categories | The rule is stored with each new order |
 | Features | Wishlist, reviews, promo codes, comparison, pickup, returns, notifications | A feature that is off disappears from the store, its data stays |
 | Maintenance | Message, start, end | The store closes temporarily; the panel keeps working |
+| Messages | Attempts, pause, messages per minute, how long in-app notifications are kept | All email and SMS |
+| Customers | After how many days a customer counts as inactive | Segments and the customer card |
+| CRM and marketing | External delivery, channels, abandoned cart, product alerts, message limit per customer | Everything is off until you turn it on |
 | Changes | Who changed what and when | View only |
 
 The card payment deadline is 15-1440 minutes, the bank transfer deadline 1-720 hours. After it the order is cancelled and stock is released.
@@ -670,3 +686,68 @@ It shows the staff member, time, action, object, result, and the previous and ne
 **Where can I see who changed a price?** In the audit log, in the details of the action.
 
 **Can I make a role inactive instead of deleting it?** Yes. Staff with that role lose access until it is active again.
+
+## 41. Analytics
+**Where:** Analytics. **Permission:** Analytics: a separate permission for each group of reports, and Export.
+
+1. Choose the period and, if you like, the comparison. The period stays in the address, so you can send the link.
+2. Open a tab: Overview, Sales, Orders, Products, Categories, Brands, Customers, Payments, Delivery, Returns or Reports.
+3. Press a table heading to sort. "Table" shows the figures of a chart.
+4. To save the report press CSV or XLSX (Excel).
+
+| Figure | How it is calculated |
+|---|---|
+| Orders and their value | Orders created in the period, by the day of the order |
+| Net sales | Goods sold after discounts, less refunded goods |
+| Average order | Value of paid orders divided by their number |
+| Refunds | Completed refunds by the day of completion |
+
+**Restriction:** the panel does not know the purchase cost of a product, so it shows no margin or profit. Customer names appear only if you may view customers. A file has at most 20,000 rows, and every export is recorded in the audit log.
+
+All formulas: [Business management release](../technical/Arigato_Business_Release_EN.md#21-definitions).
+
+## 42. Customer card, tags and segments
+**Where:** Customers → Customers → open a customer; Customers → Segments and tags. **Permission:** CRM: View, Full customer profile, tags, segments and notes.
+
+The card shows purchases, tags, segments, marketing consent, returns, personal offers and recent messages. You see only the parts you have permission for.
+
+- A **tag** is a label you give by hand, for example "VIP". In the customer list you can select several customers and assign a tag to all of them; the panel first shows how many will change.
+- A **segment** by conditions is filled by itself, for example "at least 3 purchases". A manual list changes only by hand. Press Preview to see the number of customers before you save.
+- An **internal note** is visible to staff only. You can edit only your own note; the previous text stays in its history.
+
+**Restriction:** a tag or segment that is in use cannot be deleted; make it inactive. The customer never sees tags, segments and notes, but still write politely and do not enter card numbers, passwords or health information.
+
+## 43. Marketing
+**Where:** Customers → Marketing. **Permission:** Marketing: a separate permission for each action.
+
+Marketing messages go only to customers who chose both the channel and the topic themselves. Staff cannot give consent for a customer.
+
+**Impact:** all channels and automations are off at first. An administrator turns them on in [35. System settings](#35-system-settings). Email and SMS must also be allowed on the server.
+
+### 43.1 Personal offers
+1. Open Personal offers and press New offer.
+2. Enter the name, discount, conditions and period, and choose customers or segments.
+3. Save. The customer sees the offer under My offers.
+
+An offer that was used cannot be deleted; turn it off.
+
+### 43.2 Campaigns
+1. Press New campaign, choose the channel, audience and text in both languages, and save the draft.
+2. Check the number of recipients and how many customers are skipped for lack of consent.
+3. Send now or choose a time. The panel asks you to confirm.
+
+| Action | Result |
+|---|---|
+| Pause | Sending stops; Resume continues with the remaining customers |
+| Cancel campaign | Messages still in the queue are not sent |
+| Archive | A finished campaign leaves the list, the results stay |
+
+**Restriction:** a message that was sent cannot be recalled. If the number of customers changed after the preview, the panel asks you to look again.
+
+### 43.3 Abandoned carts and product alerts
+A customer who agreed gets a reminder when a cart is left without an order. Reminders stop after an order, or when the cart changes or is emptied. Product alerts are requested by customers on the product page: when an item is back in stock or its price falls.
+
+## 44. System health
+**Where:** Administration → System health. **Permission:** System: View health.
+
+The page shows the state of the database, background jobs, messages, payments and the server. It only shows information: nothing can be changed here and no passwords or keys are displayed. If a job or the message queue has a warning, send the page to the system administrator.

@@ -24,6 +24,7 @@ const { getStoreSettings, storeConfig } = require('../services/storeSettings');
 const { loadFaq } = require('./contentController');
 const { auditDiff } = require('../utils/auditDiff');
 const { productsByIds } = require('./productController');
+const { RULE_FIELDS, RULE_CLEAN, validateRule } = require('./marketingController');
 
 const bool = (v) => v === true || v === 'true';
 const ids = (v) => [...new Set((Array.isArray(v) ? v : []).map((x) => String(x?._id || x)).filter(isId))];
@@ -69,8 +70,14 @@ const promotionAdmin = crud(Promotion, {
 
 const promoCodeAdmin = crud(PromoCode, {
   module: 'promo-codes',
-  fields: ['code', 'description', 'type', 'value', 'minOrderTotal', 'maxDiscount', 'usageLimit', 'usageLimitPerCustomer', 'isActive', 'startsAt', 'endsAt'],
-  clean: { isActive: bool, minOrderTotal: (v) => Number(v) || 0 },
+  fields: ['code', 'description', 'type', 'value', 'minOrderTotal', 'maxDiscount', 'usageLimit', 'usageLimitPerCustomer', 'isActive', 'startsAt', 'endsAt', ...RULE_FIELDS],
+  clean: { ...RULE_CLEAN, isActive: bool, minOrderTotal: (v) => Number(v) || 0 },
+  validate: async (doc) => {
+    await doc.validate();
+    await validateRule(doc);
+  },
+  populate: PRODUCT_REF,
+  filter: { kind: { $ne: 'offer' } }, // შეთავაზებებს ცალკე გვერდი და უფლება აქვს
   searchField: 'code',
 });
 
@@ -117,10 +124,11 @@ const getCampaigns = asyncHandler(async (req, res) => {
 // ველები აშკარადაა ჩამოთვლილი: შიდა პარამეტრი (ვადები, გამონაკლისები) საიტზე შემთხვევით ვერ გავა
 const getSettings = asyncHandler(async (req, res) => {
   const [settings, config, payment, pages, faq, maintenance] = await Promise.all([storeConfig(), delivery.loadConfig(), checkoutMethods(), publicPageList(), loadFaq(), maintenanceState()]);
-  const { contact, social, topBarText, topBarTextEn, general, features, commerce, updatedAt } = settings;
+  const { contact, social, topBarText, topBarTextEn, general, features, commerce, marketing, updatedAt } = settings;
   const enabled = payment.paymentMethods.filter((m) => m.enabled);
   res.json({
     contact, social, topBarText, topBarTextEn, general, features, updatedAt, maintenance,
+    alerts: { backInStock: marketing.backInStock, priceDrop: marketing.priceDrop }, // რა შეხსენება შეიძლება მოითხოვოს კლიენტმა
     commerce: { minOrderAmount: commerce.minOrderAmount, maxItemQuantity: commerce.maxItemQuantity, guestCart: commerce.guestCart },
     deliveryMethods: delivery.resolveOptions(config, { destination: null, pickupEnabled: features.pickup }).map(({ id, type, label, labelEn, coverage, coverageEn, baseCost, freeFrom, minDays, maxDays, estimate, estimateEn }) => ({ id, type, label, labelEn, coverage, coverageEn, cost: baseCost, freeFrom, minDays, maxDays, estimate, estimateEn })),
     pickupLocations: features.pickup ? config.pickups.map((p) => delivery.pickupView(config, p)) : [],

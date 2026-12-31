@@ -5,6 +5,7 @@ import { localized, tr, useTr } from '../utils/i18n';
 import { shortDate } from '../utils/date';
 import { formatPrice } from '../components/ui';
 import AdminCrud from './AdminCrud';
+import { Segments, combineFields, discountTypes, scopeFields } from './ruleFields';
 
 const order = () => ({ name: 'order', label: tr('რიგითობა', 'Display order'), type: 'number', step: '1', initial: 0, hint: tr('ნაკლები ჩანს პირველი', 'Lower numbers come first') });
 const active = () => ({ name: 'isActive', label: tr('აქტიური', 'Active'), type: 'toggle', initial: true });
@@ -13,7 +14,7 @@ const schedule = () => [
   { name: 'endsAt', label: tr('დასრულება', 'End'), type: 'datetime', hint: tr('ცარიელი - უვადოდ', 'Empty - no end date') },
 ];
 const day = (d) => (d ? shortDate(d) : '…');
-const period = () => ({ label: tr('ვადა', 'Period'), render: (i) => (i.startsAt || i.endsAt ? `${day(i.startsAt)} – ${day(i.endsAt)}` : tr('უვადო', 'No end date')) });
+const period = () => ({ label: tr('ვადა', 'Period'), render: (i) => (i.startsAt || i.endsAt ? `${day(i.startsAt)} - ${day(i.endsAt)}` : tr('უვადო', 'No end date')) });
 
 export const AdminBrands = () => (
   <AdminCrud
@@ -61,7 +62,7 @@ export const AdminBanners = () => (
 export const AdminCampaigns = () => (
   <AdminCrud
     resource="campaign" module="campaigns"
-    title={tr('კამპანიები', 'Campaigns')}
+    title={tr('აქციების გვერდები', 'Sale pages')}
     text={tr('ელვისებური და სეზონური შეთავაზებები', 'Flash and seasonal offers')}
     nameOf={(i) => i.title}
     note={tr('კამპანია აჯგუფებს პროდუქტებს და მართავს ჩვენების ვადას. ფასდაკლება პროდუქტის ფასში იწერება: კამპანიის დასრულების შემდეგ ფასი პროდუქტის გვერდიდან დააბრუნეთ.', 'A campaign groups products and controls when they are shown. The discount itself is set in the product price: after the campaign ends, restore the price on the product page.')}
@@ -83,17 +84,22 @@ export const AdminPromoCodes = () => (
   <AdminCrud
     resource="promo-code" module="promo-codes"
     title={tr('პრომოკოდები', 'Promo codes')}
-    text={tr('ფასდაკლება შეკვეთის ჯამზე', 'Discount on the order total')}
+    text={tr('ფასდაკლება კალათაზე ან არჩეულ პროდუქტებზე. კონკრეტული კლიენტისთვის გამოიყენეთ პირადი შეთავაზება', 'A discount on the cart or on selected products. For specific customers use a personal offer')}
     nameOf={(i) => i.code}
     fields={[
       { name: 'code', label: tr('კოდი', 'Code'), required: true },
       { name: 'description', label: tr('აღწერა', 'Description'), hint: tr('ჩანს მხოლოდ პანელში', 'Shown only in the panel') },
-      { name: 'type', label: tr('ტიპი', 'Type'), type: 'select', initial: 'percent', options: { percent: tr('პროცენტი', 'Percentage'), fixed: tr('ფიქსირებული თანხა', 'Fixed amount'), free_delivery: tr('უფასო მიწოდება', 'Free delivery') } },
+      { name: 'automatic', label: tr('მოქმედებს ავტომატურად, კოდის შეყვანის გარეშე', 'Applies automatically, without entering the code'), type: 'toggle', initial: false },
+      { name: 'title', label: tr('დასახელება კლიენტისთვის', 'Name shown to customers'), bilingual: true, required: true, when: (f) => f.automatic },
+      { name: 'type', label: tr('ტიპი', 'Type'), type: 'select', initial: 'percent', options: discountTypes() },
       { name: 'value', label: tr('მნიშვნელობა (% ან ₾)', 'Value (% or ₾)'), type: 'number', required: true, when: (f) => f.type !== 'free_delivery' },
       { name: 'minOrderTotal', label: tr('მინიმალური შეკვეთა (₾)', 'Minimum order (₾)'), type: 'number' },
       { name: 'maxDiscount', label: tr('მაქსიმალური ფასდაკლება (₾)', 'Maximum discount (₾)'), type: 'number', when: (f) => f.type !== 'free_delivery' },
       { name: 'usageLimit', label: tr('გამოყენების ლიმიტი', 'Usage limit'), type: 'number', step: '1', hint: tr('ცარიელი - ულიმიტო', 'Empty - unlimited') },
       { name: 'usageLimitPerCustomer', label: tr('ლიმიტი ერთ მომხმარებელზე', 'Limit per customer'), type: 'number', step: '1' },
+      ...scopeFields(),
+      { name: 'segments', initial: [], render: ({ value, onChange }) => <Segments value={value || []} onChange={onChange} hint={tr('ცარიელი - ყველა კლიენტი', 'Empty - every customer')} /> },
+      ...combineFields(),
       ...schedule(),
       active(),
     ]}

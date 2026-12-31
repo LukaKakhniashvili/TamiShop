@@ -19,7 +19,9 @@ import { PHONE_RE, hasPhone } from '../utils/phone';
 import { clearViewed, getViewedIds } from '../utils/activity';
 import LoadError from './LoadError';
 import EmailChange from './account/EmailChange';
+import Marketing from './account/Marketing';
 import Notifications from './account/Notifications';
+import Offers from './account/Offers';
 import Orders from './account/Orders';
 import Overview from './account/Overview';
 import Returns from './account/Returns';
@@ -244,14 +246,15 @@ const Viewed = () => {
 const PREFERENCES = [
   { key: 'orderUpdates', label: t('შეკვეთის სტატუსის ცვლილება') },
   { key: 'sms', label: t('SMS შეკვეთის სტატუსზე (როცა სერვისი ხელმისაწვდომია)') },
-  { key: 'promotions', label: t('აქციები და შეთავაზებები') },
 ];
 const Preferences = () => {
   const { user, updateProfile } = useAuth();
   const [saving, save] = useSave();
   const prefs = user.notificationPreferences || {};
   return (
+    <>
     <div className="card card-pad form-stack">
+      <h2 className="card-title">{t('შეკვეთის შეტყობინებები')}</h2>
       <p className="muted">{t('რას მიიღებთ. შეკვეთის დადასტურება, გადახდა, დაბრუნება და უსაფრთხოების შეტყობინება ყოველთვის იგზავნება.')}</p>
       {PREFERENCES.map((n) => (
         <label className="switch" key={n.key}>
@@ -260,6 +263,8 @@ const Preferences = () => {
         </label>
       ))}
     </div>
+    <Marketing />
+    </>
   );
 };
 
@@ -302,6 +307,7 @@ const SECTIONS = {
   orders: { label: t('ჩემი შეკვეთები'), icon: 'receipt', view: Orders },
   returns: { label: t('დაბრუნებები'), icon: 'refresh', view: Returns },
   notifications: { label: t('შეტყობინებები'), icon: 'bell', view: Notifications, feature: 'notifications' },
+  offers: { label: t('ჩემი შეთავაზებები'), icon: 'gift', view: Offers, feature: 'promotions' },
   wishlist: { label: t('სურვილები'), icon: 'heart', view: WishlistGrid, feature: 'wishlist' },
   addresses: { label: t('მისამართები'), icon: 'pin', view: Addresses },
   viewed: { label: t('ბოლოს ნანახი'), icon: 'eye', view: Viewed },

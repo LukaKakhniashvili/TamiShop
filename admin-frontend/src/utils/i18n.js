@@ -48,8 +48,6 @@ const TEXT = {
   },
 };
 
-export const textFor = (language) => TEXT[language] || TEXT.ka;
-
 const KEY = 'arigato_admin_lang';
 const listeners = new Set();
 let lang = 'ka';
@@ -59,6 +57,8 @@ try {
   /* localStorage მიუწვდომელია */
 }
 document.documentElement.lang = lang;
+/** როლების გვერდისა და დადასტურების ფანჯრის ტექსტი; ენის გარეშე - პანელის მიმდინარე ენაზე */
+export const textFor = (language = lang) => TEXT[language] || TEXT.ka;
 /* სერვერის შეტყობინება ქართულად მოდის; ინგლისურ რეჟიმში ითარგმნება serverMessages.js-ით, უცნობი ტექსტი უცვლელი რჩება */
 let messages = {};
 let patterns = [];

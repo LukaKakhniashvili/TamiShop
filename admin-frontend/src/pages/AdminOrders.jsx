@@ -14,7 +14,7 @@ import { shortDateTime } from '../utils/date';
 import { serverText, useTr } from '../utils/i18n';
 import OrderModal, { AssigneeSelect, orderLabel } from './OrderModal';
 
-const EMPTY = { orderNumber: '', customer: '', phone: '', status: '', paymentMethod: '', paymentStatus: '', fulfillment: '', deliveryType: '', returnStatus: '', assignee: '', attention: '', minPrice: '', maxPrice: '', from: '', to: '' };
+const EMPTY = { orderNumber: '', customer: '', phone: '', status: '', paymentMethod: '', paymentStatus: '', fulfillment: '', deliveryType: '', returnStatus: '', assignee: '', attention: '', stale: '', minPrice: '', maxPrice: '', from: '', to: '' };
 /** გაუქმება მასობრივად არ ხდება: თითო შეკვეთას საკუთარი დადასტურება სჭირდება */
 const BULK_STATUSES = ['processing', 'ready', 'shipped', 'completed'];
 // API აბრუნებს { orders, … }; ცხრილს ერთიანი სახელი სჭირდება
@@ -112,6 +112,7 @@ const AdminOrders = () => {
         { name: 'returnStatus', label: tr('დაბრუნება', 'Returns'), type: 'select', options: { any: tr('ნებისმიერი', 'Any'), ...returnSummaryLabels } },
         { name: 'assignee', label: tr('პასუხისმგებელი', 'Assigned to'), type: 'select', options: { none: tr('არ არის დანიშნული', 'Not assigned'), ...Object.fromEntries((staff || []).map((s) => [s.id, s.name])) } },
         { name: 'attention', label: tr('ყურადღება', 'Attention'), type: 'select', options: { true: tr('საჭიროებს რეაგირებას', 'Needs attention') } },
+        { name: 'stale', label: tr('გადახდის ვადა', 'Payment deadline'), type: 'select', options: { true: tr('ვადის გარეშე ან ვადაგასული', 'No deadline or overdue') } },
         { name: 'minPrice', label: tr('ჯამი, მინ.', 'Total, min.'), type: 'number', placeholder: '0' },
         { name: 'maxPrice', label: tr('ჯამი, მაქს.', 'Total, max.'), type: 'number' },
         { name: 'from', label: tr('თარიღიდან', 'From'), type: 'date' }, { name: 'to', label: tr('თარიღამდე', 'To'), type: 'date' },

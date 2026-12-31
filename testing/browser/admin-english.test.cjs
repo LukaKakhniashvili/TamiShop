@@ -5,7 +5,7 @@ const { ADMIN_PAGES } = require('./pages.cjs');
 /** Interface elements only: headings, labels, buttons, hints, placeholders. Elements with record data carry their own language or are listed here */
 const georgianInterface = () => {
   // names of the sample people and categories, and the button that switches to Georgian
-  const records = /(კლიენტი|ნინო|გიორგი|ოპერატორი)\s+(ტესტი|სატესტო)|^Hello\s*,\s*\S+$|სმარტფონები|^ქართული$/g;
+  const records = /[\u10D0-\u10FF]+\s+(ტესტი|სატესტო)|^Hello\s*,\s*\S+$|სმარტფონები|^ქართული$/g;
   const georgian = /[\u10D0-\u10FF]/;
   const own = (e) =>
     [...e.childNodes]

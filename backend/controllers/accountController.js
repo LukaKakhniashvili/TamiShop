@@ -50,10 +50,14 @@ const removeFromWishlist = asyncHandler(async (req, res) => {
 // ---- კალათა (ანგარიშზე შენახული ასლი)
 const cartResponse = (user) => ({ items: user.cart.map((l) => ({ productId: l.productId, variantId: l.variantId, quantity: l.quantity })) });
 
+/** დრო მხოლოდ რეალურ ცვლილებაზე ახლდება: გვერდის გახსნა მიტოვებულ კალათას აქტიურად არ აქცევს */
+const signature = (cart) => cart.map((l) => `${l.productId}:${l.variantId || ''}:${l.quantity}`).sort().join('|');
+const cartChange = (user, cart) => (signature(user.cart) === signature(cart) && user.cartUpdatedAt ? {} : { cartUpdatedAt: new Date() });
+
 // @route PUT /api/cart-save  body: { items }
 const saveCart = asyncHandler(async (req, res) => {
   const cart = normalizeLines(req.body.items);
-  const user = await User.findByIdAndUpdate(req.user._id, { $set: { cart } }, { returnDocument: 'after' });
+  const user = await User.findByIdAndUpdate(req.user._id, { $set: { cart, ...cartChange(req.user, cart) } }, { returnDocument: 'after' });
   res.json(cartResponse(user));
 });
 
@@ -66,7 +70,8 @@ const mergeCart = asyncHandler(async (req, res) => {
     const key = `${l.productId}:${l.variantId || ''}`;
     map.set(key, { ...l, quantity: Math.max(l.quantity, map.get(key)?.quantity || 0) });
   });
-  const user = await User.findByIdAndUpdate(req.user._id, { $set: { cart: [...map.values()].slice(0, 60) } }, { returnDocument: 'after' });
+  const cart = [...map.values()].slice(0, 60);
+  const user = await User.findByIdAndUpdate(req.user._id, { $set: { cart, ...cartChange(req.user, cart) } }, { returnDocument: 'after' });
   res.json(cartResponse(user));
 });
 

@@ -2,9 +2,9 @@
 
 | Document version | Last updated | Language |
 |---|---|---|
-| 1.0 | 2026-12-30 | English |
+| 1.1 | 2026-12-31 | English |
 
-This reference covers all 251 endpoints of the current API. It was generated from the registered routes, their permission checks and the confirmation policy. Response examples keep the structure recorded from the running server during the automated tests and in the isolated environment; the values are replaced with samples. The machine-readable version is [openapi.json](openapi.json). Architecture and business rules: [technical documentation](Arigato_Technical_Documentation_EN.md).
+This reference covers all 314 endpoints of the current API. It was generated from the registered routes, their permission checks and the confirmation policy. Response examples keep the structure recorded from the running server during the automated tests and in the isolated environment; the values are replaced with samples. The machine-readable version is [openapi.json](openapi.json). Architecture and business rules: [technical documentation](Arigato_Technical_Documentation_EN.md).
 
 ## Contents
 
@@ -29,8 +29,12 @@ This reference covers all 251 endpoints of the current API. It was generated fro
 - [19. Content and settings](#19-content-and-settings)
 - [20. Media](#20-media)
 - [21. Configuration records](#21-configuration-records)
-- [22. Addresses outside the list](#22-addresses-outside-the-list)
-- [23. Error codes](#23-error-codes)
+- [22. Analytics](#22-analytics)
+- [23. CRM](#23-crm)
+- [24. Marketing](#24-marketing)
+- [25. System health](#25-system-health)
+- [26. Addresses outside the list](#26-addresses-outside-the-list)
+- [27. Error codes](#27-error-codes)
 
 ## 1. General rules
 
@@ -2378,7 +2382,7 @@ Orders with filters.
 
 - **Access:** Staff session and permission
 - **Permission:** `orders.view`
-- **Query:** `orderNumber`, `phone`, `customer`, `status`, `paymentMethod`, `paymentStatus`, `fulfillment`, `deliveryType`, `returnStatus`, `assignee`, `attention`, `minPrice`, `maxPrice`, `from`, `to`, `page`, `limit`
+- **Query:** `orderNumber`, `phone`, `customer`, `status`, `paymentMethod`, `paymentStatus`, `fulfillment`, `deliveryType`, `returnStatus`, `assignee`, `attention`, `minPrice`, `maxPrice`, `from`, `to`, `page`, `limit`, `stale`
 - **Errors:** 403 `PASSWORD_CHANGE_REQUIRED`
 
 **Response** 200
@@ -3876,7 +3880,7 @@ Creates the replacement order.
 Own notifications.
 
 - **Access:** Customer session
-- **Query:** `unread`, `page`, `limit`
+- **Query:** `unread`, `page`, `limit`, `archive`
 
 **Response** 200
 
@@ -4102,20 +4106,23 @@ Email and SMS delivery history.
 
 - **Access:** Staff session and permission
 - **Permission:** `notifications.history.view`
-- **Query:** `search`, `status`, `channel`, `event`, `page`, `limit`
+- **Query:** `search`, `status`, `channel`, `event`, `page`, `limit`, `category`
 
 **Response** 200
 
 ```json
 {
-  "items": [{
-      "_id": "64f0c1a2b3d4e5f601234567", "__v": 1, "attempts": 1, "channel": "...",
-      "createdAt": "2027-01-01T10:00:00.000Z", "error": "...", "event": "...", "language": "...",
-      "nextAttemptAt": "2027-01-01T10:00:00.000Z", "order": "64f0c1a2b3d4e5f601234567",
-      "orderNumber": "...", "recipient": "...", "returnNumber": "...", "status": "...",
-      "templateVersion": 1, "updatedAt": "2027-01-01T10:00:00.000Z",
-      "lastAttemptAt": "2027-01-01T10:00:00.000Z", "eventKa": "...", "eventEn": "..."
-    }],
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "__v": 0, "attempts": 1, "category": "...",
+      "channel": "in_app", "createdAt": "2027-01-01T10:00:00.000Z", "error": "",
+      "event": "cart.reminder", "language": "...", "manualRetries": 1,
+      "nextAttemptAt": "2027-01-01T10:00:00.000Z", "orderNumber": "", "recipient": "",
+      "returnNumber": "", "status": "sent", "templateVersion": 1,
+      "updatedAt": "2027-01-01T10:00:00.000Z", "lastAttemptAt": "2027-01-01T10:00:00.000Z",
+      "sentAt": "2027-01-01T10:00:00.000Z", "eventKa": "...", "eventEn": "...", "canRetry": false
+    }
+  ],
   "total": 1, "page": 1, "pages": 1, "maxAttempts": 1
 }
 ```
@@ -4139,20 +4146,27 @@ Retries a failed delivery.
 
 ### 16.1 `GET /api/customer-list`
 
-Customers.
+Customers by page. Without `page` the answer is the full list in the earlier format, an array. Tag and segment need `crm.view`; order figures appear with `orders.view`.
 
 - **Access:** Staff session and permission
 - **Permission:** `customers.view`
+- **Query:** `page`, `limit`, `search`, `status`, `from`, `to`, `tag`, `segment`, `sort`
 
 **Response** 200
 
 ```json
-[{
-    "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
-    "email": "user@example.com", "phone": "...", "phoneVerified": true, "avatar": "...",
-    "isActive": true, "address": {"city": "...", "street": "...", "postalCode": "..."},
-    "addresses": [], "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z"
-  }]
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
+      "email": "user@example.com", "phone": "...", "phoneVerified": true, "isActive": true,
+      "createdAt": "2027-01-01T10:00:00.000Z", "lastActiveAt": "2027-01-01T10:00:00.000Z",
+      "tags": [{"_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "color": "red"}],
+      "orders": 1, "value": 1, "lastPurchase": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
 ```
 
 ### 16.2 `GET /api/customer-export`
@@ -5170,32 +5184,45 @@ Public settings.
 ```json
 {
   "contact": {
-    "address": "...", "addressEn": "...", "email": "user@example.com", "mapUrl": "...",
-    "phone": "...", "workingHours": "...", "workingHoursEn": "..."
+    "mapUrl": "", "phone": "...", "email": "user@example.com", "address": "...", "addressEn": "...",
+    "workingHours": "...", "workingHoursEn": "..."
   },
-  "social": {"facebook": "...", "instagram": "...", "linkedin": "...", "tiktok": "...", "youtube": "..."},
-  "topBarText": "...", "topBarTextEn": "...",
+  "social": {"facebook": "", "instagram": "", "linkedin": "", "tiktok": "", "youtube": ""},
+  "topBarText": "", "topBarTextEn": "",
   "general": {
-    "name": "...", "nameEn": "...", "description": "...", "descriptionEn": "...", "logo": "...",
-    "favicon": "...", "supportPhone": "...", "supportEmail": "...", "defaultLanguage": "..."
+    "name": "...", "nameEn": "...", "description": "...", "descriptionEn": "...", "logo": "",
+    "favicon": "", "supportPhone": "...", "supportEmail": "user@example.com",
+    "defaultLanguage": "..."
   },
   "features": {
-    "comparison": true, "notifications": true, "pickup": true, "promotions": true, "returns": true,
-    "reviews": true, "wishlist": true
+    "wishlist": true, "reviews": true, "promotions": true, "comparison": true, "pickup": true,
+    "returns": true, "notifications": true
   },
   "updatedAt": "2027-01-01T10:00:00.000Z",
-  "maintenance": {"active": true, "message": "...", "messageEn": "...", "endsAt": null},
+  "maintenance": {"active": false, "message": "", "messageEn": "", "endsAt": null},
+  "alerts": {"backInStock": true, "priceDrop": true},
   "commerce": {"minOrderAmount": 1, "maxItemQuantity": 1, "guestCart": true},
-  "deliveryMethods": [{
-      "id": "...", "type": "...", "label": "...", "labelEn": "...", "coverage": "...",
-      "coverageEn": "...", "cost": 1, "freeFrom": null, "minDays": 1, "maxDays": 1, "estimate": "...",
+  "deliveryMethods": [
+    {
+      "id": "...", "type": "delivery", "label": "...", "labelEn": "...", "coverage": "...",
+      "coverageEn": "...", "cost": 1, "freeFrom": 1, "minDays": 1, "maxDays": 1, "estimate": "...",
       "estimateEn": "..."
-    }],
-  "pickupLocations": [],
-  "pages": [{
-      "slug": "...", "order": 1, "inFooter": true, "inHeader": true, "checkoutAcknowledgement": true,
-      "updatedAt": "2027-01-01T10:00:00.000Z", "title": "...", "titleEn": "..."
-    }],
+    }
+  ],
+  "pickupLocations": [
+    {
+      "id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "address": "...",
+      "addressEn": "...", "city": "...", "cityEn": "...", "phone": "...", "email": "",
+      "workingHours": "...", "workingHoursEn": "...", "instructions": "...", "instructionsEn": "..."
+    }
+  ],
+  "pages": [
+    {
+      "slug": "...", "order": 1, "inFooter": true, "inHeader": false,
+      "checkoutAcknowledgement": false, "updatedAt": "2027-01-01T10:00:00.000Z", "title": "...",
+      "titleEn": "..."
+    }
+  ],
   "availablePages": ["..."], "hasFaq": true,
   "paymentMethods": [{"id": "...", "label": "...", "labelEn": "...", "description": "...", "descriptionEn": "..."}],
   "banks": []
@@ -5293,45 +5320,52 @@ Full settings record.
 ```json
 {
   "contact": {
-    "address": "...", "addressEn": "...", "email": "user@example.com", "mapUrl": "...",
-    "phone": "...", "workingHours": "...", "workingHoursEn": "..."
+    "mapUrl": "", "phone": "...", "email": "user@example.com", "address": "...", "addressEn": "...",
+    "workingHours": "...", "workingHoursEn": "..."
   },
-  "social": {"facebook": "...", "instagram": "...", "linkedin": "...", "tiktok": "...", "youtube": "..."},
+  "social": {"facebook": "", "instagram": "", "linkedin": "", "tiktok": "", "youtube": ""},
   "pages": {
-    "about": "...", "aboutEn": "...", "delivery": "...", "deliveryEn": "...", "payment": "...",
-    "paymentEn": "...", "privacy": "...", "privacyEn": "...", "returns": "...", "returnsEn": "...",
-    "terms": "...", "termsEn": "...", "warranty": "...", "warrantyEn": "..."
+    "about": "", "aboutEn": "", "delivery": "", "deliveryEn": "", "payment": "", "paymentEn": "",
+    "privacy": "", "privacyEn": "", "returns": "", "returnsEn": "", "terms": "", "termsEn": "",
+    "warranty": "", "warrantyEn": ""
   },
   "general": {
-    "defaultLanguage": "...", "description": "...", "descriptionEn": "...", "favicon": "...",
-    "logo": "...", "name": "...", "nameEn": "...", "supportEmail": "...", "supportPhone": "..."
+    "name": "...", "nameEn": "...", "description": "...", "descriptionEn": "...", "logo": "",
+    "favicon": "", "supportPhone": "...", "supportEmail": "user@example.com",
+    "defaultLanguage": "..."
   },
   "commerce": {
-    "cashOnDelivery": true, "checkoutNotes": true, "confirmationNote": "...",
-    "confirmationNoteEn": "...", "customerCancellation": "...", "defaultDeliveryMethod": "...",
-    "guestCart": true, "maxItemQuantity": 1, "minOrderAmount": 1, "reservationMinutes": null,
-    "transferExpiryHours": 1
+    "minOrderAmount": 1, "maxItemQuantity": 1, "checkoutNotes": true, "guestCart": true,
+    "cashOnDelivery": true, "defaultDeliveryMethod": "...", "confirmationNote": "...",
+    "confirmationNoteEn": "...", "reservationMinutes": null, "transferExpiryHours": 1,
+    "customerCancellation": "..."
   },
   "returns": {
-    "exchanges": true, "excludedCategories": [], "excludedProducts": [], "instructions": "...",
-    "instructionsEn": "...", "periodDays": 1, "statuses": ["..."]
+    "periodDays": 1, "statuses": ["..."], "exchanges": true, "excludedProducts": [],
+    "excludedCategories": [], "instructions": "...", "instructionsEn": "..."
   },
   "features": {
-    "comparison": true, "notifications": true, "pickup": true, "promotions": true, "returns": true,
-    "reviews": true, "wishlist": true
+    "wishlist": true, "reviews": true, "promotions": true, "comparison": true, "pickup": true,
+    "returns": true, "notifications": true
   },
-  "maintenance": {
-    "enabled": true, "endsAt": null, "message": "...", "messageEn": "...",
-    "startsAt": "2027-01-01T10:00:00.000Z"
+  "communications": {"maxAttempts": 1, "backoffMinutes": 1, "perMinute": 1, "notificationRetentionDays": 1},
+  "crm": {"inactivityDays": 1},
+  "marketing": {
+    "externalDelivery": true, "emailEnabled": true, "smsEnabled": true, "inAppEnabled": true,
+    "abandonedCart": true, "backInStock": true, "priceDrop": true, "abandonedAfterMinutes": 1,
+    "reminderIntervalHours": 1, "maxReminders": 1, "priceDropPercent": 1, "maxPerWeek": 1,
+    "attributionDays": 1, "batchSize": 1, "consentVersion": "..."
   },
-  "_id": "64f0c1a2b3d4e5f601234567", "key": "...", "__v": 1, "createdAt": "2027-01-01T10:00:00.000Z",
-  "deliveryMethods": [{
-      "labelEn": "...", "freeFrom": null, "estimateEn": "...", "coverageEn": "...", "isActive": true,
+  "maintenance": {"enabled": false, "endsAt": null, "message": "", "messageEn": "", "startsAt": null},
+  "_id": "64f0c1a2b3d4e5f601234567", "key": "...", "__v": 0, "createdAt": "2027-01-01T10:00:00.000Z",
+  "deliveryMethods": [
+    {
+      "labelEn": "", "freeFrom": null, "estimateEn": "", "coverageEn": "", "isActive": true,
       "id": "...", "label": "...", "cost": 1, "minDays": 1, "maxDays": 1, "estimate": "...",
       "coverage": "..."
-    }],
-  "faq": [{"question": "...", "questionEn": "...", "answer": "...", "answerEn": "..."}],
-  "lowStockThreshold": 1, "revision": 1, "topBarText": "...", "topBarTextEn": "...",
+    }
+  ],
+  "faq": [], "lowStockThreshold": 1, "revision": 0, "topBarText": "", "topBarTextEn": "",
   "updatedAt": "2027-01-01T10:00:00.000Z"
 }
 ```
@@ -5402,13 +5436,13 @@ Contact details and social networks.
 
 ### 19.12 `PUT /api/store-settings-section-update/:section`
 
-One section: general, commerce, returns, features or maintenance.
+One section: general, commerce, returns, features, maintenance, communications, crm or marketing.
 
 - **Access:** Staff session and permission
-- **Permission:** any of `settings.general.update`, `settings.commerce.update`, `settings.returns.update`, `settings.features.manage`, `settings.maintenance.manage`
-- **Confirmation:** Dialog for features and maintenance
+- **Permission:** any of `settings.general.update`, `settings.commerce.update`, `settings.returns.update`, `settings.features.manage`, `settings.maintenance.manage`, `settings.communications.manage`, `settings.marketing.manage`
+- **Confirmation:** Dialog for features, maintenance and marketing
 - **Path:** `section`
-- **Validation:** section: general, commerce, returns, features, maintenance. A stale revision gives 409 EDIT_CONFLICT
+- **Validation:** section: general, commerce, returns, features, maintenance, communications, crm, marketing. A stale revision gives 409 EDIT_CONFLICT
 - **Errors:** 409 `EDIT_CONFLICT`, 400 `SETTINGS_INVALID`
 
 **Request** (required: `values`, `revision`)
@@ -6432,7 +6466,21 @@ List of promo codes.
 **Response** 200
 
 ```json
-{"items": [], "total": 1, "page": 1, "pages": 1}
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "code": "...", "description": "", "type": "fixed",
+      "value": 1, "minOrderTotal": 1, "maxDiscount": null, "usageLimit": null,
+      "usageLimitPerCustomer": null, "usedCount": 1, "isActive": true, "startsAt": null,
+      "endsAt": null, "kind": "code", "title": "...", "titleEn": "...", "descriptionEn": "",
+      "automatic": true, "products": [], "categories": [], "brands": [], "minQuantity": 1,
+      "firstOrderOnly": false, "customers": [], "segments": [], "stackable": false, "priority": 1,
+      "combineWithBundles": true, "createdAt": "2027-01-01T10:00:00.000Z",
+      "updatedAt": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
 ```
 
 ### 21.14 `POST /api/promo-code-create`
@@ -6448,7 +6496,10 @@ Creates a promo code.
 {
   "code": "SAMPLE10", "description": "", "type": "percent", "value": 10, "minOrderTotal": 0,
   "maxDiscount": null, "usageLimit": null, "usageLimitPerCustomer": 1, "isActive": true,
-  "startsAt": "2027-01-01T00:00:00.000Z", "endsAt": "2027-01-31T20:00:00.000Z"
+  "startsAt": "2027-01-01T00:00:00.000Z", "endsAt": "2027-01-31T20:00:00.000Z", "title": "",
+  "titleEn": "", "automatic": false, "products": [], "categories": [], "brands": [],
+  "minQuantity": 0, "firstOrderOnly": false, "customers": [], "segments": [], "stackable": false,
+  "priority": 0, "combineWithBundles": true
 }
 ```
 
@@ -6478,7 +6529,10 @@ Updates a promo code.
 {
   "code": "SAMPLE10", "description": "", "type": "percent", "value": 10, "minOrderTotal": 0,
   "maxDiscount": null, "usageLimit": null, "usageLimitPerCustomer": 1, "isActive": true,
-  "startsAt": "2027-01-01T00:00:00.000Z", "endsAt": "2027-01-31T20:00:00.000Z"
+  "startsAt": "2027-01-01T00:00:00.000Z", "endsAt": "2027-01-31T20:00:00.000Z", "title": "",
+  "titleEn": "", "automatic": false, "products": [], "categories": [], "brands": [],
+  "minQuantity": 0, "firstOrderOnly": false, "customers": [], "segments": [], "stackable": false,
+  "priority": 0, "combineWithBundles": true
 }
 ```
 
@@ -7082,7 +7136,1709 @@ Deletes an FAQ entry.
 {"message": "..."}
 ```
 
-## 22. Addresses outside the list
+## 22. Analytics
+
+### 22.1 `GET /api/analytics-overview`
+
+Main figures of the period with a comparison.
+
+- **Access:** Staff session and permission
+- **Permission:** `analytics.view`
+- **Query:** `range`, `from`, `to`, `unit`
+
+**Response** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "sales": {
+    "totals": {
+      "orders": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "orderValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "completed": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "pending": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "processing": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "cancelled": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "cancelledValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "returned": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "sold": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "soldValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "gross": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "discounts": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "exchangeCredit": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "refundedGoods": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "shipping": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "awaiting": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "awaitingValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "received": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "refunded": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "net": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "averageOrder": {"value": 1, "previous": 1, "difference": 1, "percent": 1}
+    },
+    "points": [
+      {
+        "date": "2027-01-01", "orders": 1, "orderValue": 1, "completed": 1, "pending": 1,
+        "processing": 1, "cancelled": 1, "cancelledValue": 1, "returned": 1, "sold": 1,
+        "soldValue": 1, "gross": 1, "discounts": 1, "exchangeCredit": 1, "refundedGoods": 1,
+        "shipping": 1, "awaiting": 1, "awaitingValue": 1, "received": 1, "refunded": 1, "net": 1,
+        "averageOrder": 1
+      }
+    ],
+    "previousPoints": [{"date": "2027-01-01", "net": 1, "orders": 1, "received": 1}]
+  },
+  "customers": {
+    "registered": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "new": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "suspended": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "active": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "firstTime": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "returning": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "repeatRate": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "averageValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "frequency": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "returningShare": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "lifetimeValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "withoutPurchases": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "inactive": {"value": 1, "previous": 1, "difference": 1, "percent": null}
+  },
+  "products": {"active": 1, "outOfStock": 1, "lowStock": 1}, "limitations": []
+}
+```
+
+### 22.2 `GET /api/analytics-sales`
+
+Sales, discounts, refunds, delivery income and average order.
+
+- **Access:** Staff session and permission
+- **Permission:** `analytics.sales.view`
+- **Query:** `range`, `from`, `to`, `unit`
+
+**Response** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "orders": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "orderValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "completed": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "pending": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "processing": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "cancelled": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "cancelledValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "returned": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "sold": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "soldValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "gross": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "discounts": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "exchangeCredit": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "refundedGoods": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "shipping": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "awaiting": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "awaitingValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "received": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "refunded": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "net": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "averageOrder": {"value": 1, "previous": 1, "difference": 1, "percent": null}
+  },
+  "points": [
+    {
+      "date": "2027-01-01", "orders": 1, "orderValue": 1, "completed": 1, "pending": 1,
+      "processing": 1, "cancelled": 1, "cancelledValue": 1, "returned": 1, "sold": 1, "soldValue": 1,
+      "gross": 1, "discounts": 1, "exchangeCredit": 1, "refundedGoods": 1, "shipping": 1,
+      "awaiting": 1, "awaitingValue": 1, "received": 1, "refunded": 1, "net": 1, "averageOrder": 1
+    }
+  ],
+  "previousPoints": [{"date": "2027-01-01", "net": 1, "orders": 1, "received": 1}],
+  "limitations": []
+}
+```
+
+### 22.3 `GET /api/analytics-orders`
+
+Orders by time, hour, status and reason of cancellation.
+
+- **Access:** Staff session and permission
+- **Permission:** `analytics.sales.view`
+- **Query:** `range`, `from`, `to`, `unit`
+
+**Response** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "orders": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "sold": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "completed": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "pending": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "processing": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "cancelled": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "returned": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "awaiting": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "averageOrder": {"value": 1, "previous": 1, "difference": 1, "percent": 1}
+  },
+  "points": [{"date": "2027-01-01", "orders": 1, "completed": 1, "cancelled": 1, "averageOrder": 1}],
+  "byStatus": [{"key": "...", "count": 1, "value": 1}],
+  "byPayment": [{"key": "...", "count": 1, "value": 1}], "byHour": [{"hour": 1, "count": 1}],
+  "cancelledBy": [], "averageLines": 1, "averageUnits": 1
+}
+```
+
+### 22.4 `GET /api/analytics-products`
+
+Sales of products, variants, categories or brands; view=unsold lists products without sales.
+
+- **Access:** Staff session and permission
+- **Permission:** `analytics.products.view`
+- **Query:** `range`, `from`, `to`, `unit`, `dimension`, `view`, `category`, `brand`, `search`, `sort`, `page`, `limit`
+
+**Response** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "items": [
+    {
+      "id": "64f0c1a2b3d4e5f601234567", "variantId": null, "name": "...", "nameEn": "",
+      "variantLabel": "", "variantLabelEn": "", "sku": "", "quantity": 1, "gross": 1, "discount": 1,
+      "refundedQuantity": 1, "refunded": 1, "cancelledQuantity": 1, "orders": 1, "net": 1,
+      "share": 1, "averagePrice": 1, "stock": {"status": "available", "available": 1}
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1, "dimension": "...", "sort": "...",
+  "totals": {
+    "quantity": 1, "gross": 1, "discount": 1, "refundedQuantity": 1, "refunded": 1,
+    "cancelledQuantity": 1, "net": 1
+  }
+}
+```
+
+### 22.5 `GET /api/analytics-customers`
+
+Buyers of the period. Names and emails only with customers.view.
+
+- **Access:** Staff session and permission
+- **Permission:** `analytics.customers.view`
+- **Query:** `range`, `from`, `to`, `unit`, `sort`, `page`, `limit`
+
+**Response** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "registered": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "new": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "suspended": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "active": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "firstTime": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "returning": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "repeatRate": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "averageValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "frequency": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "returningShare": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "lifetimeValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "withoutPurchases": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "inactive": {"value": 1, "previous": 1, "difference": 1, "percent": null}
+  },
+  "points": [{"date": "2027-01-01", "new": 1, "firstTime": 1, "returning": 1}], "named": true,
+  "top": {
+    "items": [
+      {
+        "id": "64f0c1a2b3d4e5f601234567", "last": "2027-01-01T10:00:00.000Z", "orders": 1,
+        "value": 1, "lifetimeOrders": 1, "lifetimeValue": 1, "name": "...",
+        "email": "user@example.com"
+      }
+    ],
+    "total": 1, "page": 1, "pages": 1
+  }
+}
+```
+
+### 22.6 `GET /api/analytics-payments`
+
+Payment attempts, success rate, methods and refunds.
+
+- **Access:** Staff session and permission
+- **Permission:** `analytics.payments.view`
+- **Query:** `range`, `from`, `to`, `unit`
+
+**Response** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "attempts": 1, "paid": 1, "pending": 1, "failed": 1, "cancelled": 1, "expired": 1,
+    "paidAmount": 1, "pendingAmount": 1, "successRate": 1, "openExceptions": 1
+  },
+  "methods": [
+    {
+      "method": "cod", "provider": null, "label": "...", "attempts": 1, "paid": 1, "pending": 1,
+      "failed": 1, "cancelled": 1, "expired": 1, "paidAmount": 1, "pendingAmount": 1,
+      "successRate": 1
+    }
+  ],
+  "points": [{"date": "2027-01-01", "received": 1, "refunded": 1}], "refunds": [], "failures": []
+}
+```
+
+### 22.7 `GET /api/analytics-delivery`
+
+Delivery methods, locations and times.
+
+- **Access:** Staff session and permission
+- **Permission:** `analytics.delivery.view`
+- **Query:** `range`, `from`, `to`, `unit`
+
+**Response** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "key": "", "name": "", "orders": 1, "value": 1, "fees": 1, "free": 1, "delivered": 1,
+    "fulfillmentSample": 1, "deliverySample": 1, "pickup": 1, "fulfillmentHours": 1,
+    "deliveryHours": 1
+  },
+  "methods": [
+    {
+      "key": "...", "name": "...", "orders": 1, "value": 1, "fees": 1, "free": 1, "delivered": 1,
+      "fulfillmentSample": 1, "deliverySample": 1, "nameEn": null, "type": "delivery",
+      "fulfillmentHours": 1, "deliveryHours": 1
+    }
+  ],
+  "cities": [
+    {
+      "key": "...", "name": "...", "orders": 1, "value": 1, "fees": 1, "free": 1, "delivered": 1,
+      "fulfillmentSample": 1, "deliverySample": 1, "nameEn": "", "fulfillmentHours": 1,
+      "deliveryHours": 1
+    }
+  ],
+  "regions": [
+    {
+      "key": "", "name": "", "orders": 1, "value": 1, "fees": 1, "free": 1, "delivered": 1,
+      "fulfillmentSample": 1, "deliverySample": 1, "nameEn": "", "fulfillmentHours": 1,
+      "deliveryHours": 1
+    }
+  ],
+  "pickups": []
+}
+```
+
+### 22.8 `GET /api/analytics-returns`
+
+Return requests, reasons and products.
+
+- **Access:** Staff session and permission
+- **Permission:** `analytics.returns.view`
+- **Query:** `range`, `from`, `to`, `unit`
+
+**Response** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "requests": 1, "exchanges": 1, "completed": 1, "rejected": 1, "units": 1, "value": 1,
+    "refunds": 1, "refunded": 1, "rate": 1
+  },
+  "points": [{"date": "2027-01-01", "requests": 1}], "byStatus": [], "reasons": [], "products": [],
+  "categories": []
+}
+```
+
+### 22.9 `GET /api/analytics-export`
+
+Report file, CSV or XLSX, at most 20,000 rows. The permission of the report section is also required.
+
+- **Access:** Staff session and permission
+- **Permission:** `analytics.export`
+- **Query:** `report*`, `format`, `lang`, `range`, `from`, `to`, `unit`, `dimension`, `category`, `brand`, `search`, `sort`
+- **Rate limit:** 20 requests in 5 minutes
+- **Errors:** 400 `RANGE_INVALID`
+
+**Response** 200: `text/csv`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+
+## 23. CRM
+
+### 23.1 `GET /api/crm-customer-details/:id`
+
+Customer card: purchases, tags, segments, consent, returns, messages. Parts appear by permission.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.customers.details.view`
+- **Path:** `id`
+
+**Response** 200
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "createdAt": "2027-01-01T10:00:00.000Z", "lastActiveAt": null,
+  "cart": {"lines": 1, "updatedAt": null},
+  "metrics": {
+    "orders": 1, "value": 1, "average": 1, "first": "2027-01-01T10:00:00.000Z",
+    "last": "2027-01-01T10:00:00.000Z", "interval": 1, "inactive": false
+  },
+  "tags": [], "segments": [{"_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": ""}],
+  "consent": {
+    "inApp": {"granted": false, "at": null}, "email": {"granted": false, "at": null},
+    "sms": {"granted": false, "at": null}, "promotional": {"granted": false, "at": null},
+    "availability": {"granted": false, "at": null}, "priceDrop": {"granted": false, "at": null}
+  },
+  "consentHistory": [], "returns": [], "refunds": [], "offers": [], "deliveries": []
+}
+```
+
+### 23.2 `GET /api/crm-customer-search`
+
+Finds customers for a picker, at most 10.
+
+- **Access:** Staff session and permission
+- **Permission:** `customers.view`
+- **Query:** `search`, `ids`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
+      "email": "user@example.com"
+    }
+  ]
+}
+```
+
+### 23.3 `GET /api/crm-tag-list`
+
+Tags with the number of customers.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.view`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "description": "...",
+      "color": "red", "isActive": true, "createdAt": "2027-01-01T10:00:00.000Z",
+      "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0, "customers": 1
+    }
+  ]
+}
+```
+
+### 23.4 `POST /api/crm-tag-create`
+
+Creates a tag.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.tags.manage`
+
+**Request** (required: `name`)
+
+```json
+{"name": "VIP", "nameEn": "VIP", "description": "", "color": "orange", "isActive": true}
+```
+
+**Response** 201
+
+```json
+{
+  "name": "...", "nameEn": "...", "description": "", "color": "gray", "isActive": true,
+  "_id": "64f0c1a2b3d4e5f601234567", "createdAt": "2027-01-01T10:00:00.000Z",
+  "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.5 `PUT /api/crm-tag-update/:id`
+
+Changes a tag.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.tags.manage`
+- **Path:** `id`
+
+**Request**
+
+```json
+{"name": "VIP", "nameEn": "VIP", "color": "orange", "isActive": true}
+```
+
+**Response** 200
+
+```json
+{
+  "name": "...", "nameEn": "...", "description": "", "color": "orange", "isActive": false,
+  "_id": "64f0c1a2b3d4e5f601234567", "createdAt": "2027-01-01T10:00:00.000Z",
+  "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.6 `DELETE /api/crm-tag-delete/:id`
+
+Deletes an unused tag.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.tags.manage`
+- **Confirmation:** Confirmation dialog
+- **Path:** `id`
+- **Errors:** 409 `TAG_IN_USE`
+
+**Response** 200
+
+```json
+{"message": "..."}
+```
+
+### 23.7 `PUT /api/crm-tag-assign/:id`
+
+Adds and removes tags of one customer (:id is the customer).
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.tags.assign`
+- **Path:** `id`
+
+**Request**
+
+```json
+{"add": ["64f0c1a2b3d4e5f601234567"], "remove": []}
+```
+
+**Response** 200
+
+```json
+{
+  "tags": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "color": "orange",
+      "isActive": true
+    }
+  ]
+}
+```
+
+### 23.8 `POST /api/crm-tag-bulk-assign`
+
+Adds or removes a tag for several customers. First with preview, then with the expected number.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.tags.assign`
+- **Confirmation:** Confirmation dialog
+- **Errors:** 409 `PREVIEW_CHANGED`
+
+**Request** (required: `tag`, `customers`)
+
+```json
+{
+  "tag": "64f0c1a2b3d4e5f601234567", "customers": ["64f0c1a2b3d4e5f601234567"], "remove": false,
+  "expected": 1
+}
+```
+
+**Response** 200
+
+```json
+{"selected": 1, "affected": 1}
+```
+
+### 23.9 `GET /api/crm-segment-list`
+
+Segments; options=true adds the available rules.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.view`
+- **Query:** `options`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "description": "",
+      "descriptionEn": "", "kind": "dynamic", "match": "all",
+      "rules": [{"field": "lastPurchaseDays", "op": "lte", "value": 1}], "isActive": true,
+      "count": 1, "countedAt": "2027-01-01T10:00:00.000Z", "revision": 0,
+      "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0,
+      "memberCount": 1
+    }
+  ],
+  "fields": [{"key": "...", "type": "number", "ops": ["..."], "ka": "...", "en": "..."}],
+  "values": {
+    "category": [{"value": "64f0c1a2b3d4e5f601234567", "ka": "...", "en": "..."}],
+    "brand": [{"value": "64f0c1a2b3d4e5f601234567", "ka": "...", "en": "..."}],
+    "tag": [{"value": "64f0c1a2b3d4e5f601234567", "ka": "...", "en": "..."}],
+    "consent": [{"value": "...", "ka": "...", "en": "..."}],
+    "city": [{"value": "...", "ka": "...", "en": "..."}],
+    "region": [{"value": "...", "ka": "...", "en": "..."}],
+    "status": [{"value": "...", "ka": "...", "en": "..."}]
+  }
+}
+```
+
+### 23.10 `GET /api/crm-segment-details/:id`
+
+One segment with its members.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.segments.manage`
+- **Path:** `id`
+
+**Response** 200
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "description": "",
+  "descriptionEn": "", "kind": "dynamic", "match": "all",
+  "rules": [{"field": "orderCount", "op": "gte", "value": 1}], "members": [], "isActive": true,
+  "count": 1, "countedAt": "2027-01-01T10:00:00.000Z", "revision": 0,
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.11 `POST /api/crm-segment-preview`
+
+Counts matching customers without saving.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.segments.manage`
+- **Errors:** 400 `SEGMENT_INVALID`
+
+**Request** (required: `rules`)
+
+```json
+{"match": "all", "rules": [{"field": "orderCount", "op": "gte", "value": 5}]}
+```
+
+**Response** 200
+
+```json
+{
+  "count": 1,
+  "sample": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "",
+      "email": "user@example.com", "isActive": true, "createdAt": "2027-01-01T10:00:00.000Z"
+    }
+  ]
+}
+```
+
+### 23.12 `POST /api/crm-segment-create`
+
+Creates a dynamic or manual segment.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.segments.manage`
+- **Errors:** 400 `SEGMENT_INVALID`
+
+**Request** (required: `name`)
+
+```json
+{
+  "name": "...", "nameEn": "...", "kind": "dynamic", "match": "all",
+  "rules": [{"field": "totalValue", "op": "gte", "value": 1000}], "members": [], "isActive": true
+}
+```
+
+**Response** 201
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "description": "",
+  "descriptionEn": "", "kind": "dynamic", "match": "all",
+  "rules": [{"field": "orderCount", "op": "gte", "value": 1}], "members": [], "isActive": true,
+  "count": 1, "countedAt": "2027-01-01T10:00:00.000Z", "revision": 0,
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.13 `PUT /api/crm-segment-update/:id`
+
+Changes a segment. revision protects from parallel editing.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.segments.manage`
+- **Path:** `id`
+- **Errors:** 400 `SEGMENT_INVALID`, 409 `EDIT_CONFLICT`
+
+**Request**
+
+```json
+{"name": "...", "rules": [{"field": "totalValue", "op": "gte", "value": 1000}], "revision": 0}
+```
+
+**Response** 200
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "description": "",
+  "descriptionEn": "", "kind": "dynamic", "match": "all",
+  "rules": [{"field": "orderCount", "op": "gte", "value": 1}], "members": [], "isActive": true,
+  "count": 1, "countedAt": "2027-01-01T10:00:00.000Z", "revision": 0,
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.14 `DELETE /api/crm-segment-delete/:id`
+
+Deletes a segment that no offer or active campaign uses.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.segments.manage`
+- **Confirmation:** Confirmation dialog
+- **Path:** `id`
+- **Errors:** 409 `SEGMENT_IN_USE`
+
+**Response** 200
+
+```json
+{"message": "..."}
+```
+
+### 23.15 `POST /api/crm-segment-recalculate/:id`
+
+Counts the segment again.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.view`
+- **Path:** `id`
+
+**Response** 200
+
+```json
+{"count": 1, "countedAt": "2027-01-01T10:00:00.000Z"}
+```
+
+### 23.16 `GET /api/crm-segment-customer-list/:id`
+
+Customers of a segment.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.view`, `customers.view`
+- **Path:** `id`
+- **Query:** `page`, `limit`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
+      "email": "user@example.com", "isActive": true, "createdAt": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
+```
+
+### 23.17 `GET /api/crm-note-list/:id`
+
+Internal notes of a customer (:id is the customer).
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.notes.view`
+- **Path:** `id`
+- **Query:** `archived`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "user": "64f0c1a2b3d4e5f601234567", "text": "...",
+      "author": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+      "archivedAt": "2027-01-01T10:00:00.000Z",
+      "history": [{"text": "...", "at": "2027-01-01T10:00:00.000Z"}],
+      "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0,
+      "editedAt": "2027-01-01T10:00:00.000Z",
+      "archivedBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."}, "mine": true
+    }
+  ]
+}
+```
+
+### 23.18 `POST /api/crm-note-create/:id`
+
+Adds an internal note (:id is the customer).
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.notes.create`
+- **Path:** `id`
+
+**Request** (required: `text`)
+
+```json
+{"text": "..."}
+```
+
+**Response** 201
+
+```json
+{
+  "user": "64f0c1a2b3d4e5f601234567", "text": "...",
+  "author": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."}, "archivedAt": null,
+  "_id": "64f0c1a2b3d4e5f601234567", "history": [], "createdAt": "2027-01-01T10:00:00.000Z",
+  "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.19 `PUT /api/crm-note-update/:id`
+
+Changes an own note; the previous text stays in its history.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.notes.update`
+- **Path:** `id`
+- **Errors:** 403 `NOT_AUTHOR`
+
+**Request** (required: `text`)
+
+```json
+{"text": "..."}
+```
+
+**Response** 200
+
+```json
+{
+  "user": "64f0c1a2b3d4e5f601234567", "text": "...",
+  "author": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "history": [{"text": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "editedAt": "2027-01-01T10:00:00.000Z", "archivedAt": null, "_id": "64f0c1a2b3d4e5f601234567",
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.20 `DELETE /api/crm-note-delete/:id`
+
+Moves a note to the archive.
+
+- **Access:** Staff session and permission
+- **Permission:** `crm.notes.delete`
+- **Confirmation:** Confirmation dialog
+- **Path:** `id`
+
+**Response** 200
+
+```json
+{"message": "..."}
+```
+
+## 24. Marketing
+
+### 24.1 `GET /api/marketing-consent-details`
+
+Marketing consent of the signed-in customer.
+
+- **Access:** Customer session
+
+**Response** 200
+
+```json
+{
+  "consent": {
+    "inApp": {"granted": false, "at": null},
+    "email": {"granted": false, "at": "2027-01-01T10:00:00.000Z"},
+    "sms": {"granted": false, "at": null},
+    "promotional": {"granted": true, "at": "2027-01-01T10:00:00.000Z"},
+    "availability": {"granted": false, "at": null}, "priceDrop": {"granted": false, "at": null}
+  },
+  "channels": {
+    "inApp": {"ka": "...", "en": "..."}, "email": {"ka": "...", "en": "..."},
+    "sms": {"ka": "...", "en": "..."}
+  },
+  "topics": {
+    "promotional": {"ka": "...", "en": "..."}, "availability": {"ka": "...", "en": "..."},
+    "priceDrop": {"ka": "...", "en": "..."}
+  }
+}
+```
+
+### 24.2 `PUT /api/marketing-consent-update`
+
+Changes consent. Keys: inApp, email, sms, promotional, availability, priceDrop.
+
+- **Access:** Customer session
+- **Errors:** 400 `CONSENT_INVALID`
+
+**Request** (required: `changes`)
+
+```json
+{"changes": {"email": true, "promotional": true}, "language": "ka"}
+```
+
+**Response** 200
+
+```json
+{
+  "consent": {
+    "inApp": {"granted": false, "at": null},
+    "email": {"granted": false, "at": "2027-01-01T10:00:00.000Z"},
+    "sms": {"granted": false, "at": null},
+    "promotional": {"granted": true, "at": "2027-01-01T10:00:00.000Z"},
+    "availability": {"granted": false, "at": null}, "priceDrop": {"granted": false, "at": null}
+  },
+  "channels": {
+    "inApp": {"ka": "...", "en": "..."}, "email": {"ka": "...", "en": "..."},
+    "sms": {"ka": "...", "en": "..."}
+  },
+  "topics": {
+    "promotional": {"ka": "...", "en": "..."}, "availability": {"ka": "...", "en": "..."},
+    "priceDrop": {"ka": "...", "en": "..."}
+  }
+}
+```
+
+### 24.3 `POST /api/marketing-unsubscribe`
+
+Turns one channel off by the signed link of a message, without signing in.
+
+- **Access:** Public
+- **Errors:** 400 `UNSUBSCRIBE_INVALID`
+
+**Request** (required: `token`)
+
+```json
+{"token": "..."}
+```
+
+**Response** 200
+
+```json
+{"channel": "email"}
+```
+
+### 24.4 `GET /api/offer-list`
+
+Personal offers of the signed-in customer.
+
+- **Access:** Customer session
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "code": "...", "description": "", "type": "percent",
+      "value": 1, "minOrderTotal": 1, "maxDiscount": null, "startsAt": null, "endsAt": null,
+      "title": "...", "titleEn": "...", "descriptionEn": "", "automatic": false, "minQuantity": 1,
+      "firstOrderOnly": false, "products": [], "categories": [], "brands": []
+    }
+  ]
+}
+```
+
+### 24.5 `GET /api/product-alert-list`
+
+Active product alerts of the customer.
+
+- **Access:** Customer session
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "kind": "back_in_stock", "variantId": null, "basePrice": 1,
+      "createdAt": "2027-01-01T10:00:00.000Z",
+      "product": {
+        "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "", "slug": "...", "image": "",
+        "price": 1
+      }
+    }
+  ]
+}
+```
+
+### 24.6 `POST /api/product-alert-create`
+
+Asks for a back-in-stock or price-drop alert. consent holds the channels the customer has just ticked.
+
+- **Access:** Customer session
+- **Errors:** 409 `CONSENT_REQUIRED`, 409 `ALREADY_AVAILABLE`, 409 `ALERT_LIMIT`
+
+**Request** (required: `productId`, `kind`)
+
+```json
+{
+  "productId": "64f0c1a2b3d4e5f601234567", "variantId": null, "kind": "back_in_stock",
+  "consent": {"inApp": true}, "language": "ka"
+}
+```
+
+**Response** 201
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "kind": "back_in_stock", "variantId": null,
+  "product": "64f0c1a2b3d4e5f601234567"
+}
+```
+
+### 24.7 `DELETE /api/product-alert-delete/:id`
+
+Cancels an own alert.
+
+- **Access:** Customer session
+- **Path:** `id`
+
+**Response** 200
+
+```json
+{"items": []}
+```
+
+### 24.8 `GET /api/marketing-overview`
+
+Consent numbers, active campaigns, carts, alerts and channel states.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.view`
+
+**Response** 200
+
+```json
+{
+  "consents": {
+    "total": 1, "inApp": 1, "email": 1, "sms": 1, "promotional": 1, "availability": 1,
+    "priceDrop": 1
+  },
+  "campaigns": {
+    "paused": {"n": 1}, "scheduled": {"n": 1}, "completed": {"n": 1}, "draft": {"n": 1},
+    "cancelled": {"n": 1}
+  },
+  "carts": {"open": {"n": 1, "value": 1, "recovered": 1}},
+  "alerts": {"back_in_stock": {"n": 1}, "price_drop": {"n": 1}}, "offers": 1,
+  "delivery": {"external": true, "setting": true, "server": true, "inApp": true, "email": true, "sms": true},
+  "automations": {"abandonedCart": true, "backInStock": true, "priceDrop": true}
+}
+```
+
+### 24.9 `GET /api/marketing-offer-list`
+
+Personal offers with their use.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.view`
+- **Query:** `customer`, `page`, `limit`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "code": "...", "description": "", "type": "percent",
+      "value": 1, "minOrderTotal": 1, "maxDiscount": null, "usageLimit": null,
+      "usageLimitPerCustomer": 1, "usedCount": 1, "isActive": true, "startsAt": null, "endsAt": null,
+      "kind": "offer", "title": "...", "titleEn": "...", "descriptionEn": "", "automatic": false,
+      "products": [], "categories": [], "brands": [], "minQuantity": 1, "firstOrderOnly": false,
+      "customers": [
+        {
+          "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "",
+          "email": "user@example.com"
+        }
+      ],
+      "segments": [], "stackable": false, "priority": 1, "combineWithBundles": true,
+      "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
+```
+
+### 24.10 `POST /api/marketing-offer-create`
+
+Creates a personal offer for customers or segments.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.offers.manage`
+
+**Request** (required: `title`, `type`)
+
+```json
+{
+  "title": "...", "titleEn": "...", "type": "percent", "value": 15, "minOrderTotal": 0,
+  "maxDiscount": null, "usageLimitPerCustomer": 1, "customers": ["64f0c1a2b3d4e5f601234567"],
+  "segments": [], "startsAt": null, "endsAt": "2027-01-31T20:00:00.000Z", "isActive": true
+}
+```
+
+**Response** 201
+
+```json
+{
+  "code": "...", "description": "", "type": "percent", "value": 1, "minOrderTotal": 1,
+  "maxDiscount": null, "usageLimit": null, "usageLimitPerCustomer": 1, "usedCount": 1,
+  "isActive": true, "startsAt": null, "endsAt": "2027-01-01T10:00:00.000Z", "kind": "offer",
+  "title": "...", "titleEn": "...", "descriptionEn": "", "automatic": false, "products": [],
+  "categories": [], "brands": [], "minQuantity": 1, "firstOrderOnly": false,
+  "customers": ["64f0c1a2b3d4e5f601234567"], "segments": [], "stackable": false, "priority": 1,
+  "combineWithBundles": true, "_id": "64f0c1a2b3d4e5f601234567",
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z"
+}
+```
+
+### 24.11 `PUT /api/marketing-offer-update/:id`
+
+Changes an offer.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.offers.manage`
+- **Path:** `id`
+
+**Request**
+
+```json
+{"value": 10, "isActive": true}
+```
+
+**Response** 200
+
+```json
+{
+  "code": "...", "description": "", "type": "percent", "value": 1, "minOrderTotal": 1,
+  "maxDiscount": null, "usageLimit": null, "usageLimitPerCustomer": 1, "usedCount": 1,
+  "isActive": true, "startsAt": null, "endsAt": "2027-01-01T10:00:00.000Z", "kind": "offer",
+  "title": "...", "titleEn": "...", "descriptionEn": "", "automatic": false, "products": [],
+  "categories": [], "brands": [], "minQuantity": 1, "firstOrderOnly": false,
+  "customers": ["64f0c1a2b3d4e5f601234567"], "segments": [], "stackable": false, "priority": 1,
+  "combineWithBundles": true, "_id": "64f0c1a2b3d4e5f601234567",
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z"
+}
+```
+
+### 24.12 `DELETE /api/marketing-offer-delete/:id`
+
+Deletes an offer that was never used.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.offers.manage`
+- **Confirmation:** Confirmation dialog
+- **Path:** `id`
+- **Errors:** 409 `OFFER_USED`
+
+**Response** 200
+
+```json
+{"message": "..."}
+```
+
+### 24.13 `GET /api/marketing-template-list`
+
+Message templates.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.view`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "channel": "email", "subject": "...",
+      "subjectEn": "...", "body": "...", "bodyEn": "...", "isActive": true,
+      "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+    }
+  ]
+}
+```
+
+### 24.14 `POST /api/marketing-template-create`
+
+Creates a template.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.templates.manage`
+
+**Request** (required: `name`)
+
+```json
+{
+  "name": "...", "channel": "email", "subject": "...", "subjectEn": "...", "body": "<p>...</p>",
+  "bodyEn": "<p>...</p>", "isActive": true
+}
+```
+
+**Response** 201
+
+```json
+{
+  "name": "...", "channel": "email", "subject": "...", "subjectEn": "...", "body": "...",
+  "bodyEn": "...", "isActive": true, "_id": "64f0c1a2b3d4e5f601234567",
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 24.15 `PUT /api/marketing-template-update/:id`
+
+Changes a template; existing campaigns keep their own text.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.templates.manage`
+- **Path:** `id`
+
+**Request** (required: `name`)
+
+```json
+{"name": "...", "channel": "email", "subject": "...", "body": "<p>...</p>"}
+```
+
+**Response** 200
+
+```json
+{
+  "name": "...", "channel": "email", "subject": "...", "subjectEn": "...", "body": "...",
+  "bodyEn": "...", "isActive": true, "_id": "64f0c1a2b3d4e5f601234567",
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 24.16 `DELETE /api/marketing-template-delete/:id`
+
+Deletes a template.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.templates.manage`
+- **Confirmation:** Confirmation dialog
+- **Path:** `id`
+
+**Response** 200
+
+```json
+{"message": "..."}
+```
+
+### 24.17 `GET /api/marketing-campaign-list`
+
+Campaigns.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.view`
+- **Query:** `status`, `archived`, `page`, `limit`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "email",
+      "audience": "segment",
+      "segment": {"_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "..."},
+      "template": null, "promoCode": null, "subject": "...", "subjectEn": "...", "link": "...",
+      "status": "completed", "archivedAt": null, "scheduledAt": null,
+      "cursor": "64f0c1a2b3d4e5f601234567", "eligible": 1, "error": "", "revision": 0,
+      "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+      "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0,
+      "startedAt": "2027-01-01T10:00:00.000Z", "completedAt": "2027-01-01T10:00:00.000Z",
+      "accepted": 1
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
+```
+
+### 24.18 `GET /api/marketing-campaign-details/:id`
+
+One campaign with its results.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.view`
+- **Path:** `id`
+
+**Response** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...",
+  "status": "completed", "archivedAt": null, "scheduledAt": null,
+  "cursor": "64f0c1a2b3d4e5f601234567", "eligible": 1, "error": "",
+  "history": [{"status": "completed", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0, "startedAt": "2027-01-01T10:00:00.000Z", "completedAt": "2027-01-01T10:00:00.000Z",
+  "segmentName": {"_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": ""},
+  "stats": {
+    "eligible": 1, "skipped": 1, "reasons": {}, "queued": 1, "accepted": 1, "captured": 1,
+    "failed": 1, "redeemed": null,
+    "conversions": {"customers": 1, "orders": 1, "value": 1, "days": 1}
+  }
+}
+```
+
+### 24.19 `GET /api/marketing-campaign-recipient-list/:id`
+
+Recipients and delivery states of a campaign.
+
+- **Access:** Staff session and permission
+- **Permission:** `customers.view`, `marketing.view`
+- **Path:** `id`
+- **Query:** `page`, `limit`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "user": {
+        "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
+        "email": "user@example.com"
+      },
+      "status": "sent", "reason": "", "sentAt": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
+```
+
+### 24.20 `POST /api/marketing-campaign-create`
+
+Creates a draft.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.campaigns.create`
+
+**Request** (required: `name`)
+
+```json
+{
+  "name": "...", "channel": "in_app", "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567",
+  "subject": "...", "subjectEn": "...", "body": "...", "bodyEn": "...", "link": "/shop",
+  "promoCode": ""
+}
+```
+
+**Response** 201
+
+```json
+{
+  "name": "...", "description": "", "channel": "in_app", "audience": "consented", "segment": null,
+  "template": null, "promoCode": null, "subject": "...", "subjectEn": "...", "body": "...",
+  "bodyEn": "...", "link": "...", "status": "draft", "archivedAt": null, "scheduledAt": null,
+  "cursor": null, "eligible": 1, "error": "",
+  "history": [{"status": "draft", "name": "...", "at": "2027-01-01T10:00:00.000Z"}], "revision": 0,
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "createdAt": "2027-01-01T10:00:00.000Z",
+  "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 24.21 `PUT /api/marketing-campaign-update/:id`
+
+Changes a draft.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.campaigns.update`
+- **Path:** `id`
+- **Errors:** 409 `CAMPAIGN_CONFLICT`
+
+**Request**
+
+```json
+{"name": "...", "subject": "...", "body": "...", "revision": 0}
+```
+
+**Response** 200
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "consented", "segment": null, "template": null, "promoCode": null, "subject": "...",
+  "subjectEn": "...", "body": "...", "bodyEn": "...", "link": "...", "status": "draft",
+  "archivedAt": null, "scheduledAt": null, "cursor": null, "eligible": 1, "error": "",
+  "history": [{"status": "draft", "name": "...", "at": "2027-01-01T10:00:00.000Z"}], "revision": 0,
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 24.22 `POST /api/marketing-campaign-preview/:id`
+
+Counts recipients who agreed and says why a channel is closed.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.view`
+- **Path:** `id`
+
+**Response** 200
+
+```json
+{"total": 1, "eligible": 1, "withoutConsent": 1, "issue": null}
+```
+
+### 24.23 `POST /api/marketing-campaign-send/:id`
+
+Starts sending. expected must equal the previewed number.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.campaigns.send`
+- **Confirmation:** Confirmation dialog
+- **Path:** `id`
+- **Errors:** 409 `PREVIEW_CHANGED`, 409 `CAMPAIGN_CONFLICT`, 409 `AUDIENCE_EMPTY`, 409 `SEGMENT_UNAVAILABLE`, 409 `CHANNEL_DISABLED`, 409 `MARKETING_DELIVERY_DISABLED`, 409 `SMS_NOT_CONFIGURED`
+
+**Request** (required: `expected`)
+
+```json
+{"expected": 120}
+```
+
+**Response** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...",
+  "status": "processing", "archivedAt": null, "scheduledAt": null, "cursor": null, "eligible": 1,
+  "error": "",
+  "history": [{"status": "processing", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0, "startedAt": "2027-01-01T10:00:00.000Z"
+}
+```
+
+### 24.24 `POST /api/marketing-campaign-schedule/:id`
+
+Schedules sending.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.campaigns.schedule`
+- **Confirmation:** Confirmation dialog
+- **Path:** `id`
+- **Errors:** 409 `PREVIEW_CHANGED`, 409 `CAMPAIGN_CONFLICT`, 409 `AUDIENCE_EMPTY`, 409 `CHANNEL_DISABLED`, 409 `MARKETING_DELIVERY_DISABLED`
+
+**Request** (required: `expected`, `scheduledAt`)
+
+```json
+{"expected": 120, "scheduledAt": "2027-01-10T08:00:00.000Z"}
+```
+
+**Response** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...",
+  "status": "scheduled", "archivedAt": null, "scheduledAt": "2027-01-01T10:00:00.000Z",
+  "cursor": null, "eligible": 1, "error": "",
+  "history": [{"status": "scheduled", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0
+}
+```
+
+### 24.25 `POST /api/marketing-campaign-pause/:id`
+
+Pauses a scheduled or running campaign.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.campaigns.cancel`
+- **Path:** `id`
+- **Errors:** 409 `CAMPAIGN_CONFLICT`
+
+**Response** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...", "status": "paused",
+  "archivedAt": null, "scheduledAt": "2027-01-01T10:00:00.000Z", "cursor": null, "eligible": 1,
+  "error": "", "history": [{"status": "scheduled", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0
+}
+```
+
+### 24.26 `POST /api/marketing-campaign-resume/:id`
+
+Continues a paused campaign.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.campaigns.cancel`
+- **Confirmation:** Confirmation dialog
+- **Path:** `id`
+- **Errors:** 409 `CAMPAIGN_CONFLICT`
+
+**Response** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...",
+  "status": "scheduled", "archivedAt": null, "scheduledAt": "2027-01-01T10:00:00.000Z",
+  "cursor": null, "eligible": 1, "error": "",
+  "history": [{"status": "scheduled", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0
+}
+```
+
+### 24.27 `POST /api/marketing-campaign-cancel/:id`
+
+Cancels a campaign; queued messages are not sent.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.campaigns.cancel`
+- **Confirmation:** Confirmation dialog
+- **Path:** `id`
+- **Errors:** 409 `CAMPAIGN_CONFLICT`
+
+**Response** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...",
+  "status": "cancelled", "archivedAt": null, "scheduledAt": "2027-01-01T10:00:00.000Z",
+  "cursor": null, "eligible": 1, "error": "",
+  "history": [{"status": "scheduled", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0
+}
+```
+
+### 24.28 `POST /api/marketing-campaign-archive/:id`
+
+Moves a finished campaign to the archive.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.campaigns.update`
+- **Path:** `id`
+- **Errors:** 409 `CAMPAIGN_CONFLICT`
+
+**Response** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "consented", "segment": null, "template": null, "promoCode": null, "subject": "...",
+  "subjectEn": "", "body": "...", "bodyEn": "", "link": "", "status": "completed",
+  "archivedAt": "2027-01-01T10:00:00.000Z", "scheduledAt": null,
+  "cursor": "64f0c1a2b3d4e5f601234567", "eligible": 1, "error": "",
+  "history": [{"status": "processing", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0, "startedAt": "2027-01-01T10:00:00.000Z", "completedAt": "2027-01-01T10:00:00.000Z"
+}
+```
+
+### 24.29 `DELETE /api/marketing-campaign-delete/:id`
+
+Deletes a draft.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.campaigns.delete`
+- **Confirmation:** Confirmation dialog
+- **Path:** `id`
+- **Errors:** 409 `CAMPAIGN_CONFLICT`
+
+**Response** 200
+
+```json
+{"message": "..."}
+```
+
+### 24.30 `GET /api/marketing-cart-list`
+
+Abandoned carts and a summary.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.view`
+- **Query:** `status`, `page`, `limit`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "cartUpdatedAt": "2027-01-01T10:00:00.000Z", "__v": 0,
+      "createdAt": "2027-01-01T10:00:00.000Z",
+      "items": [
+        {
+          "product": "64f0c1a2b3d4e5f601234567", "variantId": null, "name": "...", "nameEn": "...",
+          "quantity": 1, "price": 1
+        }
+      ],
+      "lastReminderAt": "2027-01-01T10:00:00.000Z", "recoveredValue": 1, "reminders": 1,
+      "status": "open", "updatedAt": "2027-01-01T10:00:00.000Z", "value": 1,
+      "customer": {
+        "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
+        "email": "user@example.com", "lastActiveAt": "2027-01-01T10:00:00.000Z", "consent": true
+      }
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1,
+  "summary": {
+    "total": 1, "open": 1, "openValue": 1, "recovered": 1, "recoveredValue": 1,
+    "recoveredAfterReminder": 1, "rate": 1
+  }
+}
+```
+
+### 24.31 `GET /api/marketing-alert-list`
+
+Product alerts, grouped by product.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.view`
+- **Query:** `page`, `limit`
+
+**Response** 200
+
+```json
+{
+  "items": [
+    {
+      "product": "64f0c1a2b3d4e5f601234567", "variantId": null, "kind": "back_in_stock", "active": 1,
+      "triggered": 1,
+      "item": {
+        "_id": "64f0c1a2b3d4e5f601234567", "nameEn": "...", "inStock": false, "name": "...",
+        "price": 1, "sku": "..."
+      }
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
+```
+
+### 24.32 `GET /api/marketing-report`
+
+Results of the campaigns started in the period.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.reports.view`
+- **Query:** `range`, `from`, `to`, `unit`
+
+**Response** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "channel": "in_app", "status": "completed",
+      "startedAt": "2027-01-01T10:00:00.000Z", "eligible": 1, "skipped": 1, "accepted": 1,
+      "failed": 1, "redeemed": null, "conversions": 1, "orders": 1, "value": 1
+    }
+  ],
+  "promotions": {"orders": 1, "discount": 1, "value": 1}, "attributionDays": 1
+}
+```
+
+### 24.33 `GET /api/marketing-report-export`
+
+The same results as a file.
+
+- **Access:** Staff session and permission
+- **Permission:** `marketing.reports.export`
+- **Query:** `range`, `from`, `to`, `unit`, `format`, `lang`
+- **Rate limit:** 20 requests in 5 minutes
+
+**Response** 200: `text/csv`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+
+## 25. System health
+
+### 25.1 `GET /api/system-health`
+
+Database, background jobs, messages, payments, proxy and version. Never returns secret values.
+
+- **Access:** Staff session and permission
+- **Permission:** `system.view`
+
+**Response** 200
+
+```json
+{
+  "checkedAt": "2027-01-01T10:00:00.000Z", "status": "ok",
+  "build": {"version": "...", "commit": null, "node": "...", "environment": "..."},
+  "server": {
+    "uptimeSeconds": 1, "memoryMb": 1, "windowMinutes": 1, "requests": 1, "errors": 1, "slow": 1,
+    "averageMs": 1
+  },
+  "database": {"ok": true, "ms": 1},
+  "jobs": [
+    {
+      "name": "...", "everyMs": 1, "status": "ok", "lastStartedAt": "2027-01-01T10:00:00.000Z",
+      "lastSuccessAt": "2027-01-01T10:00:00.000Z", "durationMs": 1,
+      "lastResult": {"started": 1, "queued": 1, "completed": 1, "failed": 1}, "lastError": "",
+      "runs": 1, "failures": 1
+    }
+  ],
+  "queue": {
+    "status": {"failed": 1, "sent": 1}, "errors": {"EMAIL_RECIPIENT_INVALID": 1, "EMAIL_TIMEOUT": 1},
+    "oldestWaiting": null, "events": {}
+  },
+  "orders": {"unpaidWithoutDeadline": 1, "overdue": 1},
+  "payments": {
+    "banks": [{"id": "...", "name": "...", "latin": "...", "mode": "..."}], "openExceptions": 1,
+    "lastPaidAt": "2027-01-01T10:00:00.000Z", "lastCallbackAt": "2027-01-01T10:00:00.000Z"
+  },
+  "messaging": {
+    "email": {"provider": "...", "consoleOnly": true, "configured": true},
+    "sms": {"configured": true, "test": true}, "marketingExternal": true
+  },
+  "notifications": {"days": 1, "total": 1, "expired": 1, "legacy": 1, "legacyTtlFrom": null},
+  "proxy": {
+    "configured": "...", "hops": null, "error": null, "forwardedCount": 1, "detectedIp": "...",
+    "detectedIsPrivate": true, "needsReview": false, "candidates": []
+  }
+}
+```
+
+## 26. Addresses outside the list
 
 | Address | Purpose |
 |---|---|
@@ -7092,29 +8848,34 @@ Deletes an FAQ entry.
 | `GET /robots.txt, GET /sitemap.xml` | For search engines |
 | `/api/auth, /api/categories, /api/products, /api/orders` | Older addresses. They work and return the header `Deprecation: true`; do not use them in new code |
 
-## 23. Error codes
+## 27. Error codes
 
 | Code | Meaning |
 |---|---|
 | `ACCESS_CODE_INVALID` | The access code is wrong |
 | `ACCESS_GATE_REQUIRED` | The access code is needed first |
 | `ACCESS_GATE_UNAVAILABLE` | The access gate is on but its hash is not configured |
+| `ALERT_LIMIT` | The customer has too many active alerts |
+| `ALREADY_AVAILABLE` | The product is already in stock |
 | `ALREADY_ROLLED_BACK` | The import was already rolled back |
 | `AMOUNT_INVALID` | The amount is not valid |
 | `AMOUNT_REQUIRED` | No refund amount was given |
 | `ASSIGNEE_INVALID` | This employee cannot be assigned |
-| `ATTRIBUTES_INVALID` | The product attributes do not match the category rules |
 | `ATTRIBUTE_CONFLICT` | The attribute conflicts with a parent or child category |
 | `ATTRIBUTE_DUPLICATE` | The attribute key is duplicated |
 | `ATTRIBUTE_IMPACT` | The change affects product values and needs confirmation |
 | `ATTRIBUTE_INVALID` | The attribute definition is not valid |
+| `ATTRIBUTES_INVALID` | The product attributes do not match the category rules |
+| `AUDIENCE_EMPTY` | Nobody in the audience can receive the campaign |
 | `BULK_EMPTY` | No orders were selected |
 | `BULK_LIMIT` | Too many orders in one request |
 | `BULK_STATUS_INVALID` | This status cannot be set in bulk |
+| `CAMPAIGN_CONFLICT` | The campaign state or text changed meanwhile |
 | `CANCELLATION_NOT_ALLOWED` | The customer can no longer cancel this order |
 | `CARD_DISABLED_BY_SERVER` | Card payment is turned off on the server |
 | `CART_CHANGED` | The cart changed; the answer carries a new quote |
 | `CATEGORY_ORDER_CHANGED` | Someone else changed the order meanwhile |
+| `CHANNEL_DISABLED` | The marketing channel is turned off in the settings |
 | `CODE_EXPIRED` | The code has expired |
 | `CODE_FORMAT` | The code must have 6 digits |
 | `CODE_INVALID` | The code is wrong |
@@ -7123,6 +8884,8 @@ Deletes an FAQ entry.
 | `COLUMNS_MISSING` | Required columns are missing in the file |
 | `COLUMNS_UNKNOWN` | The file has unknown columns |
 | `CONFIG_NOT_MIGRATED` | The migration must run first (npm run migrate:commerce) |
+| `CONSENT_INVALID` | The consent choice is not valid |
+| `CONSENT_REQUIRED` | The customer must agree to a channel first |
 | `CREDIT_EXCEEDS` | The exchange credit is more than the remaining amount |
 | `DATE_INVALID` | The date is not valid |
 | `DELIVERY_METHOD_INVALID` | The delivery method settings are not valid |
@@ -7167,6 +8930,7 @@ Deletes an FAQ entry.
 | `LOGIN_REQUIRED` | A customer account is required |
 | `MAINTENANCE` | The store is temporarily closed |
 | `MANUAL_NOT_ALLOWED` | This payment cannot be confirmed manually |
+| `MARKETING_DELIVERY_DISABLED` | Marketing email and SMS are locked on this server |
 | `MEDIA_IN_USE` | The image is in use; the answer lists where |
 | `METHOD_ACTIVE` | The method must be turned off first |
 | `MFA_CHALLENGE_EXPIRED` | The sign-in step has expired |
@@ -7177,7 +8941,9 @@ Deletes an FAQ entry.
 | `MIN_ORDER_AMOUNT` | The total is under the order minimum |
 | `MODE_REQUIRED` | The import mode is missing |
 | `MOVED_TO_MODULE` | This field is managed in its own module |
+| `NOT_AUTHOR` | Only the author can edit the note |
 | `NOT_EXCHANGE` | The request is not an exchange |
+| `OFFER_USED` | The offer was already used; turn it off instead |
 | `ORDER_CANCELLED` | The order is cancelled |
 | `ORDER_NOT_PAYABLE` | This order cannot be paid |
 | `ORDER_STATUS_CONFLICT` | The order status changed meanwhile |
@@ -7189,10 +8955,10 @@ Deletes an FAQ entry.
 | `PASSWORD_CHANGE_REQUIRED` | The temporary password must be changed first |
 | `PASSWORD_INVALID` | The password is wrong |
 | `PAYMENT_REQUIRED` | The order is not paid yet |
-| `PERMISSIONS_INVALID` | The permission list is not valid |
 | `PERMISSION_DEPENDENCY` | The permission needs another permission |
 | `PERMISSION_NOT_DELEGABLE` | The permission belongs to administrators only |
 | `PERMISSION_UNKNOWN` | Unknown permission |
+| `PERMISSIONS_INVALID` | The permission list is not valid |
 | `PHONE_INVALID` | The phone number is not valid |
 | `PHONE_UNCHANGED` | This number is already verified |
 | `PHONE_VERIFICATION_REQUIRED` | A verified phone is required |
@@ -7202,10 +8968,12 @@ Deletes an FAQ entry.
 | `PLAN_INVALID` | The import plan is not valid |
 | `PLAN_STALE` | The catalogue changed after validation |
 | `PLAN_USED` | The import plan was already used |
+| `PREVIEW_CHANGED` | The number of customers changed after the preview |
 | `PRICE_CHANGED` | The price changed meanwhile |
 | `PROMO_INVALID` | The promo code is not valid |
 | `PROVIDER_UNAVAILABLE` | The bank service is not available |
 | `QUANTITY_LIMIT` | The quantity is over the limit |
+| `RANGE_INVALID` | The reporting period is not valid |
 | `RATE_CONFLICT` | One location has two rates |
 | `RATE_LIMITED` | Too many requests |
 | `RATE_OUTSIDE_AREA` | The rate is outside the area of the method |
@@ -7221,8 +8989,8 @@ Deletes an FAQ entry.
 | `RESEND_COOLDOWN` | The code can be resent shortly |
 | `RETURN_EXPIRED` | The return period has ended |
 | `RETURN_ITEMS_INVALID` | The return items are not valid |
-| `RETURN_NOTHING_LEFT` | Nothing is left to return |
 | `RETURN_NOT_INSPECTED` | The goods are not inspected yet |
+| `RETURN_NOTHING_LEFT` | Nothing is left to return |
 | `RETURN_QUANTITY` | The return quantity is more than what is left |
 | `RETURN_STATUS` | The order cannot be returned in this state |
 | `RETURN_STATUS_CONFLICT` | The request status is already different |
@@ -7245,6 +9013,9 @@ Deletes an FAQ entry.
 | `SECTION_INVALID` | The section data is not valid |
 | `SECTION_REFERENCE` | A record used by the section does not exist |
 | `SECTION_TYPE` | Unknown section type |
+| `SEGMENT_IN_USE` | The segment is used by an offer or campaign |
+| `SEGMENT_INVALID` | The segment rules are not valid |
+| `SEGMENT_UNAVAILABLE` | The segment is inactive or was deleted |
 | `SEND_LIMIT` | The hourly code limit was reached |
 | `SETTINGS_INVALID` | The setting value is not valid |
 | `SIGNATURE_INVALID` | The bank callback signature is wrong |
@@ -7254,6 +9025,7 @@ Deletes an FAQ entry.
 | `SLUG_LOCKED` | The page address can no longer change |
 | `SLUG_RESERVED` | The address is reserved by the site |
 | `SMS_FAILED` | The SMS could not be sent |
+| `SMS_NOT_CONFIGURED` | No SMS provider is configured for marketing |
 | `SMS_UNAVAILABLE` | No SMS provider is configured |
 | `STAFF_PROTECTED` | The account is protected |
 | `STEP_UP_REQUIRED` | A password, or a password and code, is needed (level) |
@@ -7263,6 +9035,7 @@ Deletes an FAQ entry.
 | `STOCK_NOT_TRACKED` | The quantity is not tracked |
 | `STOCK_RESERVED` | Stock cannot go under the reserved quantity |
 | `STOCK_TRACKED` | Tracking is already on |
+| `TAG_IN_USE` | The tag is used by customers, a segment or an offer |
 | `TEMPLATE_CONFLICT` | Someone else changed the template meanwhile |
 | `TEMPLATE_EMPTY` | The template text is empty |
 | `TEMPLATE_VERSION` | The template file has another version |
@@ -7271,6 +9044,7 @@ Deletes an FAQ entry.
 | `TRANSACTION_STATUS_CONFLICT` | The transaction status is already different |
 | `UNAUTHORIZED` | The session is not active |
 | `UNAVAILABLE` | The product is no longer available |
+| `UNSUBSCRIBE_INVALID` | The unsubscribe link is not valid |
 | `VARIANT_REQUIRED` | No variant was chosen |
 | `VARIANT_UNAVAILABLE` | The variant is no longer available |
 | `VERIFICATION_REQUIRED` | The email must be verified |

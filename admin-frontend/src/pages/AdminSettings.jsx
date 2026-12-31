@@ -14,8 +14,8 @@ import { bilingual, localized, serverText, tr as text, useTr } from '../utils/i1
 import { BilingualField, DateTimeInput, ImageField, ProductPicker, Toggle } from './fields';
 
 const SOCIAL = { facebook: 'Facebook', instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn' };
-const SECTIONS = bilingual({ contact: ['კონტაქტი', 'Contact'], general: ['მაღაზია', 'Store'], commerce: ['შეკვეთა', 'Ordering'], returns: ['დაბრუნება', 'Returns'], features: ['ფუნქციები', 'Features'], maintenance: ['ტექნიკური რეჟიმი', 'Maintenance'], history: ['ცვლილებები', 'Changes'] });
-const PERMISSIONS = { contact: 'settings.update', general: 'settings.general.update', commerce: 'settings.commerce.update', returns: 'settings.returns.update', features: 'settings.features.manage', maintenance: 'settings.maintenance.manage' };
+const SECTIONS = bilingual({ contact: ['კონტაქტი', 'Contact'], general: ['მაღაზია', 'Store'], commerce: ['შეკვეთა', 'Ordering'], returns: ['დაბრუნება', 'Returns'], features: ['ფუნქციები', 'Features'], maintenance: ['ტექნიკური რეჟიმი', 'Maintenance'], communications: ['შეტყობინებები', 'Messages'], crm: ['კლიენტები', 'Customers'], marketing: ['CRM და მარკეტინგი', 'CRM and marketing'], history: ['ცვლილებები', 'Changes'] });
+const PERMISSIONS = { contact: 'settings.update', general: 'settings.general.update', commerce: 'settings.commerce.update', returns: 'settings.returns.update', features: 'settings.features.manage', maintenance: 'settings.maintenance.manage', communications: 'settings.communications.manage', crm: 'settings.marketing.manage', marketing: 'settings.marketing.manage' };
 const FEATURES = bilingual({
   wishlist: ['რჩეულები', 'Wishlist'], reviews: ['შეფასებები', 'Reviews'], promotions: ['პრომოკოდი, კამპანია და კომპლექტი', 'Promo codes, campaigns and bundles'], comparison: ['პროდუქტების შედარება', 'Product comparison'],
   pickup: ['მაღაზიიდან გატანა', 'Store pickup'], returns: ['დაბრუნების მოთხოვნა ანგარიშიდან', 'Return requests from the account'], notifications: ['შეტყობინებები აპლიკაციაში', 'In-app notifications'],
@@ -34,7 +34,29 @@ const FIELDS = bilingual({
   defaultDeliveryMethod: ['საწყისი მიწოდება', 'Default delivery'], confirmationNote: ['ტექსტი შეკვეთის შემდეგ', 'Text after ordering'], reservationMinutes: ['რეზერვის ვადა', 'Reservation time'], transferExpiryHours: ['გადარიცხვის ვადა', 'Transfer deadline'], customerCancellation: ['კლიენტის გაუქმება', 'Customer cancellation'],
   periodDays: ['ვადა დღეებში', 'Period in days'], statuses: ['ეტაპები', 'Stages'], exchanges: ['გაცვლა', 'Exchanges'], excludedProducts: ['გამონაკლისი პროდუქტები', 'Excluded products'], excludedCategories: ['გამონაკლისი კატეგორიები', 'Excluded categories'], instructions: ['ინსტრუქცია', 'Instructions'],
   enabled: ['ჩართული', 'Enabled'], message: ['შეტყობინება', 'Message'], startsAt: ['დაწყება', 'Start'], endsAt: ['დასრულება', 'End'], contact: ['კონტაქტი', 'Contact'], social: ['სოციალური ქსელები', 'Social networks'], topBarText: ['ზედა ზოლის ტექსტი', 'Top bar text'],
+  maxAttempts: ['მცდელობების რაოდენობა', 'Delivery attempts'],
+  backoffMinutes: ['პირველი განმეორების შუალედი, წუთი', 'First retry delay, minutes'],
+  perMinute: ['მაქსიმუმ წუთში', 'Maximum per minute'],
+  notificationRetentionDays: ['შეტყობინების შენახვა, დღე', 'Notification retention, days'],
+  inactivityDays: ['არააქტიური კლიენტი, დღე', 'Inactive customer, days'],
+  externalDelivery: ['გარე გაგზავნა (ელ. ფოსტა და SMS)', 'External delivery (email and SMS)'],
+  inAppEnabled: ['შეტყობინება ანგარიშში', 'In-account notifications'],
+  emailEnabled: ['ელ. ფოსტა', 'Email'],
+  smsEnabled: ['SMS', 'SMS'],
+  abandonedCart: ['მიტოვებული კალათის შეხსენება', 'Abandoned cart reminders'],
+  backInStock: ['მარაგში დაბრუნების შეხსენება', 'Back-in-stock alerts'],
+  priceDrop: ['ფასის შემცირების შეხსენება', 'Price-drop alerts'],
+  abandonedAfterMinutes: ['კალათა მიტოვებულია, წუთი', 'Cart is abandoned after, minutes'],
+  reminderIntervalHours: ['შეხსენებებს შორის, საათი', 'Between reminders, hours'],
+  maxReminders: ['შეხსენება ერთ კალათაზე', 'Reminders per cart'],
+  priceDropPercent: ['ფასის მინიმალური კლება, %', 'Minimum price drop, %'],
+  maxPerWeek: ['მარკეტინგი კლიენტზე კვირაში', 'Marketing messages per customer per week'],
+  attributionDays: ['შესყიდვის დაკავშირება კამპანიასთან, დღე', 'Purchase attribution window, days'],
+  batchSize: ['კამპანიის ერთი ნაწილი', 'Campaign batch size'],
+  consentVersion: ['თანხმობის ტექსტის ვერსია', 'Consent text version'],
 });
+/** რიცხვითი პარამეტრის საზღვრები - backend/models/StoreSettings.js */
+const LIMITS = { maxAttempts: [1, 10], backoffMinutes: [1, 60], perMinute: [1, 600], notificationRetentionDays: [30, 1825], inactivityDays: [30, 1095], abandonedAfterMinutes: [30, 10080], reminderIntervalHours: [1, 336], maxReminders: [1, 5], priceDropPercent: [1, 90], maxPerWeek: [1, 20], attributionDays: [1, 60], batchSize: [10, 500] };
 const fieldLabel = (key) => FIELDS[key] || FEATURES[key] || (/En$/.test(key) && FIELDS[key.slice(0, -2)] ? `${FIELDS[key.slice(0, -2)]} (EN)` : key);
 
 const History = () => {
@@ -48,7 +70,7 @@ const History = () => {
       <Field label={tr('სექცია', 'Section')}>
         <select className="select input-sm" value={section} onChange={(e) => setSection(e.target.value)}>
           <option value="">{tr('ყველა', 'All')}</option>
-          {['general', 'commerce', 'returns', 'features', 'maintenance'].map((s) => <option key={s} value={s}>{SECTIONS[s]}</option>)}
+          {['general', 'commerce', 'returns', 'features', 'maintenance', 'communications', 'crm', 'marketing'].map((s) => <option key={s} value={s}>{SECTIONS[s]}</option>)}
           <option value="content">{SECTIONS.contact}</option>
         </select>
       </Field>
@@ -95,9 +117,10 @@ const SettingsForm = ({ initial, onSaved }) => {
     const request = () => (tab === 'contact' ? api.put('/store-settings-update', { ...values, revision: initial.revision }) : api.put(`/store-settings-section-update/${tab}`, { values, revision: initial.revision }));
     const message = tab === 'maintenance'
       ? form.enabled ? tr('მითითებულ დროს მაღაზია მომხმარებლებისთვის დაიკეტება. პანელი მუშაობას გააგრძელებს.', 'The store closes to customers for the period you set. The admin panel keeps working.') : tr('მაღაზია მომხმარებლებისთვის გაიხსნება.', 'The store opens to customers.')
+      : tab === 'marketing' ? tr('გაგზავნა დაიწყება მხოლოდ მაშინ, თუ სერვერზეც ნებადართულია (MARKETING_DELIVERY), და მხოლოდ თანხმობის მქონე კლიენტებთან.', 'Sending starts only if the server allows it too (MARKETING_DELIVERY), and only to customers who agreed.')
       : tr('ცვლილება საიტზე მაშინვე იმოქმედებს. მონაცემები არ იშლება.', 'The change takes effect on the store immediately. No data is deleted.');
     try {
-      const response = await confirmAction(request, { lang, level: ['features', 'maintenance'].includes(tab) ? 'confirmation' : 'none', title: tr('ცვლილების დადასტურება', 'Confirm the change'), message, confirmText: tr('შენახვა', 'Save') });
+      const response = await confirmAction(request, { lang, level: (['features', 'maintenance'].includes(tab) || (tab === 'marketing' && form.externalDelivery && !saved.externalDelivery)) ? 'confirmation' : 'none', title: tr('ცვლილების დადასტურება', 'Confirm the change'), message, confirmText: tr('შენახვა', 'Save') });
       if (response) {
         setDrafts((d) => ({ ...d, [tab]: null }));
         onSaved(response.data);
@@ -109,6 +132,8 @@ const SettingsForm = ({ initial, onSaved }) => {
     setBusy(false);
   };
   const input = (name, label, props = {}) => <Field label={label} hint={props.hint} error={fieldError(name)}><input className="input" value={form[name] ?? ''} aria-invalid={fieldError(name) ? true : undefined} onChange={(e) => patch({ [name]: e.target.value })} {...props} hint={undefined} /></Field>;
+  const whole = (name, hint) => <div key={name}>{input(name, FIELDS[name], { type: 'number', min: LIMITS[name][0], max: LIMITS[name][1], step: 1, required: true, hint: `${LIMITS[name].join('-')}${hint ? `. ${hint}` : ''}` })}</div>;
+  const flag = (name, hint) => <div key={name} className="feature-row"><Toggle checked={form[name]} onChange={(value) => patch({ [name]: value })}>{FIELDS[name]}</Toggle>{hint && <span className="field-hint">{hint}</span>}</div>;
   const nested = (group, name, label, props) => <Field key={name} label={label}><input className="input" value={form[group][name] || ''} onChange={(e) => patch({ [group]: { ...form[group], [name]: e.target.value } })} {...props} /></Field>;
   const toggleIn = (name, value) => patch({ [name]: form[name].includes(value) ? form[name].filter((v) => v !== value) : [...form[name], value] });
   return (
@@ -194,6 +219,23 @@ const SettingsForm = ({ initial, onSaved }) => {
               {tab === 'features' && Object.keys(FEATURES).map((key) => (
                 <div key={key} className="feature-row"><Toggle checked={form[key]} onChange={(value) => patch({ [key]: value })}>{FEATURES[key]}</Toggle>{FEATURE_HINTS[key] && <span className="field-hint">{FEATURE_HINTS[key]}</span>}</div>
               ))}
+              {tab === 'communications' && (
+                <>
+                  <p className="muted">{tr('დროებითი შეცდომისას შეტყობინება თავიდან იგზავნება, ყოველ ჯერზე უფრო დიდი შუალედით. მუდმივი შეცდომა და ვადაგასული კოდი არ მეორდება.', 'After a temporary error the message is sent again, each time after a longer delay. Permanent errors and expired codes are never repeated.')}</p>
+                  <div className="form-grid">{whole('maxAttempts')}{whole('backoffMinutes', tr('შემდეგი შუალედი ოთხჯერ იზრდება, მაქსიმუმ 6 საათი', 'Each next delay is four times longer, up to 6 hours'))}{whole('perMinute', tr('შეკვეთის შეტყობინებები მარკეტინგზე ადრე იგზავნება', 'Order messages go before marketing'))}{whole('notificationRetentionDays', tr('ვადის შემდეგ შეტყობინება ანგარიშიდან იშლება. წინა ვერსიის შეტყობინებები არ იშლება', 'Older notifications are deleted from accounts. Notifications from the previous version are kept'))}</div>
+                </>
+              )}
+              {tab === 'crm' && <div className="form-grid">{whole('inactivityDays', tr('ამდენი დღე შესყიდვის გარეშე: ანალიტიკასა და კლიენტის პროფილში', 'Days without a purchase, used in analytics and the customer profile'))}</div>}
+              {tab === 'marketing' && (
+                <>
+                  <Alert type="info">{tr('ყველაფერი გამორთულია, სანამ თავად არ ჩართავთ. შეტყობინებას მხოლოდ ის კლიენტი იღებს, ვინც არხსაც და თემასაც დაეთანხმა.', 'Everything is off until you turn it on. Only customers who agreed to both the channel and the topic receive messages.')}</Alert>
+                  <h3 className="card-title">{tr('არხები', 'Channels')}</h3>
+                  {flag('inAppEnabled')}{flag('externalDelivery', tr('საჭიროა სერვერის MARKETING_DELIVERY=enabled მნიშვნელობაც', 'Also needs MARKETING_DELIVERY=enabled on the server'))}{flag('emailEnabled')}{flag('smsEnabled')}
+                  <h3 className="card-title">{tr('ავტომატიზაცია', 'Automations')}</h3>
+                  {flag('abandonedCart')}{flag('backInStock')}{flag('priceDrop')}
+                  <div className="form-grid">{['abandonedAfterMinutes', 'reminderIntervalHours', 'maxReminders', 'priceDropPercent', 'maxPerWeek', 'attributionDays', 'batchSize'].map((k) => whole(k))}{input('consentVersion', FIELDS.consentVersion, { maxLength: 20, required: true, hint: tr('შეცვალეთ, როცა თანხმობის ტექსტი იცვლება', 'Change it when the consent text changes') })}</div>
+                </>
+              )}
               {tab === 'maintenance' && (
                 <>
                   <p className="muted">{tr('მაღაზია დროებით იკეტება და ვიზიტორი ხედავს შეტყობინებას. პანელი, ბანკის პასუხები და მიმდინარე გადახდების დამუშავება მუშაობს.', 'The store closes temporarily and visitors see the message. The admin panel, bank callbacks and payments in progress keep working.')}</p>

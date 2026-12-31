@@ -28,6 +28,7 @@ const deliveryMethodSchema = new mongoose.Schema(
 // returns ნაგულისხმევად გამორთულია: პოლიტიკა მაღაზიამ უნდა დაამტკიცოს
 const FEATURES = { wishlist: true, reviews: true, promotions: true, comparison: true, pickup: true, returns: false, notifications: true };
 const bool = (value) => ({ type: Boolean, default: value });
+const whole = (value, min, max) => ({ type: Number, default: value, min: [min, `დასაშვებია ${min}-${max}`], max: [max, `დასაშვებია ${min}-${max}`], validate: { validator: Number.isInteger, message: 'მიუთითეთ მთელი რიცხვი' } });
 const amount = { type: Number, default: 0, min: [0, 'თანხა უარყოფითი ვერ იქნება'] };
 
 const PAGES = ['about', 'delivery', 'payment', 'returns', 'warranty', 'privacy', 'terms'];
@@ -78,6 +79,32 @@ const settingsSchema = new mongoose.Schema(
       instructionsEn: str,
     },
     features: Object.fromEntries(Object.entries(FEATURES).map(([key, value]) => [key, bool(value)])),
+    // შეტყობინებების გაგზავნა და შენახვა
+    communications: {
+      maxAttempts: whole(5, 1, 10),
+      backoffMinutes: whole(1, 1, 60),
+      perMinute: whole(60, 1, 600),
+      notificationRetentionDays: whole(365, 30, 1825),
+    },
+    crm: { inactivityDays: whole(180, 30, 1095) },
+    // გარე არხებზე გაგზავნა ორმაგად იკეტება: ეს ჩამრთველი და სერვერის MARKETING_DELIVERY=enabled
+    marketing: {
+      externalDelivery: bool(false),
+      emailEnabled: bool(true),
+      smsEnabled: bool(false),
+      inAppEnabled: bool(false),
+      abandonedCart: bool(false),
+      backInStock: bool(false),
+      priceDrop: bool(false),
+      abandonedAfterMinutes: whole(240, 30, 10080),
+      reminderIntervalHours: whole(24, 1, 336),
+      maxReminders: whole(2, 1, 5),
+      priceDropPercent: whole(5, 1, 90),
+      maxPerWeek: whole(3, 1, 20),
+      attributionDays: whole(7, 1, 60),
+      batchSize: whole(100, 10, 500),
+      consentVersion: { type: String, default: '1', trim: true, maxlength: 20 },
+    },
     maintenance: { enabled: bool(false), message: str, messageEn: str, startsAt: { type: Date, default: null }, endsAt: { type: Date, default: null } },
     // პარალელური რედაქტირებისგან დაცვა: ყოველი შენახვა ზრდის
     revision: { type: Number, default: 0 },

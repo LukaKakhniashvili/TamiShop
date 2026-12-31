@@ -99,6 +99,7 @@ test('წინა ვერსიის შეტყობინებები
   const Notification = h.Notification;
   await raw('notifications').dropIndex('key_1');
   const legacy = await insertLegacyNotifications(buyer.user._id, 254);
+  await raw('notifications').createIndex({ createdAt: 1 }, { expireAfterSeconds: 365 * 86400 }); // წინა რელიზის ინდექსი
   const lines = [];
   const before = await dump();
   const report = await plan();

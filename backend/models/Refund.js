@@ -38,6 +38,7 @@ const refundSchema = new mongoose.Schema(
   { timestamps: true, collection: 'refunds' }
 );
 refundSchema.index({ status: 1, createdAt: -1 });
+refundSchema.index({ completedAt: 1 }, { sparse: true });
 
 module.exports = mongoose.model('Refund', refundSchema);
 module.exports.REFUND_STATUSES = REFUND_STATUSES;

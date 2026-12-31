@@ -5,7 +5,7 @@ const Order = require('../../models/Order');
 const ReturnRequest = require('../../models/ReturnRequest');
 const User = require('../../models/User');
 const { BRAND_NAME } = require('../../constants/brand');
-const { CUSTOMER_EVENTS, STAFF_EVENTS, STAFF_MIRROR } = require('../../constants/notifications');
+const { CUSTOMER_EVENTS, STAFF_EVENTS, STAFF_MIRROR, eventLabel } = require('../../constants/notifications');
 const { fulfillmentOf, FULFILLMENT_LABELS, FULFILLMENT_LABELS_EN } = require('../../constants/orderStatus');
 const { sendEmail } = require('../email/mailer');
 const { orderEmail, noticeEmail } = require('../email/orderEmail');
@@ -20,14 +20,20 @@ const { effectiveTemplate, localized, render } = require('./templates');
  *   emit(session)          მოვლენა ბაზაში, ბიზნესტრანზაქციასთან ერთად
  *   processOutbox()        მოვლენა → აპლიკაციის შეტყობინება + გასაგზავნი წერილი/SMS → გაგზავნა
  *
- * თითო ჩანაწერს ერთი დამმუშავებელი იღებს (lockedUntil). გაგზავნის შეცდომა მხოლოდ გაგზავნას ეხება და MAX_ATTEMPTS-ჯერ მეორდება.
- * პროცესი რომ გაჩერდეს, დარჩენილს შემდეგი გაშვება აგრძელებს.
+ * თითო ჩანაწერს ერთი დამმუშავებელი იღებს (lockedUntil). გაგზავნის შეცდომა მხოლოდ გაგზავნას ეხება და ექსპონენციალური დაყოვნებით
+ * მეორდება; რაოდენობა და საწყისი დაყოვნება პარამეტრებშია (communications). პროცესი რომ გაჩერდეს, დარჩენილს შემდეგი გაშვება აგრძელებს.
+ *
+ * პროვაიდერის ლიმიტი (RATE_LIMITED) მცდელობად არ ითვლება: არხი ჩერდება და ჩანაწერი მოგვიანებით ბრუნდება რიგში.
+ * უსაფრთხოების კოდები ამ რიგში არასდროს ხვდება, ამიტომ ვადაგასული კოდი ხელახლა ვერ გაიგზავნება.
  */
-const MAX_ATTEMPTS = 5;
-const BACKOFF_MINUTES = [1, 5, 30, 120];
+const EVENT_ATTEMPTS = 5;
+const MAX_MANUAL_RETRIES = 5;
+const MAX_BACKOFF_MINUTES = 6 * 60;
+const MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000; // ლიმიტის გამო უსასრულოდ არ ელოდება
 const LOCK_MS = 2 * 60 * 1000;
+const LIMITED = { EMAIL_RATE_LIMITED: 60 * 1000, EMAIL_QUOTA_EXCEEDED: 60 * 60 * 1000 };
 // განმეორება შედეგს ვერ შეცვლის
-const PERMANENT = ['EMAIL_RECIPIENT_INVALID', 'EMAIL_RECIPIENT_RESTRICTED', 'EMAIL_NOT_CONFIGURED', 'RECIPIENT_MISSING', 'SMS_NOT_CONFIGURED'];
+const PERMANENT = ['EMAIL_RECIPIENT_INVALID', 'EMAIL_RECIPIENT_RESTRICTED', 'EMAIL_NOT_CONFIGURED', 'EMAIL_AUTH_FAILED', 'EMAIL_SENDER_REJECTED', 'EMAIL_DOMAIN_NOT_VERIFIED', 'RECIPIENT_MISSING', 'SMS_NOT_CONFIGURED'];
 
 const formatMoney = (n) => `${Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₾`;
 const maskEmail = (v) => { const [name, domain] = String(v).split('@'); return domain ? `${name.slice(0, 1)}***@${domain}` : ''; };
@@ -117,6 +123,7 @@ const fanOut = async (record) => {
 
 const EMAIL_TYPES = { 'order.confirmed': 'order_confirmation' };
 const send = async (delivery) => {
+  if (delivery.category === 'marketing') return require('../marketing/messages').sendMarketing(delivery);
   const context = await loadContext(delivery);
   const { language } = delivery;
   const template = await effectiveTemplate(delivery.event, delivery.channel);
@@ -142,10 +149,13 @@ const send = async (delivery) => {
 const claim = (Model, filter) =>
   Model.findOneAndUpdate(
     { ...filter, nextAttemptAt: { $lte: new Date() }, $or: [{ lockedUntil: null }, { lockedUntil: { $lt: new Date() } }] },
-    { $set: { lockedUntil: new Date(Date.now() + LOCK_MS), ...(Model === NotificationDelivery ? { lastAttemptAt: new Date() } : {}) }, $inc: { attempts: 1 } },
+    { $set: { lockedUntil: new Date(Date.now() + LOCK_MS), ...(Model === NotificationDelivery ? { lastAttemptAt: new Date(), status: 'processing' } : {}) }, $inc: { attempts: 1 } },
     { sort: { nextAttemptAt: 1 }, returnDocument: 'after' }
   ).lean();
-const retryAt = (attempts) => new Date(Date.now() + BACKOFF_MINUTES[Math.min(attempts - 1, BACKOFF_MINUTES.length - 1)] * 60 * 1000);
+/** 1, 4, 16, 64 ... წუთი (საწყისი × 4ⁿ) და შემთხვევითი დანამატი, რომ ერთად ჩავარდნილები ერთად არ დაბრუნდნენ */
+const retryAt = (attempts, base = 1) => new Date(Date.now() + Math.min(base * 4 ** (attempts - 1), MAX_BACKOFF_MINUTES) * 60 * 1000 * (1 + Math.random() * 0.2));
+
+const pausedUntil = new Map(); // არხი → დრო, რომლამდეც პროვაიდერს არ ვაწუხებთ
 
 const deliverOne = async (delivery) => {
   let result;
@@ -156,33 +166,64 @@ const deliverOne = async (delivery) => {
     result = { error: delivery.channel === 'sms' ? 'SMS_PROVIDER_ERROR' : 'NOTIFICATION_ERROR' };
   }
   const { status, error = '', version = 0 } = result;
-  const final = status || (PERMANENT.includes(error) || delivery.attempts >= MAX_ATTEMPTS ? 'failed' : 'queued');
-  await NotificationDelivery.updateOne({ _id: delivery._id }, { $set: { status: final, error, templateVersion: version, ...(final === 'queued' ? { nextAttemptAt: retryAt(delivery.attempts) } : {}) }, $unset: { lockedUntil: 1 } });
+  const { maxAttempts, backoffMinutes } = (await storeConfig()).communications;
+  const unlock = { $unset: { lockedUntil: 1 } };
+  if (result.skip) {
+    // შეჩერებული კამპანია რიგში რჩება; სხვა მიზეზი საბოლოოა
+    const set = result.hold ? { status: 'queued', error: result.skip, nextAttemptAt: new Date(Date.now() + 10 * 60 * 1000) } : { status: 'skipped', error: result.skip };
+    await NotificationDelivery.updateOne({ _id: delivery._id }, { $set: set, ...(result.hold ? { $inc: { attempts: -1 } } : {}), ...unlock });
+    return;
+  }
+  if (LIMITED[error] && Date.now() - new Date(delivery.createdAt) < MAX_AGE_MS) {
+    const until = new Date(Date.now() + LIMITED[error]);
+    pausedUntil.set(delivery.channel, until);
+    await NotificationDelivery.updateOne({ _id: delivery._id }, { $set: { status: 'retry', error, nextAttemptAt: until }, $inc: { attempts: -1 }, ...unlock });
+    return;
+  }
+  const final = status || (PERMANENT.includes(error) || delivery.attempts >= maxAttempts ? 'failed' : 'retry');
+  await NotificationDelivery.updateOne({ _id: delivery._id }, { $set: { status: final, error, templateVersion: version, ...(status ? { sentAt: new Date() } : {}), ...(final === 'retry' ? { nextAttemptAt: retryAt(delivery.attempts, backoffMinutes) } : {}) }, ...unlock });
   if (delivery.event === 'order.confirmed' && delivery.channel === 'email') {
     await Order.updateOne({ _id: delivery.order }, status === 'sent' ? { $set: { 'notifications.confirmationEmailSentAt': new Date() }, $unset: { 'notifications.confirmationEmailError': 1 } } : { $set: { 'notifications.confirmationEmailError': error || 'EMAIL_CONSOLE_ONLY' } }, { timestamps: false });
   }
-  if (final === 'failed') await notifyStaff('staff.delivery_failed', { key: `delivery:${delivery._id}`, values: { event: CUSTOMER_EVENTS[delivery.event].ka }, link: { type: 'delivery', id: String(delivery._id) } });
+  // მასობრივი გაგზავნის შეცდომა კამპანიის სტატისტიკაშია
+  if (final === 'failed' && delivery.category !== 'marketing') await notifyStaff('staff.delivery_failed', { key: `delivery:${delivery._id}`, values: { event: eventLabel(delivery.event).ka }, link: { type: 'delivery', id: String(delivery._id) } });
 };
 
 const processEvents = async (limit) => {
-  for (let i = 0; i < limit; i++) {
+  let done = 0;
+  for (; done < limit; done++) {
     const record = await claim(NotificationEvent, { status: 'pending' });
-    if (!record) return;
+    if (!record) break;
     try {
       await fanOut(record);
       await NotificationEvent.updateOne({ _id: record._id }, { $set: { status: 'done', error: '' }, $unset: { lockedUntil: 1 } });
     } catch (err) {
       console.error('[notifications] event failed:', record.event, err.message);
-      await NotificationEvent.updateOne({ _id: record._id }, { $set: { status: record.attempts >= MAX_ATTEMPTS ? 'failed' : 'pending', error: String(err.name).slice(0, 200), nextAttemptAt: retryAt(record.attempts) }, $unset: { lockedUntil: 1 } });
+      await NotificationEvent.updateOne({ _id: record._id }, { $set: { status: record.attempts >= EVENT_ATTEMPTS ? 'failed' : 'pending', error: String(err.name).slice(0, 200), nextAttemptAt: retryAt(record.attempts) }, $unset: { lockedUntil: 1 } });
     }
   }
+  return done;
 };
+
+// processing ვადაგასული საკეტით — გაჩერებული პროცესის დარჩენილი (საკეტს claim ამოწმებს)
+const WAITING = ['queued', 'retry', 'processing'];
+const openChannels = () => ['in_app', 'email', 'sms'].filter((c) => !(pausedUntil.get(c) > Date.now()));
 const processDeliveries = async (limit) => {
-  for (let i = 0; i < limit; i++) {
-    const delivery = await claim(NotificationDelivery, { status: 'queued' });
-    if (!delivery) return;
-    await deliverOne(delivery);
+  let done = 0;
+  const { perMinute } = (await storeConfig()).communications;
+  // შეკვეთის შეტყობინება პირველია; მარკეტინგს წუთის ლიმიტიდან დარჩენილი ნაწილი რჩება. ანგარიშში გამოჩენა პროვაიდერს არ ტვირთავს და არ იზღუდება
+  for (const category of ['transactional', 'marketing']) {
+    let external = limit;
+    if (category === 'marketing') external = perMinute - (await NotificationDelivery.countDocuments({ channel: { $ne: 'in_app' }, lastAttemptAt: { $gt: new Date(Date.now() - 60 * 1000) } }));
+    for (let i = 0; i < limit; i++) {
+      const delivery = await claim(NotificationDelivery, { status: { $in: WAITING }, channel: { $in: openChannels().filter((c) => c === 'in_app' || external > 0) }, category: category === 'marketing' ? category : { $ne: 'marketing' } });
+      if (!delivery) break;
+      await deliverOne(delivery);
+      if (delivery.channel !== 'in_app') external -= 1;
+      done += 1;
+    }
   }
+  return done;
 };
 
 let running = null;
@@ -194,11 +235,13 @@ const processOutbox = ({ limit = 100 } = {}) => {
     return running;
   }
   running = (async () => {
+    const total = { events: 0, deliveries: 0 };
     do {
       again = false;
-      await processEvents(limit);
-      await processDeliveries(limit);
+      total.events += await processEvents(limit);
+      total.deliveries += await processDeliveries(limit);
     } while (again);
+    return total;
   })().finally(() => { running = null; });
   return running;
 };
@@ -208,11 +251,16 @@ const kick = () => setImmediate(() => processOutbox().catch((err) => console.err
 /** ტრანზაქციის გარეთ: ჩაწერა და გაშვება; შეცდომა ძირითად მოქმედებას არ ეხება */
 const notify = (event, payload) => emit(event, payload).then(kick, (err) => console.error('[notifications] emit failed:', event, err.message));
 
-/** წარუმატებელი გაგზავნის ხელახლა ცდა პანელიდან */
+/** წარუმატებელი გაგზავნის ერთი დამატებითი ცდა პანელიდან; რაოდენობა შეზღუდულია */
 const retryDelivery = async (id) => {
-  const updated = await NotificationDelivery.findOneAndUpdate({ _id: id, status: 'failed' }, { $set: { status: 'queued', attempts: MAX_ATTEMPTS - 1, nextAttemptAt: new Date(), error: '' } }, { returnDocument: 'after' }).lean();
+  const { maxAttempts } = (await storeConfig()).communications;
+  const updated = await NotificationDelivery.findOneAndUpdate(
+    { _id: id, status: 'failed', $or: [{ manualRetries: { $exists: false } }, { manualRetries: { $lt: MAX_MANUAL_RETRIES } }] },
+    { $set: { status: 'queued', attempts: maxAttempts - 1, nextAttemptAt: new Date(), error: '' }, $inc: { manualRetries: 1 } },
+    { returnDocument: 'after' }
+  ).lean();
   if (updated) kick();
   return updated;
 };
 
-module.exports = { MAX_ATTEMPTS, emit, notify, kick, processOutbox, retryDelivery, valuesFor, formatMoney };
+module.exports = { MAX_MANUAL_RETRIES, resetPauses: () => pausedUntil.clear(), emit, notify, kick, processOutbox, retryDelivery, valuesFor, formatMoney };

@@ -37,7 +37,7 @@ const generateKey = async (source) => {
 };
 const keyInput = async (value) => {
   const key = text(value, 60);
-  if (!KEY_RE.test(key)) throw httpError(400, 'იდენტიფიკატორი: 2–40 სიმბოლო, პატარა ლათინური ასოები, ციფრები და ტირე; იწყება ასოთი', { code: 'ROLE_KEY_INVALID' });
+  if (!KEY_RE.test(key)) throw httpError(400, 'იდენტიფიკატორი: 2-40 სიმბოლო, პატარა ლათინური ასოები, ციფრები და ტირე; იწყება ასოთი', { code: 'ROLE_KEY_INVALID' });
   if (RESERVED_ROLE_KEYS.includes(key)) throw httpError(400, 'ეს იდენტიფიკატორი სისტემას ეკუთვნის', { code: 'ROLE_KEY_RESERVED' });
   if (await Role.exists({ key })) throw keyTaken();
   return key;

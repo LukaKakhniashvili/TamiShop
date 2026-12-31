@@ -19,6 +19,10 @@ const orderItemSchema = new mongoose.Schema(
     slug: { type: String, default: '' },
     // true — ამ ხაზზე მარაგი რეალურად ჩამოიჭრა (გაუქმებისას ბრუნდება)
     stockTracked: { type: Boolean, default: false },
+    // ანალიტიკისთვის: შეკვეთის მომენტის კატეგორია და ბრენდი. ძველ შეკვეთებს არ აქვს
+    category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category' },
+    brand: { type: mongoose.Schema.Types.ObjectId, ref: 'Brand' },
+    discount: { type: Number }, // ხაზის წილი ფასდაკლებაში; მხოლოდ მაშინ, როცა წესი ყველა ნივთს არ ეხება
   },
   { _id: false }
 );
@@ -46,6 +50,8 @@ const orderSchema = new mongoose.Schema(
       bundle: { type: Number, default: 0 },
       promo: { type: Number, default: 0 },
       promoCode: { type: String },
+      // გამოყენებული წესები; promo მათი ჯამია. ძველ შეკვეთას მხოლოდ promoCode აქვს
+      promotions: { type: [new mongoose.Schema({ code: String, title: String, titleEn: String, kind: String, type: { type: String }, amount: Number, automatic: Boolean }, { _id: false })], default: undefined },
       exchange: { type: Number, default: 0 }, // გაცვლა: დაბრუნებული ნივთების ღირებულება, რომელიც ამ შეკვეთას ეკლება
     },
 
@@ -199,6 +205,8 @@ const orderSchema = new mongoose.Schema(
 );
 
 orderSchema.index({ createdAt: -1 });
+orderSchema.index({ 'payment.paidAt': 1 }, { sparse: true });
+orderSchema.index({ 'discounts.promotions.code': 1 }, { sparse: true });
 orderSchema.index({ user: 1, createdAt: -1 });
 orderSchema.index({ 'assignee.staff': 1, status: 1 }, { sparse: true });
 orderSchema.index({ 'discounts.promoCode': 1 }, { sparse: true });

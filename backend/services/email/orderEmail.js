@@ -21,7 +21,7 @@ const section = (title, rows) => `
     </td></tr>`;
 const button = (url, label) => `
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-        <td bgcolor="${BRAND.accent}" style="background:${BRAND.accent};border-radius:12px;">
+        <td bgcolor="${BRAND.accentFill}" style="background:${BRAND.accentFill};border-radius:12px;">
           <a href="${esc(url)}" style="display:inline-block;padding:14px 28px;font:700 15px ${F};color:${BRAND.onAccent};text-decoration:none;">${esc(label)}</a>
         </td>
       </tr></table>`;
@@ -89,7 +89,7 @@ const orderEmail = ({ order, subject, bodyHtml, url, language = 'ka', storeName 
         ${row(`${L('ნივთები', 'Items')} (${order.items.reduce((s, i) => s + i.quantity, 0)})`, money(originalTotal))}
         ${minus(L('ფასდაკლება', 'Discount'), originalTotal - itemsTotal)}
         ${minus(L('კომპლექტის ფასდაკლება', 'Bundle discount'), discounts.bundle)}
-        ${minus(`${L('პრომოკოდი', 'Promo code')} ${esc(discounts.promoCode)}`, discounts.promo)}
+        ${discounts.promotions?.length ? discounts.promotions.map((p) => minus(esc(pick(p, 'title')) || (p.automatic ? L('შეთავაზება', 'Offer') : `${L('პრომოკოდი', 'Promo code')} ${esc(p.code)}`), p.amount)).join('') : minus(`${L('პრომოკოდი', 'Promo code')} ${esc(discounts.promoCode)}`, discounts.promo)}
         ${minus(L('გაცვლა', 'Exchange credit'), discounts.exchange)}
         ${row(L('მიწოდება', 'Delivery'), delivery.cost > 0 ? money(delivery.cost) : free, { color: delivery.cost > 0 ? undefined : BRAND.success })}
         <tr><td colspan="2" style="padding-top:8px;border-top:2px solid ${BRAND.ink};font-size:0;line-height:0;">&nbsp;</td></tr>
@@ -121,14 +121,16 @@ const orderEmail = ({ order, subject, bodyHtml, url, language = 'ka', storeName 
 };
 
 /** მოკლე შეტყობინება ერთი ღილაკით */
-const noticeEmail = ({ subject, bodyHtml, url, language = 'ka', storeName = BRAND.name }) => {
+const noticeEmail = ({ subject, bodyHtml, url, language = 'ka', storeName = BRAND.name, unsubscribeUrl }) => {
   const L = (ka, en) => (language === 'en' ? en : ka);
   return {
     subject,
     html: renderLayout({
       title: subject,
       language,
-      footerNote: L(`ეს წერილი გამოგზავნილია ${esc(storeName)}-ზე თქვენი ანგარიშის ან შეკვეთის შესახებ.`, `This email is about your account or order at ${esc(storeName)}.`),
+      footerNote: unsubscribeUrl
+        ? `${L(`ეს წერილი მიიღეთ, რადგან ${esc(storeName)}-ის სიახლეებზე თანხმობა განაცხადეთ.`, `You received this email because you agreed to receive news from ${esc(storeName)}.`)} <a href="${esc(unsubscribeUrl)}" style="color:${BRAND.muted};">${L('გამოწერის გაუქმება', 'Unsubscribe')}</a>`
+        : L(`ეს წერილი გამოგზავნილია ${esc(storeName)}-ზე თქვენი ანგარიშის ან შეკვეთის შესახებ.`, `This email is about your account or order at ${esc(storeName)}.`),
       body: `<tr><td class="px" style="padding:36px 40px;">${styled(bodyHtml)}<div style="padding-top:12px;">${button(url, L('დეტალების ნახვა', 'View details'))}</div></td></tr>`,
     }),
   };

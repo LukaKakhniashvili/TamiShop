@@ -5,7 +5,7 @@ const notificationDeliverySchema = new mongoose.Schema(
   {
     key: { type: String, required: true, unique: true }, // იგივე გასაღები გადაეცემა პროვაიდერს
     event: { type: String, required: true },
-    channel: { type: String, enum: ['email', 'sms'], required: true },
+    channel: { type: String, enum: ['email', 'sms', 'in_app'], required: true },
     recipient: { type: String, default: '' }, // დაფარული: ნ***@example.com
     language: { type: String, enum: ['ka', 'en'], default: 'ka' },
     user: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
@@ -16,8 +16,13 @@ const notificationDeliverySchema = new mongoose.Schema(
     data: { type: Object, default: {} },
     templateVersion: { type: Number, default: 0 },
     // captured — სატესტო რეჟიმი: შეტყობინება გარეთ არ გასულა
-    status: { type: String, enum: ['queued', 'sent', 'captured', 'failed', 'skipped'], default: 'queued' },
+    // queued → processing → sent | captured | retry (დაგეგმილი განმეორება) | failed | skipped. sent — პროვაიდერმა მიიღო, მიმღებამდე მისვლას არ ნიშნავს
+    status: { type: String, enum: ['queued', 'processing', 'sent', 'captured', 'retry', 'failed', 'skipped'], default: 'queued' },
+    category: { type: String, enum: ['transactional', 'marketing'], default: 'transactional' },
+    campaign: { type: mongoose.Schema.Types.ObjectId, ref: 'MarketingCampaign' },
     attempts: { type: Number, default: 0 },
+    manualRetries: { type: Number, default: 0 },
+    sentAt: Date,
     lastAttemptAt: Date,
     nextAttemptAt: { type: Date, default: Date.now },
     lockedUntil: Date,
@@ -28,5 +33,8 @@ const notificationDeliverySchema = new mongoose.Schema(
 notificationDeliverySchema.index({ status: 1, nextAttemptAt: 1 });
 notificationDeliverySchema.index({ createdAt: -1 });
 notificationDeliverySchema.index({ order: 1 }, { sparse: true });
+notificationDeliverySchema.index({ user: 1, category: 1, createdAt: -1 });
+notificationDeliverySchema.index({ lastAttemptAt: 1 });
+notificationDeliverySchema.index({ campaign: 1, status: 1 }, { partialFilterExpression: { campaign: { $exists: true } } });
 
 module.exports = mongoose.model('NotificationDelivery', notificationDeliverySchema);

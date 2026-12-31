@@ -1,31 +1,37 @@
 require('dotenv').config();
+const mongoose = require('mongoose');
 const connectDB = require('./config/db');
 const app = require('./app');
-const { expireUnpaidOrders } = require('./services/orderPayments');
-const { processOutbox } = require('./services/notifications/outbox');
+const { startJobs, stopJobs } = require('./services/jobs');
 const { warnGateConfig } = require('./services/accessGate');
 const { warnMfaConfig } = require('./services/staffMfa');
 const { warnEmailConfig } = require('./services/email/config');
 const { assertTokenConfig } = require('./services/tokens');
+const { log } = require('./utils/logger');
 
 assertTokenConfig();
 warnGateConfig();
 warnMfaConfig();
 warnEmailConfig();
 
-const EXPIRY_INTERVAL_MS = 5 * 60 * 1000;
-const OUTBOX_INTERVAL_MS = 30 * 1000;
 const PORT = process.env.PORT || 5000;
+const SHUTDOWN_MS = 10 * 1000; // Render გაჩერებამდე 30 წამს აძლევს
 
-connectDB().then(() => {
-  // გადაუხდელი ონლაინ შეკვეთების მარაგის გათავისუფლება
-  const run = () => expireUnpaidOrders().catch((err) => console.error('[orders] expiry failed:', err.message));
-  run();
-  setInterval(run, EXPIRY_INTERVAL_MS).unref();
-  // შეტყობინებების რიგი: გადატვირთვამდე დარჩენილი და განმეორებით გასაგზავნი წერილები
-  const send = () => processOutbox().catch((err) => console.error('[notifications] outbox failed:', err.message));
-  send();
-  setInterval(send, OUTBOX_INTERVAL_MS).unref();
-});
+// განრიგი ბაზაშია: გაშვებისას გამოტოვებული სამუშაოები მაშინვე სრულდება (services/jobs.js)
+connectDB().then(startJobs);
+const server = app.listen(PORT, () => console.log(`სერვერი გაშვებულია პორტზე: ${PORT}`));
 
-app.listen(PORT, () => console.log(`სერვერი გაშვებულია პორტზე: ${PORT}`));
+let closing = false;
+/** ახალი მოთხოვნა და სამუშაო აღარ იწყება; მიმდინარე მთავრდება, შემდეგ იხურება ბაზა */
+const shutdown = async (signal) => {
+  if (closing) return;
+  closing = true;
+  log('info', 'shutdown', { signal });
+  setTimeout(() => process.exit(1), SHUTDOWN_MS).unref();
+  const closed = new Promise((resolve) => { server.close(resolve); server.closeIdleConnections?.(); });
+  await Promise.allSettled([closed, stopJobs()]);
+  await mongoose.disconnect().catch(() => {});
+  process.exit(0);
+};
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

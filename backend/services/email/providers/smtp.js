@@ -35,9 +35,9 @@ const CODES = {
   EDNS: EMAIL_ERRORS.NETWORK,
 };
 
-const send = async ({ to, subject, html, text, replyTo }) => {
+const send = async ({ to, subject, html, text, replyTo, headers }) => {
   try {
-    const info = await getTransporter().sendMail({ from: sender(), ...(replyTo ? { replyTo } : {}), to, subject, text, html });
+    const info = await getTransporter().sendMail({ from: sender(), ...(replyTo ? { replyTo } : {}), to, subject, text, html, ...(headers ? { headers } : {}) });
     return { messageId: info.messageId };
   } catch (err) {
     throw new EmailError(CODES[err.code] || EMAIL_ERRORS.PROVIDER, err.responseCode ? `${err.code || 'SMTP'}:${err.responseCode}` : err.code);

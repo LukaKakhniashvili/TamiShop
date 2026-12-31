@@ -2,6 +2,7 @@
 module.exports = {
   ADMIN_PAGES: [
     '/dashboard',
+    ...['overview', 'sales', 'orders', 'products', 'categories', 'brands', 'customers', 'payments', 'delivery', 'returns', 'reports'].map((t) => `/analytics?tab=${t}`),
     '/orders',
     '/transactions',
     '/returns',
@@ -19,6 +20,9 @@ module.exports = {
     '/bundles',
     '/reviews',
     '/customers',
+    '/crm',
+    '/crm?tab=tags',
+    ...['overview', 'campaigns', 'offers', 'templates', 'carts', 'alerts', 'report'].map((t) => `/marketing?tab=${t}`),
     '/banners',
     '/campaigns',
     '/promo-codes',
@@ -37,6 +41,10 @@ module.exports = {
     '/settings?tab=returns',
     '/settings?tab=features',
     '/settings?tab=maintenance',
+    '/settings?tab=communications',
+    '/settings?tab=crm',
+    '/settings?tab=marketing',
+    '/system',
     '/settings?tab=history',
     '/profile',
   ],

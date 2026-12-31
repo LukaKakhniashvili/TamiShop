@@ -54,10 +54,11 @@ const logResult = (result, { type, to, code, providerCode, messageId }) => {
  * @param {string} p.subject
  * @param {string} p.html
  * @param {string} [p.text]  — plain-text ვერსია; თუ არ არის, იქმნება HTML-დან
+ * @param {object} [p.headers] — მხოლოდ კოდიდან (List-Unsubscribe)
  * @param {string} [p.idempotencyKey] — ერთი მოვლენის წერილი მეორედ არ იგზავნება (Resend, 24 საათი)
  */
-const sendEmail = async ({ type = 'generic', to, subject, html, text, idempotencyKey }) => {
-  const message = { to, subject, html, text: text || htmlToText(html), replyTo: process.env.EMAIL_REPLY_TO || undefined, idempotencyKey };
+const sendEmail = async ({ type = 'generic', to, subject, html, text, idempotencyKey, headers }) => {
+  const message = { to, subject, html, text: text || htmlToText(html), replyTo: process.env.EMAIL_REPLY_TO || undefined, idempotencyKey, headers };
 
   if (isConsoleOnly()) {
     // development / test: კონსოლი არის „მიწოდების არხი" — სრული ტექსტი იბეჭდება

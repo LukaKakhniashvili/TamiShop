@@ -46,7 +46,15 @@ export const Filters = ({ list, fields }) => (
   </div>
 );
 
-/** columns: [{ label, render(row), sub(row), className }]; onOpen(row) — სტრიქონი იხსნება; select — მონიშვნა: { all, toggleAll, has(row), toggle(row), label(row) } */
+/** სვეტი, რომელსაც sort აქვს, სიას ალაგებს: ფილტრები sort და direction */
+const SortHead = ({ list, column }) => {
+  const current = list.filters.sort === column.sort;
+  const next = current && list.filters.direction === 'desc' ? 'asc' : 'desc';
+  return <button type="button" className="sort-button" onClick={() => list.patch({ sort: column.sort, direction: next })}>{column.label}<span aria-hidden="true">{current ? (list.filters.direction === 'asc' ? '▲' : '▼') : ''}</span></button>;
+};
+const ariaSort = (list, c) => (!c.sort ? undefined : list.filters.sort !== c.sort ? 'none' : list.filters.direction === 'asc' ? 'ascending' : 'descending');
+
+/** columns: [{ label, render(row), sub(row), className, sort }]; onOpen(row) — სტრიქონი იხსნება; select — მონიშვნა: { all, toggleAll, has(row), toggle(row), label(row) } */
 export const DataTable = ({ list, columns, onOpen, empty, select }) => {
   if (list.error) return <LoadError error={list.error} reload={list.reload} />;
   if (!list.data) return <Loader label={tr('იტვირთება...', 'Loading...')} />;
@@ -55,11 +63,11 @@ export const DataTable = ({ list, columns, onOpen, empty, select }) => {
       <div className="table-wrap" aria-busy={list.loading}>
         <table className="table">
           <thead>
-            <tr>{select && <th><input type="checkbox" className="row-check" checked={select.all} onChange={select.toggleAll} aria-label={tr('ყველას მონიშვნა', 'Select all')} /></th>}{columns.map((c) => <th key={c.label} className={c.className}>{c.label}</th>)}</tr>
+            <tr>{select && <th><input type="checkbox" className="row-check" checked={select.all} onChange={select.toggleAll} aria-label={tr('ყველას მონიშვნა', 'Select all')} /></th>}{columns.map((c) => <th key={c.label} className={c.className} aria-sort={ariaSort(list, c)}>{c.sort ? <SortHead list={list} column={c} /> : c.label}</th>)}</tr>
           </thead>
           <tbody>
             {list.data.items.map((row) => (
-              <tr key={row._id} className={onOpen ? 'clickable' : ''} onClick={onOpen && ((e) => !e.target.closest('a, button, input, label') && onOpen(row))}>
+              <tr key={row._id ?? `${row.id}${row.variantId || ''}`} className={onOpen ? 'clickable' : ''} onClick={onOpen && ((e) => !e.target.closest('a, button, input, label') && onOpen(row))}>
                 {select && <td><input type="checkbox" className="row-check" checked={select.has(row)} onChange={() => select.toggle(row)} aria-label={select.label(row)} /></td>}
                 {columns.map((c, i) => (
                   <td key={c.label} className={c.className}>

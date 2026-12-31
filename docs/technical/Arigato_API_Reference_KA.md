@@ -2,9 +2,9 @@
 
 | დოკუმენტის ვერსია | ბოლო განახლება | ენა |
 |---|---|---|
-| 1.0 | 2026-12-30 | ქართული |
+| 1.1 | 2026-12-31 | ქართული |
 
-ცნობარი მოიცავს მოქმედი API-ს ყველა 251 endpoint-ს. ის აგებულია კოდში რეგისტრირებული მისამართებიდან, მათი უფლებებიდან და დადასტურების პოლიტიკიდან. პასუხის ნიმუშების სტრუქტურა ჩაწერილია მომუშავე სერვერიდან ავტომატური ტესტებისა და იზოლირებული გარემოს დროს; მნიშვნელობები შეცვლილია სანიმუშოთი. მანქანურად წასაკითხი ვერსია: [openapi.json](openapi.json). არქიტექტურა და ბიზნეს-წესები: [ტექნიკური დოკუმენტაცია](Arigato_Technical_Documentation_KA.md).
+ცნობარი მოიცავს მოქმედი API-ს ყველა 314 endpoint-ს. ის აგებულია კოდში რეგისტრირებული მისამართებიდან, მათი უფლებებიდან და დადასტურების პოლიტიკიდან. პასუხის ნიმუშების სტრუქტურა ჩაწერილია მომუშავე სერვერიდან ავტომატური ტესტებისა და იზოლირებული გარემოს დროს; მნიშვნელობები შეცვლილია სანიმუშოთი. მანქანურად წასაკითხი ვერსია: [openapi.json](openapi.json). არქიტექტურა და ბიზნეს-წესები: [ტექნიკური დოკუმენტაცია](Arigato_Technical_Documentation_KA.md).
 
 ## სარჩევი
 
@@ -29,8 +29,12 @@
 - [19. შიგთავსი და პარამეტრები](#19-შიგთავსი-და-პარამეტრები)
 - [20. მედია](#20-მედია)
 - [21. კონფიგურაციის ჩანაწერები](#21-კონფიგურაციის-ჩანაწერები)
-- [22. სხვა მისამართები](#22-სხვა-მისამართები)
-- [23. შეცდომის კოდები](#23-შეცდომის-კოდები)
+- [22. ანალიტიკა](#22-ანალიტიკა)
+- [23. CRM](#23-crm)
+- [24. მარკეტინგი](#24-მარკეტინგი)
+- [25. სისტემის მდგომარეობა](#25-სისტემის-მდგომარეობა)
+- [26. სხვა მისამართები](#26-სხვა-მისამართები)
+- [27. შეცდომის კოდები](#27-შეცდომის-კოდები)
 
 ## 1. ზოგადი წესები
 
@@ -2378,7 +2382,7 @@ Authenticator-ის შეცვლის დაწყება.
 
 - **წვდომა:** თანამშრომლის სესია და უფლება
 - **უფლება:** `orders.view`
-- **პარამეტრები:** `orderNumber`, `phone`, `customer`, `status`, `paymentMethod`, `paymentStatus`, `fulfillment`, `deliveryType`, `returnStatus`, `assignee`, `attention`, `minPrice`, `maxPrice`, `from`, `to`, `page`, `limit`
+- **პარამეტრები:** `orderNumber`, `phone`, `customer`, `status`, `paymentMethod`, `paymentStatus`, `fulfillment`, `deliveryType`, `returnStatus`, `assignee`, `attention`, `minPrice`, `maxPrice`, `from`, `to`, `page`, `limit`, `stale`
 - **შეცდომები:** 403 `PASSWORD_CHANGE_REQUIRED`
 
 **პასუხი** 200
@@ -3876,7 +3880,7 @@ Authenticator-ის შეცვლის დაწყება.
 საკუთარი შეტყობინებები.
 
 - **წვდომა:** კლიენტის სესია
-- **პარამეტრები:** `unread`, `page`, `limit`
+- **პარამეტრები:** `unread`, `page`, `limit`, `archive`
 
 **პასუხი** 200
 
@@ -4102,20 +4106,23 @@ Authenticator-ის შეცვლის დაწყება.
 
 - **წვდომა:** თანამშრომლის სესია და უფლება
 - **უფლება:** `notifications.history.view`
-- **პარამეტრები:** `search`, `status`, `channel`, `event`, `page`, `limit`
+- **პარამეტრები:** `search`, `status`, `channel`, `event`, `page`, `limit`, `category`
 
 **პასუხი** 200
 
 ```json
 {
-  "items": [{
-      "_id": "64f0c1a2b3d4e5f601234567", "__v": 1, "attempts": 1, "channel": "...",
-      "createdAt": "2027-01-01T10:00:00.000Z", "error": "...", "event": "...", "language": "...",
-      "nextAttemptAt": "2027-01-01T10:00:00.000Z", "order": "64f0c1a2b3d4e5f601234567",
-      "orderNumber": "...", "recipient": "...", "returnNumber": "...", "status": "...",
-      "templateVersion": 1, "updatedAt": "2027-01-01T10:00:00.000Z",
-      "lastAttemptAt": "2027-01-01T10:00:00.000Z", "eventKa": "...", "eventEn": "..."
-    }],
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "__v": 0, "attempts": 1, "category": "...",
+      "channel": "in_app", "createdAt": "2027-01-01T10:00:00.000Z", "error": "",
+      "event": "cart.reminder", "language": "...", "manualRetries": 1,
+      "nextAttemptAt": "2027-01-01T10:00:00.000Z", "orderNumber": "", "recipient": "",
+      "returnNumber": "", "status": "sent", "templateVersion": 1,
+      "updatedAt": "2027-01-01T10:00:00.000Z", "lastAttemptAt": "2027-01-01T10:00:00.000Z",
+      "sentAt": "2027-01-01T10:00:00.000Z", "eventKa": "...", "eventEn": "...", "canRetry": false
+    }
+  ],
   "total": 1, "page": 1, "pages": 1, "maxAttempts": 1
 }
 ```
@@ -4139,20 +4146,27 @@ Authenticator-ის შეცვლის დაწყება.
 
 ### 16.1 `GET /api/customer-list`
 
-კლიენტების სია.
+კლიენტები გვერდებად. `page`-ის გარეშე პასუხი ძველი ფორმატის სრული სიაა, მასივი. ჭდესა და სეგმენტს `crm.view` სჭირდება; შეკვეთების მაჩვენებელი `orders.view`-ით ჩანს.
 
 - **წვდომა:** თანამშრომლის სესია და უფლება
 - **უფლება:** `customers.view`
+- **პარამეტრები:** `page`, `limit`, `search`, `status`, `from`, `to`, `tag`, `segment`, `sort`
 
 **პასუხი** 200
 
 ```json
-[{
-    "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
-    "email": "user@example.com", "phone": "...", "phoneVerified": true, "avatar": "...",
-    "isActive": true, "address": {"city": "...", "street": "...", "postalCode": "..."},
-    "addresses": [], "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z"
-  }]
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
+      "email": "user@example.com", "phone": "...", "phoneVerified": true, "isActive": true,
+      "createdAt": "2027-01-01T10:00:00.000Z", "lastActiveAt": "2027-01-01T10:00:00.000Z",
+      "tags": [{"_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "color": "red"}],
+      "orders": 1, "value": 1, "lastPurchase": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
 ```
 
 ### 16.2 `GET /api/customer-export`
@@ -5170,32 +5184,45 @@ Authenticator-ის შეცვლის დაწყება.
 ```json
 {
   "contact": {
-    "address": "...", "addressEn": "...", "email": "user@example.com", "mapUrl": "...",
-    "phone": "...", "workingHours": "...", "workingHoursEn": "..."
+    "mapUrl": "", "phone": "...", "email": "user@example.com", "address": "...", "addressEn": "...",
+    "workingHours": "...", "workingHoursEn": "..."
   },
-  "social": {"facebook": "...", "instagram": "...", "linkedin": "...", "tiktok": "...", "youtube": "..."},
-  "topBarText": "...", "topBarTextEn": "...",
+  "social": {"facebook": "", "instagram": "", "linkedin": "", "tiktok": "", "youtube": ""},
+  "topBarText": "", "topBarTextEn": "",
   "general": {
-    "name": "...", "nameEn": "...", "description": "...", "descriptionEn": "...", "logo": "...",
-    "favicon": "...", "supportPhone": "...", "supportEmail": "...", "defaultLanguage": "..."
+    "name": "...", "nameEn": "...", "description": "...", "descriptionEn": "...", "logo": "",
+    "favicon": "", "supportPhone": "...", "supportEmail": "user@example.com",
+    "defaultLanguage": "..."
   },
   "features": {
-    "comparison": true, "notifications": true, "pickup": true, "promotions": true, "returns": true,
-    "reviews": true, "wishlist": true
+    "wishlist": true, "reviews": true, "promotions": true, "comparison": true, "pickup": true,
+    "returns": true, "notifications": true
   },
   "updatedAt": "2027-01-01T10:00:00.000Z",
-  "maintenance": {"active": true, "message": "...", "messageEn": "...", "endsAt": null},
+  "maintenance": {"active": false, "message": "", "messageEn": "", "endsAt": null},
+  "alerts": {"backInStock": true, "priceDrop": true},
   "commerce": {"minOrderAmount": 1, "maxItemQuantity": 1, "guestCart": true},
-  "deliveryMethods": [{
-      "id": "...", "type": "...", "label": "...", "labelEn": "...", "coverage": "...",
-      "coverageEn": "...", "cost": 1, "freeFrom": null, "minDays": 1, "maxDays": 1, "estimate": "...",
+  "deliveryMethods": [
+    {
+      "id": "...", "type": "delivery", "label": "...", "labelEn": "...", "coverage": "...",
+      "coverageEn": "...", "cost": 1, "freeFrom": 1, "minDays": 1, "maxDays": 1, "estimate": "...",
       "estimateEn": "..."
-    }],
-  "pickupLocations": [],
-  "pages": [{
-      "slug": "...", "order": 1, "inFooter": true, "inHeader": true, "checkoutAcknowledgement": true,
-      "updatedAt": "2027-01-01T10:00:00.000Z", "title": "...", "titleEn": "..."
-    }],
+    }
+  ],
+  "pickupLocations": [
+    {
+      "id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "address": "...",
+      "addressEn": "...", "city": "...", "cityEn": "...", "phone": "...", "email": "",
+      "workingHours": "...", "workingHoursEn": "...", "instructions": "...", "instructionsEn": "..."
+    }
+  ],
+  "pages": [
+    {
+      "slug": "...", "order": 1, "inFooter": true, "inHeader": false,
+      "checkoutAcknowledgement": false, "updatedAt": "2027-01-01T10:00:00.000Z", "title": "...",
+      "titleEn": "..."
+    }
+  ],
   "availablePages": ["..."], "hasFaq": true,
   "paymentMethods": [{"id": "...", "label": "...", "labelEn": "...", "description": "...", "descriptionEn": "..."}],
   "banks": []
@@ -5293,45 +5320,52 @@ Authenticator-ის შეცვლის დაწყება.
 ```json
 {
   "contact": {
-    "address": "...", "addressEn": "...", "email": "user@example.com", "mapUrl": "...",
-    "phone": "...", "workingHours": "...", "workingHoursEn": "..."
+    "mapUrl": "", "phone": "...", "email": "user@example.com", "address": "...", "addressEn": "...",
+    "workingHours": "...", "workingHoursEn": "..."
   },
-  "social": {"facebook": "...", "instagram": "...", "linkedin": "...", "tiktok": "...", "youtube": "..."},
+  "social": {"facebook": "", "instagram": "", "linkedin": "", "tiktok": "", "youtube": ""},
   "pages": {
-    "about": "...", "aboutEn": "...", "delivery": "...", "deliveryEn": "...", "payment": "...",
-    "paymentEn": "...", "privacy": "...", "privacyEn": "...", "returns": "...", "returnsEn": "...",
-    "terms": "...", "termsEn": "...", "warranty": "...", "warrantyEn": "..."
+    "about": "", "aboutEn": "", "delivery": "", "deliveryEn": "", "payment": "", "paymentEn": "",
+    "privacy": "", "privacyEn": "", "returns": "", "returnsEn": "", "terms": "", "termsEn": "",
+    "warranty": "", "warrantyEn": ""
   },
   "general": {
-    "defaultLanguage": "...", "description": "...", "descriptionEn": "...", "favicon": "...",
-    "logo": "...", "name": "...", "nameEn": "...", "supportEmail": "...", "supportPhone": "..."
+    "name": "...", "nameEn": "...", "description": "...", "descriptionEn": "...", "logo": "",
+    "favicon": "", "supportPhone": "...", "supportEmail": "user@example.com",
+    "defaultLanguage": "..."
   },
   "commerce": {
-    "cashOnDelivery": true, "checkoutNotes": true, "confirmationNote": "...",
-    "confirmationNoteEn": "...", "customerCancellation": "...", "defaultDeliveryMethod": "...",
-    "guestCart": true, "maxItemQuantity": 1, "minOrderAmount": 1, "reservationMinutes": null,
-    "transferExpiryHours": 1
+    "minOrderAmount": 1, "maxItemQuantity": 1, "checkoutNotes": true, "guestCart": true,
+    "cashOnDelivery": true, "defaultDeliveryMethod": "...", "confirmationNote": "...",
+    "confirmationNoteEn": "...", "reservationMinutes": null, "transferExpiryHours": 1,
+    "customerCancellation": "..."
   },
   "returns": {
-    "exchanges": true, "excludedCategories": [], "excludedProducts": [], "instructions": "...",
-    "instructionsEn": "...", "periodDays": 1, "statuses": ["..."]
+    "periodDays": 1, "statuses": ["..."], "exchanges": true, "excludedProducts": [],
+    "excludedCategories": [], "instructions": "...", "instructionsEn": "..."
   },
   "features": {
-    "comparison": true, "notifications": true, "pickup": true, "promotions": true, "returns": true,
-    "reviews": true, "wishlist": true
+    "wishlist": true, "reviews": true, "promotions": true, "comparison": true, "pickup": true,
+    "returns": true, "notifications": true
   },
-  "maintenance": {
-    "enabled": true, "endsAt": null, "message": "...", "messageEn": "...",
-    "startsAt": "2027-01-01T10:00:00.000Z"
+  "communications": {"maxAttempts": 1, "backoffMinutes": 1, "perMinute": 1, "notificationRetentionDays": 1},
+  "crm": {"inactivityDays": 1},
+  "marketing": {
+    "externalDelivery": true, "emailEnabled": true, "smsEnabled": true, "inAppEnabled": true,
+    "abandonedCart": true, "backInStock": true, "priceDrop": true, "abandonedAfterMinutes": 1,
+    "reminderIntervalHours": 1, "maxReminders": 1, "priceDropPercent": 1, "maxPerWeek": 1,
+    "attributionDays": 1, "batchSize": 1, "consentVersion": "..."
   },
-  "_id": "64f0c1a2b3d4e5f601234567", "key": "...", "__v": 1, "createdAt": "2027-01-01T10:00:00.000Z",
-  "deliveryMethods": [{
-      "labelEn": "...", "freeFrom": null, "estimateEn": "...", "coverageEn": "...", "isActive": true,
+  "maintenance": {"enabled": false, "endsAt": null, "message": "", "messageEn": "", "startsAt": null},
+  "_id": "64f0c1a2b3d4e5f601234567", "key": "...", "__v": 0, "createdAt": "2027-01-01T10:00:00.000Z",
+  "deliveryMethods": [
+    {
+      "labelEn": "", "freeFrom": null, "estimateEn": "", "coverageEn": "", "isActive": true,
       "id": "...", "label": "...", "cost": 1, "minDays": 1, "maxDays": 1, "estimate": "...",
       "coverage": "..."
-    }],
-  "faq": [{"question": "...", "questionEn": "...", "answer": "...", "answerEn": "..."}],
-  "lowStockThreshold": 1, "revision": 1, "topBarText": "...", "topBarTextEn": "...",
+    }
+  ],
+  "faq": [], "lowStockThreshold": 1, "revision": 0, "topBarText": "", "topBarTextEn": "",
   "updatedAt": "2027-01-01T10:00:00.000Z"
 }
 ```
@@ -5402,13 +5436,13 @@ Authenticator-ის შეცვლის დაწყება.
 
 ### 19.12 `PUT /api/store-settings-section-update/:section`
 
-ერთი სექცია: general, commerce, returns, features ან maintenance.
+ერთი სექცია: general, commerce, returns, features, maintenance, communications, crm ან marketing.
 
 - **წვდომა:** თანამშრომლის სესია და უფლება
-- **უფლება:** ერთ-ერთი `settings.general.update`, `settings.commerce.update`, `settings.returns.update`, `settings.features.manage`, `settings.maintenance.manage`
-- **დადასტურება:** ფანჯარა ფუნქციებსა და ტექნიკურ რეჟიმზე
+- **უფლება:** ერთ-ერთი `settings.general.update`, `settings.commerce.update`, `settings.returns.update`, `settings.features.manage`, `settings.maintenance.manage`, `settings.communications.manage`, `settings.marketing.manage`
+- **დადასტურება:** ფანჯარა ფუნქციებზე, ტექნიკურ რეჟიმსა და მარკეტინგზე
 - **მისამართში:** `section`
-- **შემოწმება:** section: general, commerce, returns, features, maintenance. შეუსაბამო revision - 409 EDIT_CONFLICT
+- **შემოწმება:** section: general, commerce, returns, features, maintenance, communications, crm, marketing. შეუსაბამო revision - 409 EDIT_CONFLICT
 - **შეცდომები:** 409 `EDIT_CONFLICT`, 400 `SETTINGS_INVALID`
 
 **მოთხოვნა** (სავალდებულო: `values`, `revision`)
@@ -6432,7 +6466,21 @@ Authenticator-ის შეცვლის დაწყება.
 **პასუხი** 200
 
 ```json
-{"items": [], "total": 1, "page": 1, "pages": 1}
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "code": "...", "description": "", "type": "fixed",
+      "value": 1, "minOrderTotal": 1, "maxDiscount": null, "usageLimit": null,
+      "usageLimitPerCustomer": null, "usedCount": 1, "isActive": true, "startsAt": null,
+      "endsAt": null, "kind": "code", "title": "...", "titleEn": "...", "descriptionEn": "",
+      "automatic": true, "products": [], "categories": [], "brands": [], "minQuantity": 1,
+      "firstOrderOnly": false, "customers": [], "segments": [], "stackable": false, "priority": 1,
+      "combineWithBundles": true, "createdAt": "2027-01-01T10:00:00.000Z",
+      "updatedAt": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
 ```
 
 ### 21.14 `POST /api/promo-code-create`
@@ -6448,7 +6496,10 @@ Authenticator-ის შეცვლის დაწყება.
 {
   "code": "SAMPLE10", "description": "", "type": "percent", "value": 10, "minOrderTotal": 0,
   "maxDiscount": null, "usageLimit": null, "usageLimitPerCustomer": 1, "isActive": true,
-  "startsAt": "2027-01-01T00:00:00.000Z", "endsAt": "2027-01-31T20:00:00.000Z"
+  "startsAt": "2027-01-01T00:00:00.000Z", "endsAt": "2027-01-31T20:00:00.000Z", "title": "",
+  "titleEn": "", "automatic": false, "products": [], "categories": [], "brands": [],
+  "minQuantity": 0, "firstOrderOnly": false, "customers": [], "segments": [], "stackable": false,
+  "priority": 0, "combineWithBundles": true
 }
 ```
 
@@ -6478,7 +6529,10 @@ Authenticator-ის შეცვლის დაწყება.
 {
   "code": "SAMPLE10", "description": "", "type": "percent", "value": 10, "minOrderTotal": 0,
   "maxDiscount": null, "usageLimit": null, "usageLimitPerCustomer": 1, "isActive": true,
-  "startsAt": "2027-01-01T00:00:00.000Z", "endsAt": "2027-01-31T20:00:00.000Z"
+  "startsAt": "2027-01-01T00:00:00.000Z", "endsAt": "2027-01-31T20:00:00.000Z", "title": "",
+  "titleEn": "", "automatic": false, "products": [], "categories": [], "brands": [],
+  "minQuantity": 0, "firstOrderOnly": false, "customers": [], "segments": [], "stackable": false,
+  "priority": 0, "combineWithBundles": true
 }
 ```
 
@@ -7082,7 +7136,1709 @@ Authenticator-ის შეცვლის დაწყება.
 {"message": "..."}
 ```
 
-## 22. სხვა მისამართები
+## 22. ანალიტიკა
+
+### 22.1 `GET /api/analytics-overview`
+
+პერიოდის მთავარი მაჩვენებლები შედარებით.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `analytics.view`
+- **პარამეტრები:** `range`, `from`, `to`, `unit`
+
+**პასუხი** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "sales": {
+    "totals": {
+      "orders": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "orderValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "completed": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "pending": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "processing": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "cancelled": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "cancelledValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "returned": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "sold": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "soldValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "gross": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "discounts": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "exchangeCredit": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "refundedGoods": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "shipping": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "awaiting": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "awaitingValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "received": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "refunded": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+      "net": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+      "averageOrder": {"value": 1, "previous": 1, "difference": 1, "percent": 1}
+    },
+    "points": [
+      {
+        "date": "2027-01-01", "orders": 1, "orderValue": 1, "completed": 1, "pending": 1,
+        "processing": 1, "cancelled": 1, "cancelledValue": 1, "returned": 1, "sold": 1,
+        "soldValue": 1, "gross": 1, "discounts": 1, "exchangeCredit": 1, "refundedGoods": 1,
+        "shipping": 1, "awaiting": 1, "awaitingValue": 1, "received": 1, "refunded": 1, "net": 1,
+        "averageOrder": 1
+      }
+    ],
+    "previousPoints": [{"date": "2027-01-01", "net": 1, "orders": 1, "received": 1}]
+  },
+  "customers": {
+    "registered": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "new": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "suspended": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "active": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "firstTime": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "returning": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "repeatRate": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "averageValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "frequency": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "returningShare": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "lifetimeValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "withoutPurchases": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "inactive": {"value": 1, "previous": 1, "difference": 1, "percent": null}
+  },
+  "products": {"active": 1, "outOfStock": 1, "lowStock": 1}, "limitations": []
+}
+```
+
+### 22.2 `GET /api/analytics-sales`
+
+გაყიდვები, ფასდაკლებები, დაბრუნებები, მიწოდების შემოსავალი და საშუალო შეკვეთა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `analytics.sales.view`
+- **პარამეტრები:** `range`, `from`, `to`, `unit`
+
+**პასუხი** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "orders": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "orderValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "completed": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "pending": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "processing": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "cancelled": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "cancelledValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "returned": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "sold": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "soldValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "gross": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "discounts": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "exchangeCredit": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "refundedGoods": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "shipping": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "awaiting": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "awaitingValue": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "received": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "refunded": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "net": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "averageOrder": {"value": 1, "previous": 1, "difference": 1, "percent": null}
+  },
+  "points": [
+    {
+      "date": "2027-01-01", "orders": 1, "orderValue": 1, "completed": 1, "pending": 1,
+      "processing": 1, "cancelled": 1, "cancelledValue": 1, "returned": 1, "sold": 1, "soldValue": 1,
+      "gross": 1, "discounts": 1, "exchangeCredit": 1, "refundedGoods": 1, "shipping": 1,
+      "awaiting": 1, "awaitingValue": 1, "received": 1, "refunded": 1, "net": 1, "averageOrder": 1
+    }
+  ],
+  "previousPoints": [{"date": "2027-01-01", "net": 1, "orders": 1, "received": 1}],
+  "limitations": []
+}
+```
+
+### 22.3 `GET /api/analytics-orders`
+
+შეკვეთები დროის, საათის, სტატუსისა და გაუქმების მიზეზის მიხედვით.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `analytics.sales.view`
+- **პარამეტრები:** `range`, `from`, `to`, `unit`
+
+**პასუხი** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "orders": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "sold": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "completed": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "pending": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "processing": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "cancelled": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "returned": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "awaiting": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "averageOrder": {"value": 1, "previous": 1, "difference": 1, "percent": 1}
+  },
+  "points": [{"date": "2027-01-01", "orders": 1, "completed": 1, "cancelled": 1, "averageOrder": 1}],
+  "byStatus": [{"key": "...", "count": 1, "value": 1}],
+  "byPayment": [{"key": "...", "count": 1, "value": 1}], "byHour": [{"hour": 1, "count": 1}],
+  "cancelledBy": [], "averageLines": 1, "averageUnits": 1
+}
+```
+
+### 22.4 `GET /api/analytics-products`
+
+პროდუქტების, ვარიანტების, კატეგორიების ან ბრენდების გაყიდვები; view=unsold აჩვენებს გაუყიდავს.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `analytics.products.view`
+- **პარამეტრები:** `range`, `from`, `to`, `unit`, `dimension`, `view`, `category`, `brand`, `search`, `sort`, `page`, `limit`
+
+**პასუხი** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "items": [
+    {
+      "id": "64f0c1a2b3d4e5f601234567", "variantId": null, "name": "...", "nameEn": "",
+      "variantLabel": "", "variantLabelEn": "", "sku": "", "quantity": 1, "gross": 1, "discount": 1,
+      "refundedQuantity": 1, "refunded": 1, "cancelledQuantity": 1, "orders": 1, "net": 1,
+      "share": 1, "averagePrice": 1, "stock": {"status": "available", "available": 1}
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1, "dimension": "...", "sort": "...",
+  "totals": {
+    "quantity": 1, "gross": 1, "discount": 1, "refundedQuantity": 1, "refunded": 1,
+    "cancelledQuantity": 1, "net": 1
+  }
+}
+```
+
+### 22.5 `GET /api/analytics-customers`
+
+პერიოდის მყიდველები. სახელი და ელ. ფოსტა მხოლოდ customers.view უფლებით.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `analytics.customers.view`
+- **პარამეტრები:** `range`, `from`, `to`, `unit`, `sort`, `page`, `limit`
+
+**პასუხი** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "registered": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "new": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "suspended": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "active": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "firstTime": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "returning": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "repeatRate": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "averageValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "frequency": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "returningShare": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "lifetimeValue": {"value": 1, "previous": 1, "difference": 1, "percent": 1},
+    "withoutPurchases": {"value": 1, "previous": 1, "difference": 1, "percent": null},
+    "inactive": {"value": 1, "previous": 1, "difference": 1, "percent": null}
+  },
+  "points": [{"date": "2027-01-01", "new": 1, "firstTime": 1, "returning": 1}], "named": true,
+  "top": {
+    "items": [
+      {
+        "id": "64f0c1a2b3d4e5f601234567", "last": "2027-01-01T10:00:00.000Z", "orders": 1,
+        "value": 1, "lifetimeOrders": 1, "lifetimeValue": 1, "name": "...",
+        "email": "user@example.com"
+      }
+    ],
+    "total": 1, "page": 1, "pages": 1
+  }
+}
+```
+
+### 22.6 `GET /api/analytics-payments`
+
+გადახდის მცდელობები, წარმატების წილი, მეთოდები და დაბრუნებები.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `analytics.payments.view`
+- **პარამეტრები:** `range`, `from`, `to`, `unit`
+
+**პასუხი** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "attempts": 1, "paid": 1, "pending": 1, "failed": 1, "cancelled": 1, "expired": 1,
+    "paidAmount": 1, "pendingAmount": 1, "successRate": 1, "openExceptions": 1
+  },
+  "methods": [
+    {
+      "method": "cod", "provider": null, "label": "...", "attempts": 1, "paid": 1, "pending": 1,
+      "failed": 1, "cancelled": 1, "expired": 1, "paidAmount": 1, "pendingAmount": 1,
+      "successRate": 1
+    }
+  ],
+  "points": [{"date": "2027-01-01", "received": 1, "refunded": 1}], "refunds": [], "failures": []
+}
+```
+
+### 22.7 `GET /api/analytics-delivery`
+
+მიწოდების მეთოდები, ლოკაციები და დრო.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `analytics.delivery.view`
+- **პარამეტრები:** `range`, `from`, `to`, `unit`
+
+**პასუხი** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "key": "", "name": "", "orders": 1, "value": 1, "fees": 1, "free": 1, "delivered": 1,
+    "fulfillmentSample": 1, "deliverySample": 1, "pickup": 1, "fulfillmentHours": 1,
+    "deliveryHours": 1
+  },
+  "methods": [
+    {
+      "key": "...", "name": "...", "orders": 1, "value": 1, "fees": 1, "free": 1, "delivered": 1,
+      "fulfillmentSample": 1, "deliverySample": 1, "nameEn": null, "type": "delivery",
+      "fulfillmentHours": 1, "deliveryHours": 1
+    }
+  ],
+  "cities": [
+    {
+      "key": "...", "name": "...", "orders": 1, "value": 1, "fees": 1, "free": 1, "delivered": 1,
+      "fulfillmentSample": 1, "deliverySample": 1, "nameEn": "", "fulfillmentHours": 1,
+      "deliveryHours": 1
+    }
+  ],
+  "regions": [
+    {
+      "key": "", "name": "", "orders": 1, "value": 1, "fees": 1, "free": 1, "delivered": 1,
+      "fulfillmentSample": 1, "deliverySample": 1, "nameEn": "", "fulfillmentHours": 1,
+      "deliveryHours": 1
+    }
+  ],
+  "pickups": []
+}
+```
+
+### 22.8 `GET /api/analytics-returns`
+
+დაბრუნების მოთხოვნები, მიზეზები და პროდუქტები.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `analytics.returns.view`
+- **პარამეტრები:** `range`, `from`, `to`, `unit`
+
+**პასუხი** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "totals": {
+    "requests": 1, "exchanges": 1, "completed": 1, "rejected": 1, "units": 1, "value": 1,
+    "refunds": 1, "refunded": 1, "rate": 1
+  },
+  "points": [{"date": "2027-01-01", "requests": 1}], "byStatus": [], "reasons": [], "products": [],
+  "categories": []
+}
+```
+
+### 22.9 `GET /api/analytics-export`
+
+ანგარიშის ფაილი, CSV ან XLSX, მაქსიმუმ 20 000 სტრიქონი. საჭიროა ანგარიშის განყოფილების უფლებაც.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `analytics.export`
+- **პარამეტრები:** `report*`, `format`, `lang`, `range`, `from`, `to`, `unit`, `dimension`, `category`, `brand`, `search`, `sort`
+- **ლიმიტი:** 20 მოთხოვნა 5 წუთში
+- **შეცდომები:** 400 `RANGE_INVALID`
+
+**პასუხი** 200: `text/csv`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+
+## 23. CRM
+
+### 23.1 `GET /api/crm-customer-details/:id`
+
+კლიენტის ბარათი: შესყიდვები, ჭდეები, სეგმენტები, თანხმობა, დაბრუნებები, შეტყობინებები. ნაწილები უფლების მიხედვით ჩანს.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.customers.details.view`
+- **მისამართში:** `id`
+
+**პასუხი** 200
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "createdAt": "2027-01-01T10:00:00.000Z", "lastActiveAt": null,
+  "cart": {"lines": 1, "updatedAt": null},
+  "metrics": {
+    "orders": 1, "value": 1, "average": 1, "first": "2027-01-01T10:00:00.000Z",
+    "last": "2027-01-01T10:00:00.000Z", "interval": 1, "inactive": false
+  },
+  "tags": [], "segments": [{"_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": ""}],
+  "consent": {
+    "inApp": {"granted": false, "at": null}, "email": {"granted": false, "at": null},
+    "sms": {"granted": false, "at": null}, "promotional": {"granted": false, "at": null},
+    "availability": {"granted": false, "at": null}, "priceDrop": {"granted": false, "at": null}
+  },
+  "consentHistory": [], "returns": [], "refunds": [], "offers": [], "deliveries": []
+}
+```
+
+### 23.2 `GET /api/crm-customer-search`
+
+კლიენტის პოვნა არჩევისთვის, მაქსიმუმ 10.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `customers.view`
+- **პარამეტრები:** `search`, `ids`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
+      "email": "user@example.com"
+    }
+  ]
+}
+```
+
+### 23.3 `GET /api/crm-tag-list`
+
+ჭდეები და კლიენტების რაოდენობა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.view`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "description": "...",
+      "color": "red", "isActive": true, "createdAt": "2027-01-01T10:00:00.000Z",
+      "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0, "customers": 1
+    }
+  ]
+}
+```
+
+### 23.4 `POST /api/crm-tag-create`
+
+ჭდის დამატება.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.tags.manage`
+
+**მოთხოვნა** (სავალდებულო: `name`)
+
+```json
+{"name": "VIP", "nameEn": "VIP", "description": "", "color": "orange", "isActive": true}
+```
+
+**პასუხი** 201
+
+```json
+{
+  "name": "...", "nameEn": "...", "description": "", "color": "gray", "isActive": true,
+  "_id": "64f0c1a2b3d4e5f601234567", "createdAt": "2027-01-01T10:00:00.000Z",
+  "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.5 `PUT /api/crm-tag-update/:id`
+
+ჭდის შეცვლა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.tags.manage`
+- **მისამართში:** `id`
+
+**მოთხოვნა**
+
+```json
+{"name": "VIP", "nameEn": "VIP", "color": "orange", "isActive": true}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "name": "...", "nameEn": "...", "description": "", "color": "orange", "isActive": false,
+  "_id": "64f0c1a2b3d4e5f601234567", "createdAt": "2027-01-01T10:00:00.000Z",
+  "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.6 `DELETE /api/crm-tag-delete/:id`
+
+გამოუყენებელი ჭდის წაშლა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.tags.manage`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `TAG_IN_USE`
+
+**პასუხი** 200
+
+```json
+{"message": "..."}
+```
+
+### 23.7 `PUT /api/crm-tag-assign/:id`
+
+ერთი კლიენტის ჭდეების დამატება და მოხსნა (:id კლიენტია).
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.tags.assign`
+- **მისამართში:** `id`
+
+**მოთხოვნა**
+
+```json
+{"add": ["64f0c1a2b3d4e5f601234567"], "remove": []}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "tags": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "color": "orange",
+      "isActive": true
+    }
+  ]
+}
+```
+
+### 23.8 `POST /api/crm-tag-bulk-assign`
+
+ჭდე რამდენიმე კლიენტზე. ჯერ preview, შემდეგ expected რაოდენობით.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.tags.assign`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **შეცდომები:** 409 `PREVIEW_CHANGED`
+
+**მოთხოვნა** (სავალდებულო: `tag`, `customers`)
+
+```json
+{
+  "tag": "64f0c1a2b3d4e5f601234567", "customers": ["64f0c1a2b3d4e5f601234567"], "remove": false,
+  "expected": 1
+}
+```
+
+**პასუხი** 200
+
+```json
+{"selected": 1, "affected": 1}
+```
+
+### 23.9 `GET /api/crm-segment-list`
+
+სეგმენტები; options=true ამატებს ხელმისაწვდომ წესებს.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.view`
+- **პარამეტრები:** `options`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "description": "",
+      "descriptionEn": "", "kind": "dynamic", "match": "all",
+      "rules": [{"field": "lastPurchaseDays", "op": "lte", "value": 1}], "isActive": true,
+      "count": 1, "countedAt": "2027-01-01T10:00:00.000Z", "revision": 0,
+      "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0,
+      "memberCount": 1
+    }
+  ],
+  "fields": [{"key": "...", "type": "number", "ops": ["..."], "ka": "...", "en": "..."}],
+  "values": {
+    "category": [{"value": "64f0c1a2b3d4e5f601234567", "ka": "...", "en": "..."}],
+    "brand": [{"value": "64f0c1a2b3d4e5f601234567", "ka": "...", "en": "..."}],
+    "tag": [{"value": "64f0c1a2b3d4e5f601234567", "ka": "...", "en": "..."}],
+    "consent": [{"value": "...", "ka": "...", "en": "..."}],
+    "city": [{"value": "...", "ka": "...", "en": "..."}],
+    "region": [{"value": "...", "ka": "...", "en": "..."}],
+    "status": [{"value": "...", "ka": "...", "en": "..."}]
+  }
+}
+```
+
+### 23.10 `GET /api/crm-segment-details/:id`
+
+ერთი სეგმენტი და მისი წევრები.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.segments.manage`
+- **მისამართში:** `id`
+
+**პასუხი** 200
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "description": "",
+  "descriptionEn": "", "kind": "dynamic", "match": "all",
+  "rules": [{"field": "orderCount", "op": "gte", "value": 1}], "members": [], "isActive": true,
+  "count": 1, "countedAt": "2027-01-01T10:00:00.000Z", "revision": 0,
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.11 `POST /api/crm-segment-preview`
+
+შესაბამისი კლიენტების დათვლა შენახვის გარეშე.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.segments.manage`
+- **შეცდომები:** 400 `SEGMENT_INVALID`
+
+**მოთხოვნა** (სავალდებულო: `rules`)
+
+```json
+{"match": "all", "rules": [{"field": "orderCount", "op": "gte", "value": 5}]}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "count": 1,
+  "sample": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "",
+      "email": "user@example.com", "isActive": true, "createdAt": "2027-01-01T10:00:00.000Z"
+    }
+  ]
+}
+```
+
+### 23.12 `POST /api/crm-segment-create`
+
+დინამიკური ან ხელით შედგენილი სეგმენტის შექმნა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.segments.manage`
+- **შეცდომები:** 400 `SEGMENT_INVALID`
+
+**მოთხოვნა** (სავალდებულო: `name`)
+
+```json
+{
+  "name": "...", "nameEn": "...", "kind": "dynamic", "match": "all",
+  "rules": [{"field": "totalValue", "op": "gte", "value": 1000}], "members": [], "isActive": true
+}
+```
+
+**პასუხი** 201
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "description": "",
+  "descriptionEn": "", "kind": "dynamic", "match": "all",
+  "rules": [{"field": "orderCount", "op": "gte", "value": 1}], "members": [], "isActive": true,
+  "count": 1, "countedAt": "2027-01-01T10:00:00.000Z", "revision": 0,
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.13 `PUT /api/crm-segment-update/:id`
+
+სეგმენტის შეცვლა. revision პარალელური რედაქტირებისგან იცავს.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.segments.manage`
+- **მისამართში:** `id`
+- **შეცდომები:** 400 `SEGMENT_INVALID`, 409 `EDIT_CONFLICT`
+
+**მოთხოვნა**
+
+```json
+{"name": "...", "rules": [{"field": "totalValue", "op": "gte", "value": 1000}], "revision": 0}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "...", "description": "",
+  "descriptionEn": "", "kind": "dynamic", "match": "all",
+  "rules": [{"field": "orderCount", "op": "gte", "value": 1}], "members": [], "isActive": true,
+  "count": 1, "countedAt": "2027-01-01T10:00:00.000Z", "revision": 0,
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.14 `DELETE /api/crm-segment-delete/:id`
+
+სეგმენტის წაშლა, თუ შეთავაზება ან მოქმედი კამპანია მას არ იყენებს.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.segments.manage`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `SEGMENT_IN_USE`
+
+**პასუხი** 200
+
+```json
+{"message": "..."}
+```
+
+### 23.15 `POST /api/crm-segment-recalculate/:id`
+
+სეგმენტის თავიდან დათვლა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.view`
+- **მისამართში:** `id`
+
+**პასუხი** 200
+
+```json
+{"count": 1, "countedAt": "2027-01-01T10:00:00.000Z"}
+```
+
+### 23.16 `GET /api/crm-segment-customer-list/:id`
+
+სეგმენტის კლიენტები.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.view`, `customers.view`
+- **მისამართში:** `id`
+- **პარამეტრები:** `page`, `limit`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
+      "email": "user@example.com", "isActive": true, "createdAt": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
+```
+
+### 23.17 `GET /api/crm-note-list/:id`
+
+კლიენტის შიდა შენიშვნები (:id კლიენტია).
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.notes.view`
+- **მისამართში:** `id`
+- **პარამეტრები:** `archived`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "user": "64f0c1a2b3d4e5f601234567", "text": "...",
+      "author": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+      "archivedAt": "2027-01-01T10:00:00.000Z",
+      "history": [{"text": "...", "at": "2027-01-01T10:00:00.000Z"}],
+      "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0,
+      "editedAt": "2027-01-01T10:00:00.000Z",
+      "archivedBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."}, "mine": true
+    }
+  ]
+}
+```
+
+### 23.18 `POST /api/crm-note-create/:id`
+
+შიდა შენიშვნის დამატება (:id კლიენტია).
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.notes.create`
+- **მისამართში:** `id`
+
+**მოთხოვნა** (სავალდებულო: `text`)
+
+```json
+{"text": "..."}
+```
+
+**პასუხი** 201
+
+```json
+{
+  "user": "64f0c1a2b3d4e5f601234567", "text": "...",
+  "author": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."}, "archivedAt": null,
+  "_id": "64f0c1a2b3d4e5f601234567", "history": [], "createdAt": "2027-01-01T10:00:00.000Z",
+  "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.19 `PUT /api/crm-note-update/:id`
+
+საკუთარი შენიშვნის შეცვლა; წინა ტექსტი ისტორიაში რჩება.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.notes.update`
+- **მისამართში:** `id`
+- **შეცდომები:** 403 `NOT_AUTHOR`
+
+**მოთხოვნა** (სავალდებულო: `text`)
+
+```json
+{"text": "..."}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "user": "64f0c1a2b3d4e5f601234567", "text": "...",
+  "author": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "history": [{"text": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "editedAt": "2027-01-01T10:00:00.000Z", "archivedAt": null, "_id": "64f0c1a2b3d4e5f601234567",
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 23.20 `DELETE /api/crm-note-delete/:id`
+
+შენიშვნის არქივში გადატანა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `crm.notes.delete`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **მისამართში:** `id`
+
+**პასუხი** 200
+
+```json
+{"message": "..."}
+```
+
+## 24. მარკეტინგი
+
+### 24.1 `GET /api/marketing-consent-details`
+
+შესული კლიენტის მარკეტინგული თანხმობა.
+
+- **წვდომა:** კლიენტის სესია
+
+**პასუხი** 200
+
+```json
+{
+  "consent": {
+    "inApp": {"granted": false, "at": null},
+    "email": {"granted": false, "at": "2027-01-01T10:00:00.000Z"},
+    "sms": {"granted": false, "at": null},
+    "promotional": {"granted": true, "at": "2027-01-01T10:00:00.000Z"},
+    "availability": {"granted": false, "at": null}, "priceDrop": {"granted": false, "at": null}
+  },
+  "channels": {
+    "inApp": {"ka": "...", "en": "..."}, "email": {"ka": "...", "en": "..."},
+    "sms": {"ka": "...", "en": "..."}
+  },
+  "topics": {
+    "promotional": {"ka": "...", "en": "..."}, "availability": {"ka": "...", "en": "..."},
+    "priceDrop": {"ka": "...", "en": "..."}
+  }
+}
+```
+
+### 24.2 `PUT /api/marketing-consent-update`
+
+თანხმობის შეცვლა. გასაღებები: inApp, email, sms, promotional, availability, priceDrop.
+
+- **წვდომა:** კლიენტის სესია
+- **შეცდომები:** 400 `CONSENT_INVALID`
+
+**მოთხოვნა** (სავალდებულო: `changes`)
+
+```json
+{"changes": {"email": true, "promotional": true}, "language": "ka"}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "consent": {
+    "inApp": {"granted": false, "at": null},
+    "email": {"granted": false, "at": "2027-01-01T10:00:00.000Z"},
+    "sms": {"granted": false, "at": null},
+    "promotional": {"granted": true, "at": "2027-01-01T10:00:00.000Z"},
+    "availability": {"granted": false, "at": null}, "priceDrop": {"granted": false, "at": null}
+  },
+  "channels": {
+    "inApp": {"ka": "...", "en": "..."}, "email": {"ka": "...", "en": "..."},
+    "sms": {"ka": "...", "en": "..."}
+  },
+  "topics": {
+    "promotional": {"ka": "...", "en": "..."}, "availability": {"ka": "...", "en": "..."},
+    "priceDrop": {"ka": "...", "en": "..."}
+  }
+}
+```
+
+### 24.3 `POST /api/marketing-unsubscribe`
+
+ერთი არხის გამორთვა შეტყობინების ხელმოწერილი ბმულით, შესვლის გარეშე.
+
+- **წვდომა:** საჯარო
+- **შეცდომები:** 400 `UNSUBSCRIBE_INVALID`
+
+**მოთხოვნა** (სავალდებულო: `token`)
+
+```json
+{"token": "..."}
+```
+
+**პასუხი** 200
+
+```json
+{"channel": "email"}
+```
+
+### 24.4 `GET /api/offer-list`
+
+შესული კლიენტის პირადი შეთავაზებები.
+
+- **წვდომა:** კლიენტის სესია
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "code": "...", "description": "", "type": "percent",
+      "value": 1, "minOrderTotal": 1, "maxDiscount": null, "startsAt": null, "endsAt": null,
+      "title": "...", "titleEn": "...", "descriptionEn": "", "automatic": false, "minQuantity": 1,
+      "firstOrderOnly": false, "products": [], "categories": [], "brands": []
+    }
+  ]
+}
+```
+
+### 24.5 `GET /api/product-alert-list`
+
+კლიენტის მოქმედი შეხსენებები.
+
+- **წვდომა:** კლიენტის სესია
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "kind": "back_in_stock", "variantId": null, "basePrice": 1,
+      "createdAt": "2027-01-01T10:00:00.000Z",
+      "product": {
+        "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "", "slug": "...", "image": "",
+        "price": 1
+      }
+    }
+  ]
+}
+```
+
+### 24.6 `POST /api/product-alert-create`
+
+მარაგში დაბრუნების ან ფასის შემცირების შეხსენება. consent: კლიენტის ახლახან მონიშნული არხები.
+
+- **წვდომა:** კლიენტის სესია
+- **შეცდომები:** 409 `CONSENT_REQUIRED`, 409 `ALREADY_AVAILABLE`, 409 `ALERT_LIMIT`
+
+**მოთხოვნა** (სავალდებულო: `productId`, `kind`)
+
+```json
+{
+  "productId": "64f0c1a2b3d4e5f601234567", "variantId": null, "kind": "back_in_stock",
+  "consent": {"inApp": true}, "language": "ka"
+}
+```
+
+**პასუხი** 201
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "kind": "back_in_stock", "variantId": null,
+  "product": "64f0c1a2b3d4e5f601234567"
+}
+```
+
+### 24.7 `DELETE /api/product-alert-delete/:id`
+
+საკუთარი შეხსენების გაუქმება.
+
+- **წვდომა:** კლიენტის სესია
+- **მისამართში:** `id`
+
+**პასუხი** 200
+
+```json
+{"items": []}
+```
+
+### 24.8 `GET /api/marketing-overview`
+
+თანხმობების რაოდენობა, მოქმედი კამპანიები, კალათები, შეხსენებები და არხების მდგომარეობა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.view`
+
+**პასუხი** 200
+
+```json
+{
+  "consents": {
+    "total": 1, "inApp": 1, "email": 1, "sms": 1, "promotional": 1, "availability": 1,
+    "priceDrop": 1
+  },
+  "campaigns": {
+    "paused": {"n": 1}, "scheduled": {"n": 1}, "completed": {"n": 1}, "draft": {"n": 1},
+    "cancelled": {"n": 1}
+  },
+  "carts": {"open": {"n": 1, "value": 1, "recovered": 1}},
+  "alerts": {"back_in_stock": {"n": 1}, "price_drop": {"n": 1}}, "offers": 1,
+  "delivery": {"external": true, "setting": true, "server": true, "inApp": true, "email": true, "sms": true},
+  "automations": {"abandonedCart": true, "backInStock": true, "priceDrop": true}
+}
+```
+
+### 24.9 `GET /api/marketing-offer-list`
+
+პირადი შეთავაზებები და მათი გამოყენება.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.view`
+- **პარამეტრები:** `customer`, `page`, `limit`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "code": "...", "description": "", "type": "percent",
+      "value": 1, "minOrderTotal": 1, "maxDiscount": null, "usageLimit": null,
+      "usageLimitPerCustomer": 1, "usedCount": 1, "isActive": true, "startsAt": null, "endsAt": null,
+      "kind": "offer", "title": "...", "titleEn": "...", "descriptionEn": "", "automatic": false,
+      "products": [], "categories": [], "brands": [], "minQuantity": 1, "firstOrderOnly": false,
+      "customers": [
+        {
+          "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "",
+          "email": "user@example.com"
+        }
+      ],
+      "segments": [], "stackable": false, "priority": 1, "combineWithBundles": true,
+      "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
+```
+
+### 24.10 `POST /api/marketing-offer-create`
+
+პირადი შეთავაზების შექმნა კლიენტებისთვის ან სეგმენტებისთვის.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.offers.manage`
+
+**მოთხოვნა** (სავალდებულო: `title`, `type`)
+
+```json
+{
+  "title": "...", "titleEn": "...", "type": "percent", "value": 15, "minOrderTotal": 0,
+  "maxDiscount": null, "usageLimitPerCustomer": 1, "customers": ["64f0c1a2b3d4e5f601234567"],
+  "segments": [], "startsAt": null, "endsAt": "2027-01-31T20:00:00.000Z", "isActive": true
+}
+```
+
+**პასუხი** 201
+
+```json
+{
+  "code": "...", "description": "", "type": "percent", "value": 1, "minOrderTotal": 1,
+  "maxDiscount": null, "usageLimit": null, "usageLimitPerCustomer": 1, "usedCount": 1,
+  "isActive": true, "startsAt": null, "endsAt": "2027-01-01T10:00:00.000Z", "kind": "offer",
+  "title": "...", "titleEn": "...", "descriptionEn": "", "automatic": false, "products": [],
+  "categories": [], "brands": [], "minQuantity": 1, "firstOrderOnly": false,
+  "customers": ["64f0c1a2b3d4e5f601234567"], "segments": [], "stackable": false, "priority": 1,
+  "combineWithBundles": true, "_id": "64f0c1a2b3d4e5f601234567",
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z"
+}
+```
+
+### 24.11 `PUT /api/marketing-offer-update/:id`
+
+შეთავაზების შეცვლა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.offers.manage`
+- **მისამართში:** `id`
+
+**მოთხოვნა**
+
+```json
+{"value": 10, "isActive": true}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "code": "...", "description": "", "type": "percent", "value": 1, "minOrderTotal": 1,
+  "maxDiscount": null, "usageLimit": null, "usageLimitPerCustomer": 1, "usedCount": 1,
+  "isActive": true, "startsAt": null, "endsAt": "2027-01-01T10:00:00.000Z", "kind": "offer",
+  "title": "...", "titleEn": "...", "descriptionEn": "", "automatic": false, "products": [],
+  "categories": [], "brands": [], "minQuantity": 1, "firstOrderOnly": false,
+  "customers": ["64f0c1a2b3d4e5f601234567"], "segments": [], "stackable": false, "priority": 1,
+  "combineWithBundles": true, "_id": "64f0c1a2b3d4e5f601234567",
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z"
+}
+```
+
+### 24.12 `DELETE /api/marketing-offer-delete/:id`
+
+გამოუყენებელი შეთავაზების წაშლა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.offers.manage`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `OFFER_USED`
+
+**პასუხი** 200
+
+```json
+{"message": "..."}
+```
+
+### 24.13 `GET /api/marketing-template-list`
+
+შეტყობინების შაბლონები.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.view`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "channel": "email", "subject": "...",
+      "subjectEn": "...", "body": "...", "bodyEn": "...", "isActive": true,
+      "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+    }
+  ]
+}
+```
+
+### 24.14 `POST /api/marketing-template-create`
+
+შაბლონის შექმნა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.templates.manage`
+
+**მოთხოვნა** (სავალდებულო: `name`)
+
+```json
+{
+  "name": "...", "channel": "email", "subject": "...", "subjectEn": "...", "body": "<p>...</p>",
+  "bodyEn": "<p>...</p>", "isActive": true
+}
+```
+
+**პასუხი** 201
+
+```json
+{
+  "name": "...", "channel": "email", "subject": "...", "subjectEn": "...", "body": "...",
+  "bodyEn": "...", "isActive": true, "_id": "64f0c1a2b3d4e5f601234567",
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 24.15 `PUT /api/marketing-template-update/:id`
+
+შაბლონის შეცვლა; არსებულ კამპანიას საკუთარი ტექსტი რჩება.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.templates.manage`
+- **მისამართში:** `id`
+
+**მოთხოვნა** (სავალდებულო: `name`)
+
+```json
+{"name": "...", "channel": "email", "subject": "...", "body": "<p>...</p>"}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "name": "...", "channel": "email", "subject": "...", "subjectEn": "...", "body": "...",
+  "bodyEn": "...", "isActive": true, "_id": "64f0c1a2b3d4e5f601234567",
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 24.16 `DELETE /api/marketing-template-delete/:id`
+
+შაბლონის წაშლა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.templates.manage`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **მისამართში:** `id`
+
+**პასუხი** 200
+
+```json
+{"message": "..."}
+```
+
+### 24.17 `GET /api/marketing-campaign-list`
+
+კამპანიები.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.view`
+- **პარამეტრები:** `status`, `archived`, `page`, `limit`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "email",
+      "audience": "segment",
+      "segment": {"_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": "..."},
+      "template": null, "promoCode": null, "subject": "...", "subjectEn": "...", "link": "...",
+      "status": "completed", "archivedAt": null, "scheduledAt": null,
+      "cursor": "64f0c1a2b3d4e5f601234567", "eligible": 1, "error": "", "revision": 0,
+      "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+      "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0,
+      "startedAt": "2027-01-01T10:00:00.000Z", "completedAt": "2027-01-01T10:00:00.000Z",
+      "accepted": 1
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
+```
+
+### 24.18 `GET /api/marketing-campaign-details/:id`
+
+ერთი კამპანია და მისი შედეგი.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.view`
+- **მისამართში:** `id`
+
+**პასუხი** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...",
+  "status": "completed", "archivedAt": null, "scheduledAt": null,
+  "cursor": "64f0c1a2b3d4e5f601234567", "eligible": 1, "error": "",
+  "history": [{"status": "completed", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0, "startedAt": "2027-01-01T10:00:00.000Z", "completedAt": "2027-01-01T10:00:00.000Z",
+  "segmentName": {"_id": "64f0c1a2b3d4e5f601234567", "name": "...", "nameEn": ""},
+  "stats": {
+    "eligible": 1, "skipped": 1, "reasons": {}, "queued": 1, "accepted": 1, "captured": 1,
+    "failed": 1, "redeemed": null,
+    "conversions": {"customers": 1, "orders": 1, "value": 1, "days": 1}
+  }
+}
+```
+
+### 24.19 `GET /api/marketing-campaign-recipient-list/:id`
+
+კამპანიის მიმღებები და გაგზავნის მდგომარეობა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `customers.view`, `marketing.view`
+- **მისამართში:** `id`
+- **პარამეტრები:** `page`, `limit`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "user": {
+        "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
+        "email": "user@example.com"
+      },
+      "status": "sent", "reason": "", "sentAt": "2027-01-01T10:00:00.000Z"
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
+```
+
+### 24.20 `POST /api/marketing-campaign-create`
+
+მონახაზის შექმნა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.campaigns.create`
+
+**მოთხოვნა** (სავალდებულო: `name`)
+
+```json
+{
+  "name": "...", "channel": "in_app", "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567",
+  "subject": "...", "subjectEn": "...", "body": "...", "bodyEn": "...", "link": "/shop",
+  "promoCode": ""
+}
+```
+
+**პასუხი** 201
+
+```json
+{
+  "name": "...", "description": "", "channel": "in_app", "audience": "consented", "segment": null,
+  "template": null, "promoCode": null, "subject": "...", "subjectEn": "...", "body": "...",
+  "bodyEn": "...", "link": "...", "status": "draft", "archivedAt": null, "scheduledAt": null,
+  "cursor": null, "eligible": 1, "error": "",
+  "history": [{"status": "draft", "name": "...", "at": "2027-01-01T10:00:00.000Z"}], "revision": 0,
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "createdAt": "2027-01-01T10:00:00.000Z",
+  "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 24.21 `PUT /api/marketing-campaign-update/:id`
+
+მონახაზის შეცვლა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.campaigns.update`
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `CAMPAIGN_CONFLICT`
+
+**მოთხოვნა**
+
+```json
+{"name": "...", "subject": "...", "body": "...", "revision": 0}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "consented", "segment": null, "template": null, "promoCode": null, "subject": "...",
+  "subjectEn": "...", "body": "...", "bodyEn": "...", "link": "...", "status": "draft",
+  "archivedAt": null, "scheduledAt": null, "cursor": null, "eligible": 1, "error": "",
+  "history": [{"status": "draft", "name": "...", "at": "2027-01-01T10:00:00.000Z"}], "revision": 0,
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z", "__v": 0
+}
+```
+
+### 24.22 `POST /api/marketing-campaign-preview/:id`
+
+თანხმობის მქონე მიმღებების დათვლა და არხის დაკეტვის მიზეზი.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.view`
+- **მისამართში:** `id`
+
+**პასუხი** 200
+
+```json
+{"total": 1, "eligible": 1, "withoutConsent": 1, "issue": null}
+```
+
+### 24.23 `POST /api/marketing-campaign-send/:id`
+
+გაგზავნის დაწყება. expected გადახედვის რაოდენობას უნდა ემთხვეოდეს.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.campaigns.send`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `PREVIEW_CHANGED`, 409 `CAMPAIGN_CONFLICT`, 409 `AUDIENCE_EMPTY`, 409 `SEGMENT_UNAVAILABLE`, 409 `CHANNEL_DISABLED`, 409 `MARKETING_DELIVERY_DISABLED`, 409 `SMS_NOT_CONFIGURED`
+
+**მოთხოვნა** (სავალდებულო: `expected`)
+
+```json
+{"expected": 120}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...",
+  "status": "processing", "archivedAt": null, "scheduledAt": null, "cursor": null, "eligible": 1,
+  "error": "",
+  "history": [{"status": "processing", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0, "startedAt": "2027-01-01T10:00:00.000Z"
+}
+```
+
+### 24.24 `POST /api/marketing-campaign-schedule/:id`
+
+გაგზავნის დაგეგმვა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.campaigns.schedule`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `PREVIEW_CHANGED`, 409 `CAMPAIGN_CONFLICT`, 409 `AUDIENCE_EMPTY`, 409 `CHANNEL_DISABLED`, 409 `MARKETING_DELIVERY_DISABLED`
+
+**მოთხოვნა** (სავალდებულო: `expected`, `scheduledAt`)
+
+```json
+{"expected": 120, "scheduledAt": "2027-01-10T08:00:00.000Z"}
+```
+
+**პასუხი** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...",
+  "status": "scheduled", "archivedAt": null, "scheduledAt": "2027-01-01T10:00:00.000Z",
+  "cursor": null, "eligible": 1, "error": "",
+  "history": [{"status": "scheduled", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0
+}
+```
+
+### 24.25 `POST /api/marketing-campaign-pause/:id`
+
+დაგეგმილი ან მიმდინარე კამპანიის შეჩერება.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.campaigns.cancel`
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `CAMPAIGN_CONFLICT`
+
+**პასუხი** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...", "status": "paused",
+  "archivedAt": null, "scheduledAt": "2027-01-01T10:00:00.000Z", "cursor": null, "eligible": 1,
+  "error": "", "history": [{"status": "scheduled", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0
+}
+```
+
+### 24.26 `POST /api/marketing-campaign-resume/:id`
+
+შეჩერებული კამპანიის გაგრძელება.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.campaigns.cancel`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `CAMPAIGN_CONFLICT`
+
+**პასუხი** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...",
+  "status": "scheduled", "archivedAt": null, "scheduledAt": "2027-01-01T10:00:00.000Z",
+  "cursor": null, "eligible": 1, "error": "",
+  "history": [{"status": "scheduled", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0
+}
+```
+
+### 24.27 `POST /api/marketing-campaign-cancel/:id`
+
+კამპანიის გაუქმება; რიგში მყოფი შეტყობინებები აღარ იგზავნება.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.campaigns.cancel`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `CAMPAIGN_CONFLICT`
+
+**პასუხი** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "segment", "segment": "64f0c1a2b3d4e5f601234567", "template": null, "promoCode": null,
+  "subject": "...", "subjectEn": "", "body": "...", "bodyEn": "", "link": "...",
+  "status": "cancelled", "archivedAt": null, "scheduledAt": "2027-01-01T10:00:00.000Z",
+  "cursor": null, "eligible": 1, "error": "",
+  "history": [{"status": "scheduled", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0
+}
+```
+
+### 24.28 `POST /api/marketing-campaign-archive/:id`
+
+დასრულებული კამპანიის არქივში გადატანა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.campaigns.update`
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `CAMPAIGN_CONFLICT`
+
+**პასუხი** 200
+
+```json
+{
+  "createdBy": {"staff": "64f0c1a2b3d4e5f601234567", "name": "..."},
+  "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "description": "", "channel": "in_app",
+  "audience": "consented", "segment": null, "template": null, "promoCode": null, "subject": "...",
+  "subjectEn": "", "body": "...", "bodyEn": "", "link": "", "status": "completed",
+  "archivedAt": "2027-01-01T10:00:00.000Z", "scheduledAt": null,
+  "cursor": "64f0c1a2b3d4e5f601234567", "eligible": 1, "error": "",
+  "history": [{"status": "processing", "name": "...", "at": "2027-01-01T10:00:00.000Z"}],
+  "revision": 0, "createdAt": "2027-01-01T10:00:00.000Z", "updatedAt": "2027-01-01T10:00:00.000Z",
+  "__v": 0, "startedAt": "2027-01-01T10:00:00.000Z", "completedAt": "2027-01-01T10:00:00.000Z"
+}
+```
+
+### 24.29 `DELETE /api/marketing-campaign-delete/:id`
+
+მონახაზის წაშლა.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.campaigns.delete`
+- **დადასტურება:** დადასტურების ფანჯარა
+- **მისამართში:** `id`
+- **შეცდომები:** 409 `CAMPAIGN_CONFLICT`
+
+**პასუხი** 200
+
+```json
+{"message": "..."}
+```
+
+### 24.30 `GET /api/marketing-cart-list`
+
+მიტოვებული კალათები და შეჯამება.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.view`
+- **პარამეტრები:** `status`, `page`, `limit`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "cartUpdatedAt": "2027-01-01T10:00:00.000Z", "__v": 0,
+      "createdAt": "2027-01-01T10:00:00.000Z",
+      "items": [
+        {
+          "product": "64f0c1a2b3d4e5f601234567", "variantId": null, "name": "...", "nameEn": "...",
+          "quantity": 1, "price": 1
+        }
+      ],
+      "lastReminderAt": "2027-01-01T10:00:00.000Z", "recoveredValue": 1, "reminders": 1,
+      "status": "open", "updatedAt": "2027-01-01T10:00:00.000Z", "value": 1,
+      "customer": {
+        "_id": "64f0c1a2b3d4e5f601234567", "firstName": "...", "lastName": "...",
+        "email": "user@example.com", "lastActiveAt": "2027-01-01T10:00:00.000Z", "consent": true
+      }
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1,
+  "summary": {
+    "total": 1, "open": 1, "openValue": 1, "recovered": 1, "recoveredValue": 1,
+    "recoveredAfterReminder": 1, "rate": 1
+  }
+}
+```
+
+### 24.31 `GET /api/marketing-alert-list`
+
+შეხსენებები პროდუქტების მიხედვით.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.view`
+- **პარამეტრები:** `page`, `limit`
+
+**პასუხი** 200
+
+```json
+{
+  "items": [
+    {
+      "product": "64f0c1a2b3d4e5f601234567", "variantId": null, "kind": "back_in_stock", "active": 1,
+      "triggered": 1,
+      "item": {
+        "_id": "64f0c1a2b3d4e5f601234567", "nameEn": "...", "inStock": false, "name": "...",
+        "price": 1, "sku": "..."
+      }
+    }
+  ],
+  "total": 1, "page": 1, "pages": 1
+}
+```
+
+### 24.32 `GET /api/marketing-report`
+
+პერიოდში დაწყებული კამპანიების შედეგი.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.reports.view`
+- **პარამეტრები:** `range`, `from`, `to`, `unit`
+
+**პასუხი** 200
+
+```json
+{
+  "range": {
+    "key": "...", "unit": "day", "days": 1, "timezone": "...", "currency": "...",
+    "from": "2027-01-01", "to": "2027-01-01", "previous": {"from": "2027-01-01", "to": "2027-01-01"}
+  },
+  "items": [
+    {
+      "_id": "64f0c1a2b3d4e5f601234567", "name": "...", "channel": "in_app", "status": "completed",
+      "startedAt": "2027-01-01T10:00:00.000Z", "eligible": 1, "skipped": 1, "accepted": 1,
+      "failed": 1, "redeemed": null, "conversions": 1, "orders": 1, "value": 1
+    }
+  ],
+  "promotions": {"orders": 1, "discount": 1, "value": 1}, "attributionDays": 1
+}
+```
+
+### 24.33 `GET /api/marketing-report-export`
+
+იგივე შედეგი ფაილად.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `marketing.reports.export`
+- **პარამეტრები:** `range`, `from`, `to`, `unit`, `format`, `lang`
+- **ლიმიტი:** 20 მოთხოვნა 5 წუთში
+
+**პასუხი** 200: `text/csv`, `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`
+
+## 25. სისტემის მდგომარეობა
+
+### 25.1 `GET /api/system-health`
+
+ბაზა, ფონური სამუშაოები, შეტყობინებები, გადახდები, პროქსი და ვერსია. საიდუმლო მნიშვნელობებს არ აბრუნებს.
+
+- **წვდომა:** თანამშრომლის სესია და უფლება
+- **უფლება:** `system.view`
+
+**პასუხი** 200
+
+```json
+{
+  "checkedAt": "2027-01-01T10:00:00.000Z", "status": "ok",
+  "build": {"version": "...", "commit": null, "node": "...", "environment": "..."},
+  "server": {
+    "uptimeSeconds": 1, "memoryMb": 1, "windowMinutes": 1, "requests": 1, "errors": 1, "slow": 1,
+    "averageMs": 1
+  },
+  "database": {"ok": true, "ms": 1},
+  "jobs": [
+    {
+      "name": "...", "everyMs": 1, "status": "ok", "lastStartedAt": "2027-01-01T10:00:00.000Z",
+      "lastSuccessAt": "2027-01-01T10:00:00.000Z", "durationMs": 1,
+      "lastResult": {"started": 1, "queued": 1, "completed": 1, "failed": 1}, "lastError": "",
+      "runs": 1, "failures": 1
+    }
+  ],
+  "queue": {
+    "status": {"failed": 1, "sent": 1}, "errors": {"EMAIL_RECIPIENT_INVALID": 1, "EMAIL_TIMEOUT": 1},
+    "oldestWaiting": null, "events": {}
+  },
+  "orders": {"unpaidWithoutDeadline": 1, "overdue": 1},
+  "payments": {
+    "banks": [{"id": "...", "name": "...", "latin": "...", "mode": "..."}], "openExceptions": 1,
+    "lastPaidAt": "2027-01-01T10:00:00.000Z", "lastCallbackAt": "2027-01-01T10:00:00.000Z"
+  },
+  "messaging": {
+    "email": {"provider": "...", "consoleOnly": true, "configured": true},
+    "sms": {"configured": true, "test": true}, "marketingExternal": true
+  },
+  "notifications": {"days": 1, "total": 1, "expired": 1, "legacy": 1, "legacyTtlFrom": null},
+  "proxy": {
+    "configured": "...", "hops": null, "error": null, "forwardedCount": 1, "detectedIp": "...",
+    "detectedIsPrivate": true, "needsReview": false, "candidates": []
+  }
+}
+```
+
+## 26. სხვა მისამართები
 
 | მისამართი | დანიშნულება |
 |---|---|
@@ -7092,29 +8848,34 @@ Authenticator-ის შეცვლის დაწყება.
 | `GET /robots.txt, GET /sitemap.xml` | საძიებო სისტემებისთვის |
 | `/api/auth, /api/categories, /api/products, /api/orders` | ძველი მისამართები. მუშაობს და აბრუნებს ჰედერს `Deprecation: true`; ახალ კოდში არ გამოიყენება |
 
-## 23. შეცდომის კოდები
+## 27. შეცდომის კოდები
 
 | კოდი | მნიშვნელობა |
 |---|---|
 | `ACCESS_CODE_INVALID` | წვდომის კოდი არასწორია |
 | `ACCESS_GATE_REQUIRED` | ჯერ წვდომის კოდია საჭირო |
 | `ACCESS_GATE_UNAVAILABLE` | წვდომის კოდი ჩართულია, მაგრამ ჰეში გამართული არ არის |
+| `ALERT_LIMIT` | კლიენტს ძალიან ბევრი მოქმედი შეხსენება აქვს |
+| `ALREADY_AVAILABLE` | პროდუქტი უკვე მარაგშია |
 | `ALREADY_ROLLED_BACK` | იმპორტი უკვე გაუქმებულია |
 | `AMOUNT_INVALID` | თანხის ფორმატი არასწორია |
 | `AMOUNT_REQUIRED` | დასაბრუნებელი თანხა არ არის მითითებული |
 | `ASSIGNEE_INVALID` | თანამშრომელი ვერ დაინიშნება |
-| `ATTRIBUTES_INVALID` | პროდუქტის მახასიათებლები კატეგორიის წესს არ შეესაბამება |
 | `ATTRIBUTE_CONFLICT` | მახასიათებელი ეწინააღმდეგება მშობელ ან შვილ კატეგორიას |
 | `ATTRIBUTE_DUPLICATE` | მახასიათებლის გასაღები მეორდება |
 | `ATTRIBUTE_IMPACT` | ცვლილება პროდუქტების მნიშვნელობებს ეხება და დადასტურება სჭირდება |
 | `ATTRIBUTE_INVALID` | მახასიათებლის აღწერა არასწორია |
+| `ATTRIBUTES_INVALID` | პროდუქტის მახასიათებლები კატეგორიის წესს არ შეესაბამება |
+| `AUDIENCE_EMPTY` | კამპანიას მიმღები არ ჰყავს |
 | `BULK_EMPTY` | შეკვეთები არ არის არჩეული |
 | `BULK_LIMIT` | ერთ მოთხოვნაში ძალიან ბევრი შეკვეთაა |
 | `BULK_STATUS_INVALID` | ეს სტატუსი ჯგუფურად არ ინიშნება |
+| `CAMPAIGN_CONFLICT` | კამპანიის სტატუსი ან ტექსტი უკვე სხვაა |
 | `CANCELLATION_NOT_ALLOWED` | კლიენტი ამ შეკვეთას ვეღარ აუქმებს |
 | `CARD_DISABLED_BY_SERVER` | ბარათით გადახდა სერვერზე გამორთულია |
 | `CART_CHANGED` | კალათა შეიცვალა; პასუხში ახალი გაანგარიშებაა |
 | `CATEGORY_ORDER_CHANGED` | რიგი ამასობაში სხვამ შეცვალა |
+| `CHANNEL_DISABLED` | მარკეტინგული არხი პარამეტრებში გამორთულია |
 | `CODE_EXPIRED` | კოდის ვადა ამოიწურა |
 | `CODE_FORMAT` | კოდი 6 ციფრი უნდა იყოს |
 | `CODE_INVALID` | კოდი არასწორია |
@@ -7123,6 +8884,8 @@ Authenticator-ის შეცვლის დაწყება.
 | `COLUMNS_MISSING` | ფაილს სავალდებულო სვეტები აკლია |
 | `COLUMNS_UNKNOWN` | ფაილში უცნობი სვეტებია |
 | `CONFIG_NOT_MIGRATED` | ჯერ მიგრაცია უნდა შესრულდეს (npm run migrate:commerce) |
+| `CONSENT_INVALID` | თანხმობის არჩევანი არასწორია |
+| `CONSENT_REQUIRED` | ჯერ კლიენტის თანხმობაა საჭირო |
 | `CREDIT_EXCEEDS` | გაცვლის კრედიტი ნაშთზე მეტია |
 | `DATE_INVALID` | თარიღი არასწორია |
 | `DELIVERY_METHOD_INVALID` | მიწოდების მეთოდის პარამეტრები არასწორია |
@@ -7167,6 +8930,7 @@ Authenticator-ის შეცვლის დაწყება.
 | `LOGIN_REQUIRED` | საჭიროა კლიენტის ანგარიში |
 | `MAINTENANCE` | მაღაზია დროებით დახურულია |
 | `MANUAL_NOT_ALLOWED` | ეს გადახდა ხელით არ დასტურდება |
+| `MARKETING_DELIVERY_DISABLED` | ამ სერვერზე მარკეტინგული ელ. ფოსტა და SMS ჩაკეტილია |
 | `MEDIA_IN_USE` | სურათი გამოიყენება; პასუხში ადგილებია |
 | `METHOD_ACTIVE` | ჯერ მეთოდი უნდა გამოირთოს |
 | `MFA_CHALLENGE_EXPIRED` | შესვლის ეტაპი ამოიწურა |
@@ -7177,7 +8941,9 @@ Authenticator-ის შეცვლის დაწყება.
 | `MIN_ORDER_AMOUNT` | ჯამი შეკვეთის მინიმუმზე ნაკლებია |
 | `MODE_REQUIRED` | იმპორტის რეჟიმი არ არის მითითებული |
 | `MOVED_TO_MODULE` | ეს ველი ცალკე მოდულში იმართება |
+| `NOT_AUTHOR` | შენიშვნას მხოლოდ ავტორი ცვლის |
 | `NOT_EXCHANGE` | მოთხოვნა გაცვლა არ არის |
+| `OFFER_USED` | შეთავაზება უკვე გამოყენებულია; გამორთეთ |
 | `ORDER_CANCELLED` | შეკვეთა გაუქმებულია |
 | `ORDER_NOT_PAYABLE` | ამ შეკვეთის გადახდა შეუძლებელია |
 | `ORDER_STATUS_CONFLICT` | შეკვეთის სტატუსი ამასობაში შეიცვალა |
@@ -7189,10 +8955,10 @@ Authenticator-ის შეცვლის დაწყება.
 | `PASSWORD_CHANGE_REQUIRED` | ჯერ დროებითი პაროლი უნდა შეიცვალოს |
 | `PASSWORD_INVALID` | პაროლი არასწორია |
 | `PAYMENT_REQUIRED` | შეკვეთა ჯერ გადახდილი არ არის |
-| `PERMISSIONS_INVALID` | უფლებების სია არასწორია |
 | `PERMISSION_DEPENDENCY` | უფლებას სხვა უფლებაც სჭირდება |
 | `PERMISSION_NOT_DELEGABLE` | უფლება მხოლოდ ადმინისტრატორს ეკუთვნის |
 | `PERMISSION_UNKNOWN` | უცნობი უფლება |
+| `PERMISSIONS_INVALID` | უფლებების სია არასწორია |
 | `PHONE_INVALID` | ტელეფონის ნომერი არასწორია |
 | `PHONE_UNCHANGED` | ეს ნომერი უკვე დადასტურებულია |
 | `PHONE_VERIFICATION_REQUIRED` | საჭიროა დადასტურებული ტელეფონი |
@@ -7202,10 +8968,12 @@ Authenticator-ის შეცვლის დაწყება.
 | `PLAN_INVALID` | იმპორტის გეგმა არასწორია |
 | `PLAN_STALE` | კატალოგი შემოწმების შემდეგ შეიცვალა |
 | `PLAN_USED` | იმპორტის გეგმა უკვე გამოყენებულია |
+| `PREVIEW_CHANGED` | კლიენტების რაოდენობა გადახედვის შემდეგ შეიცვალა |
 | `PRICE_CHANGED` | ფასი ამასობაში შეიცვალა |
 | `PROMO_INVALID` | პრომოკოდი არ მოქმედებს |
 | `PROVIDER_UNAVAILABLE` | ბანკის სერვისი მიუწვდომელია |
 | `QUANTITY_LIMIT` | რაოდენობა ლიმიტს აჭარბებს |
+| `RANGE_INVALID` | ანგარიშის პერიოდი არასწორია |
 | `RATE_CONFLICT` | ერთ ლოკაციას ორი ტარიფი აქვს |
 | `RATE_LIMITED` | ძალიან ბევრი მოთხოვნა |
 | `RATE_OUTSIDE_AREA` | ტარიფი მეთოდის ზონის გარეთაა |
@@ -7221,8 +8989,8 @@ Authenticator-ის შეცვლის დაწყება.
 | `RESEND_COOLDOWN` | კოდი ცოტა ხანში გაიგზავნება ხელახლა |
 | `RETURN_EXPIRED` | დაბრუნების ვადა გავიდა |
 | `RETURN_ITEMS_INVALID` | დასაბრუნებელი ნივთები არასწორია |
-| `RETURN_NOTHING_LEFT` | დასაბრუნებელი ნივთი აღარ დარჩა |
 | `RETURN_NOT_INSPECTED` | საქონელი ჯერ შემოწმებული არ არის |
+| `RETURN_NOTHING_LEFT` | დასაბრუნებელი ნივთი აღარ დარჩა |
 | `RETURN_QUANTITY` | დასაბრუნებელი რაოდენობა დარჩენილზე მეტია |
 | `RETURN_STATUS` | ამ მდგომარეობაში შეკვეთა ვერ ბრუნდება |
 | `RETURN_STATUS_CONFLICT` | მოთხოვნის სტატუსი უკვე სხვაა |
@@ -7245,6 +9013,9 @@ Authenticator-ის შეცვლის დაწყება.
 | `SECTION_INVALID` | სექციის მონაცემი არასწორია |
 | `SECTION_REFERENCE` | სექციაში მითითებული ჩანაწერი არ არსებობს |
 | `SECTION_TYPE` | სექციის ტიპი უცნობია |
+| `SEGMENT_IN_USE` | სეგმენტს შეთავაზება ან კამპანია იყენებს |
+| `SEGMENT_INVALID` | სეგმენტის პირობები არასწორია |
+| `SEGMENT_UNAVAILABLE` | სეგმენტი გამორთულია ან წაშლილია |
 | `SEND_LIMIT` | კოდების საათობრივი ლიმიტი ამოიწურა |
 | `SETTINGS_INVALID` | პარამეტრის მნიშვნელობა არასწორია |
 | `SIGNATURE_INVALID` | ბანკის შეტყობინების ხელმოწერა არასწორია |
@@ -7254,6 +9025,7 @@ Authenticator-ის შეცვლის დაწყება.
 | `SLUG_LOCKED` | გვერდის მისამართი აღარ იცვლება |
 | `SLUG_RESERVED` | მისამართი საიტს სჭირდება |
 | `SMS_FAILED` | SMS ვერ გაიგზავნა |
+| `SMS_NOT_CONFIGURED` | მარკეტინგისთვის SMS პროვაიდერი გამართული არ არის |
 | `SMS_UNAVAILABLE` | SMS პროვაიდერი გამართული არ არის |
 | `STAFF_PROTECTED` | ანგარიში დაცულია |
 | `STEP_UP_REQUIRED` | საჭიროა პაროლი ან პაროლი და კოდი (level) |
@@ -7263,6 +9035,7 @@ Authenticator-ის შეცვლის დაწყება.
 | `STOCK_NOT_TRACKED` | რაოდენობა არ აღირიცხება |
 | `STOCK_RESERVED` | დაჯავშნილზე ნაკლები მარაგი ვერ დარჩება |
 | `STOCK_TRACKED` | აღრიცხვა უკვე ჩართულია |
+| `TAG_IN_USE` | ჭდეს კლიენტი ან სეგმენტი იყენებს |
 | `TEMPLATE_CONFLICT` | შაბლონი ამასობაში სხვამ შეცვალა |
 | `TEMPLATE_EMPTY` | შაბლონის ტექსტი ცარიელია |
 | `TEMPLATE_VERSION` | შაბლონის ფაილი სხვა ვერსიისაა |
@@ -7271,6 +9044,7 @@ Authenticator-ის შეცვლის დაწყება.
 | `TRANSACTION_STATUS_CONFLICT` | ტრანზაქციის სტატუსი უკვე სხვაა |
 | `UNAUTHORIZED` | სესია არ არის აქტიური |
 | `UNAVAILABLE` | პროდუქტი ხელმისაწვდომი აღარ არის |
+| `UNSUBSCRIBE_INVALID` | გამოწერის გაუქმების ბმული არასწორია |
 | `VARIANT_REQUIRED` | ვარიანტი არ არის არჩეული |
 | `VARIANT_UNAVAILABLE` | ვარიანტი ხელმისაწვდომი აღარ არის |
 | `VERIFICATION_REQUIRED` | ელ. ფოსტის დადასტურებაა საჭირო |

@@ -2,7 +2,8 @@
  * შეტყობინებების რეესტრი — ერთადერთი წყარო: მოვლენა, არხები, ნებადართული ცვლადები და ნაგულისხმევი ტექსტები.
  * პანელიდან მხოლოდ ტექსტი იცვლება (NotificationTemplate); ახალი მოვლენა ან ცვლადი მხოლოდ აქ ემატება.
  *
- * category: essential — ყოველთვის იგზავნება; updates — კლიენტს შეუძლია ელ. ფოსტა გამორთოს (orderUpdates).
+ * category: essential — ყოველთვის იგზავნება; updates — კლიენტს შეუძლია ელ. ფოსტა გამორთოს (orderUpdates);
+ * marketing — მხოლოდ თანხმობით და ჩართული ავტომატიზაციით (services/marketing/messages.js).
  * უსაფრთხოების წერილები (კოდი, პაროლის აღდგენა, 2FA) აქ განზრახ არ არის: მათი ტექსტი კოდშია და პანელიდან არ იცვლება.
  */
 const PLACEHOLDERS = {
@@ -15,9 +16,13 @@ const PLACEHOLDERS = {
   pickupLocation: { ka: 'გატანის წერტილი', en: 'Pickup location', sample: 'სატესტო ფილიალი' },
   returnNumber: { ka: 'დაბრუნების ნომერი', en: 'Return request number', sample: 'RT-270101-0A1B2C' },
   refundAmount: { ka: 'დაბრუნებული თანხა', en: 'Refund amount', sample: '40.00 ₾' },
+  productName: { ka: 'პროდუქტის სახელი', en: 'Product name', sample: 'სატესტო პროდუქტი' },
+  productPrice: { ka: 'პროდუქტის ფასი', en: 'Product price', sample: '24.90 ₾' },
+  cartTotal: { ka: 'კალათის თანხა', en: 'Cart amount', sample: '86.00 ₾' },
 };
 const ORDER = ['customerName', 'storeName', 'orderNumber', 'orderTotal'];
 const DELIVERY = [...ORDER, 'deliveryStatus', 'trackingNumber'];
+const PRODUCT = ['customerName', 'storeName', 'productName', 'productPrice'];
 const RETURN = ['customerName', 'storeName', 'orderNumber', 'returnNumber'];
 
 const event = (ka, en, category, placeholders, texts, { sms } = {}) => {
@@ -67,6 +72,17 @@ const CUSTOMER_EVENTS = {
     'გაცვლა: ახალი შეკვეთა {{orderNumber}}', 'Exchange: new order {{orderNumber}}', 'მოთხოვნაზე {{returnNumber}} შეიქმნა ჩანაცვლების შეკვეთა {{orderNumber}}.', 'A replacement order {{orderNumber}} has been created for request {{returnNumber}}.']),
 };
 
+CUSTOMER_EVENTS['cart.reminder'] = event('კალათის შეხსენება', 'Cart reminder', 'marketing', ['customerName', 'storeName', 'cartTotal'], [
+  'კალათაში პროდუქტები დაგრჩათ', 'You left items in your cart', 'თქვენი კალათა შენახულია. მიმდინარე თანხა: {{cartTotal}}.', 'Your cart is saved. Current amount: {{cartTotal}}.'], { sms: ['{{storeName}}: თქვენი კალათა შენახულია.', '{{storeName}}: your cart is saved.'] });
+CUSTOMER_EVENTS['product.back_in_stock'] = event('მარაგში დაბრუნება', 'Back in stock', 'marketing', PRODUCT, [
+  '{{productName}} ისევ მარაგშია', '{{productName}} is back in stock', '{{productName}} კვლავ ხელმისაწვდომია. ფასი: {{productPrice}}.', '{{productName}} is available again. Price: {{productPrice}}.'], { sms: ['{{storeName}}: {{productName}} ისევ მარაგშია.', '{{storeName}}: {{productName}} is back in stock.'] });
+CUSTOMER_EVENTS['product.price_drop'] = event('ფასის შემცირება', 'Price drop', 'marketing', PRODUCT, [
+  '{{productName}}: ფასი შემცირდა', '{{productName}}: price drop', '{{productName}} ახლა {{productPrice}} ღირს.', '{{productName}} now costs {{productPrice}}.'], { sms: ['{{storeName}}: {{productName}} - {{productPrice}}.', '{{storeName}}: {{productName}} - {{productPrice}}.'] });
+
+/** ტექსტი კამპანიიდან მოდის, ამიტომ შაბლონების გვერდზე არ ჩანს */
+const CAMPAIGN_EVENT = { ka: 'მარკეტინგული კამპანია', en: 'Marketing campaign' };
+const eventLabel = (name) => CUSTOMER_EVENTS[name] || (name === 'marketing.campaign' ? CAMPAIGN_EVENT : { ka: name, en: name });
+
 /** თანამშრომლებისთვის მხოლოდ აპლიკაციაში. permission — ვინ ხედავს; პერსონალური მონაცემი ტექსტში არ იწერება */
 const staffEvent = (ka, en, permission, severity, title, titleEn) => ({ ka, en, permission, severity, title, titleEn });
 const STAFF_EVENTS = {
@@ -91,4 +107,4 @@ const PROTECTED_TEMPLATES = [
 
 const CHANNELS = { in_app: { ka: 'აპლიკაციაში', en: 'In-app' }, email: { ka: 'ელ. ფოსტა', en: 'Email' }, sms: { ka: 'SMS', en: 'SMS' } };
 
-module.exports = { PLACEHOLDERS, CUSTOMER_EVENTS, STAFF_EVENTS, STAFF_MIRROR, PROTECTED_TEMPLATES, CHANNELS };
+module.exports = { PLACEHOLDERS, CUSTOMER_EVENTS, eventLabel, STAFF_EVENTS, STAFF_MIRROR, PROTECTED_TEMPLATES, CHANNELS };

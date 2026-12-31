@@ -9,9 +9,12 @@ const group = (key, ka, en, items) => ({ key, items, get label() { return tr(ka,
 /** შეტყობინებების ცენტრი ყველას უჩანს, ვისაც მინიმუმ ერთი მოვლენის ნახვის უფლება აქვს (backend/constants/notifications.js, STAFF_EVENTS) */
 export const NOTIFICATION_PERMISSIONS = ['orders.view', 'transactions.view', 'returns.view', 'refunds.view', 'inventory.view', 'notifications.history.view'];
 
+/** ანალიტიკის თითო ჩანართს საკუთარი უფლება აქვს; გვერდი იხსნება, თუ ერთი მაინც ხელმისაწვდომია */
+const ANALYTICS_PERMISSIONS = ['analytics.view', 'analytics.sales.view', 'analytics.products.view', 'analytics.customers.view', 'analytics.payments.view', 'analytics.delivery.view', 'analytics.returns.view'];
+
 /** პანელის მოდულები — ერთადერთი წყარო როუტებისთვის, მენიუსთვის და შესვლის შემდეგ გადამისამართებისთვის. უფლებები: backend/constants/permissions.js */
 export const GROUPS = [
-  group('main', '', '', [module('/dashboard', 'მთავარი', 'Dashboard', 'dashboard', 'dashboard.view', page(() => import('./pages/Dashboard')))]),
+  group('main', '', '', [module('/dashboard', 'მთავარი', 'Dashboard', 'dashboard', 'dashboard.view', page(() => import('./pages/Dashboard'))), module('/analytics', 'ანალიტიკა', 'Analytics', 'sort', ANALYTICS_PERMISSIONS, page(() => import('./pages/Analytics')))]),
   group('commerce', 'გაყიდვები', 'Commerce', [
     module('/orders', 'შეკვეთები', 'Orders', 'receipt', 'orders.view', page(() => import('./pages/AdminOrders'))),
     module('/transactions', 'ტრანზაქციები', 'Transactions', 'card', 'transactions.view', page(() => import('./pages/Transactions'))),
@@ -30,12 +33,14 @@ export const GROUPS = [
   ]),
   group('customers', 'კლიენტები', 'Customers', [
     module('/customers', 'კლიენტები', 'Customers', 'users', 'customers.view', page(() => import('./pages/Customers'))),
+    module('/crm', 'სეგმენტები და ჭდეები', 'Segments and tags', 'filter', 'crm.view', page(() => import('./pages/Crm'))),
+    module('/marketing', 'მარკეტინგი', 'Marketing', 'sparkle', ['marketing.view', 'marketing.reports.view'], page(() => import('./pages/Marketing'))),
     module('/reviews', 'შეფასებები', 'Reviews', 'star', 'reviews.view', page(() => import('./pages/AdminReviews'))),
   ]),
-  group('content', 'მარკეტინგი და შიგთავსი', 'Marketing and content', [
+  group('content', 'აქციები და შიგთავსი', 'Promotions and content', [
     module('/homepage', 'მთავარი გვერდი', 'Homepage', 'monitor', 'homepage.view', page(() => import('./pages/HomepageBuilder'))),
     module('/banners', 'ბანერები', 'Banners', 'camera', 'banners.view', resource('AdminBanners')),
-    module('/campaigns', 'კამპანიები', 'Campaigns', 'clock', 'campaigns.view', resource('AdminCampaigns')),
+    module('/campaigns', 'აქციების გვერდები', 'Sale pages', 'clock', 'campaigns.view', resource('AdminCampaigns')),
     module('/promo-codes', 'პრომოკოდები', 'Promo codes', 'gift', 'promo-codes.view', resource('AdminPromoCodes')),
     module('/bundles', 'კომპლექტები', 'Bundles', 'plus', 'bundles.view', resource('AdminBundles')),
     module('/pages', 'გვერდები', 'Pages', 'file', 'pages.view', page(() => import('./pages/Pages'))),
@@ -51,6 +56,7 @@ export const GROUPS = [
     module('/settings', 'მაღაზიის პარამეტრები', 'System settings', 'settings', 'settings.view', page(() => import('./pages/AdminSettings'))),
     module('/users', 'თანამშრომლები', 'Staff', 'user', 'staff.view', page(() => import('./pages/Users'))),
     module('/roles', 'როლები და უფლებები', 'Roles and permissions', 'shield', 'roles.view', page(() => import('./pages/Roles'))),
+    module('/system', 'სისტემის მდგომარეობა', 'System health', 'monitor', 'system.view', page(() => import('./pages/SystemHealth'))),
     module('/audit', 'აუდიტი', 'Audit log', 'eye', 'audit.view', page(() => import('./pages/Audit'))),
   ]),
 ];

@@ -10,9 +10,10 @@ const { BRAND_NAME, BRAND_SIGNATURE } = require('../../constants/brand');
 
 const BRAND = {
   name: BRAND_NAME,
-  // ნარინჯისფერ ფონზე ტექსტი მუქია (AA კონტრასტი); accentInk — ნარინჯისფერი ტექსტი თეთრზე
+  // accentFill — ღილაკისა და ნიშნის ფონი თეთრი ტექსტისთვის (AA კონტრასტი); accentInk — ნარინჯისფერი ტექსტი თეთრზე
   accent: '#ff6000',
-  onAccent: '#181818',
+  accentFill: '#cc4b00',
+  onAccent: '#ffffff',
   accentInk: '#c24a00',
   accentSoft: '#fff1e8',
   ink: '#181818',
@@ -68,7 +69,7 @@ ${preheader ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;c
     <!-- brand -->
     <tr><td style="padding:0 4px 18px 4px;">
       <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-        <td width="36" height="36" align="center" valign="middle" bgcolor="${BRAND.accent}" style="width:36px;height:36px;background:${BRAND.accent};border-radius:10px;color:${BRAND.onAccent};font:800 20px ${BRAND.font};">A</td>
+        <td width="36" height="36" align="center" valign="middle" bgcolor="${BRAND.accentFill}" style="width:36px;height:36px;background:${BRAND.accentFill};border-radius:10px;color:${BRAND.onAccent};font:800 20px ${BRAND.font};">A</td>
         <td style="padding-left:10px;font:800 21px ${BRAND.font};color:${BRAND.ink};letter-spacing:-0.5px;">${esc(BRAND_NAME)} <span style="font:400 12px ${BRAND.font};letter-spacing:0;color:${BRAND.muted};">${BRAND_SIGNATURE}</span></td>
       </tr></table>
     </td></tr>

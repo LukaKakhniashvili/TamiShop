@@ -90,7 +90,8 @@ const orderPdf = async (order, language) => {
   const totals = [
     [t.items, money(order.itemsTotal ?? order.totalPrice)],
     order.discounts?.bundle > 0 && [t.bundle, `-${money(order.discounts.bundle)}`],
-    order.discounts?.promo > 0 && [`${t.promo}${order.discounts.promoCode ? ` ${order.discounts.promoCode}` : ''}`, `-${money(order.discounts.promo)}`],
+    ...((order.discounts?.promotions || []).filter((p) => p.amount > 0).length ? order.discounts.promotions.filter((p) => p.amount > 0).map((p) => [pick(p, 'title') || `${t.promo} ${p.code}`, `-${money(p.amount)}`]) : []),
+    !order.discounts?.promotions?.length && order.discounts?.promo > 0 && [`${t.promo}${order.discounts.promoCode ? ` ${order.discounts.promoCode}` : ''}`, `-${money(order.discounts.promo)}`],
     order.discounts?.exchange > 0 && [t.exchange, `-${money(order.discounts.exchange)}`],
     delivery.method && [t.shipping, delivery.cost > 0 ? money(delivery.cost) : t.free],
     [t.total, money(order.totalPrice), true],

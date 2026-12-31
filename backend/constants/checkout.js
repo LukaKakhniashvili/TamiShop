@@ -79,7 +79,7 @@ const DELIVERY_METHODS = {
     cost: 0,
     minDays: 2,
     maxDays: 6,
-    estimate: '2–6 სამუშაო დღე',
+    estimate: '2-6 სამუშაო დღე',
     coverage: 'საქართველოს ყველა რეგიონი',
   },
 };

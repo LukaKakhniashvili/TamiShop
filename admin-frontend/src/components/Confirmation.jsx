@@ -45,7 +45,7 @@ const Credentials = ({ level, form, setForm, busy, t, allowRecovery = false, aut
 
 /** პაროლი და Authenticator ფორმაში, რომელსაც საკუთარი ველებიც აქვს (children): 2FA-ს განულება, შეცვლა, აღდგენის კოდები */
 export const MfaConfirmation = ({ onConfirm, onCancel, submitText, allowRecovery, children }) => {
-  const t = textFor('ka');
+  const t = textFor();
   const [form, setForm] = useState(EMPTY);
   const { error, busy, submit } = useSubmit(
     () => onConfirm(form),

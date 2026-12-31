@@ -7,6 +7,7 @@ import { CompareButton, WishlistButton } from '../components/ProductCard';
 import { RecentlyViewed } from '../components/home/HomeSections';
 import ProductRail from '../components/home/ProductRail';
 import Bundles from '../components/product/Bundles';
+import AlertForm from '../components/product/AlertForm';
 import Gallery from '../components/product/Gallery';
 import Reviews from '../components/product/Reviews';
 import { Price, QuantityStepper, Stars, formatPrice, productDiscount } from '../components/ui';
@@ -197,6 +198,7 @@ const ProductDetail = () => {
             {inStock && <QuantityStepper value={quantity} max={max} onChange={setQuantity} />}
             {buttons}
           </div>
+          <AlertForm key={`${variant?._id || product._id}${inStock}`} product={product} variant={variant} kind={inStock ? 'price_drop' : 'back_in_stock'} />
           <div className="pd-tools">
             <WishlistButton product={product} className="tool-btn" label />
             <CompareButton product={product} className="tool-btn" label />

@@ -221,7 +221,7 @@ const quoteExchange = async (id, body) => {
   if (request.type !== 'exchange') throw httpError(409, 'მოთხოვნა გაცვლაზე არ არის', { code: 'NOT_EXCHANGE' });
   if (request.status !== 'inspected' || request.exchange) throw httpError(409, 'გაცვლა საქონლის შემოწმების შემდეგ, ერთხელ სრულდება', { code: 'EXCHANGE_NOT_AVAILABLE' });
   if (!normalizeLines(body.items).length) throw httpError(400, 'აირჩიეთ ჩანაცვლების პროდუქტი', { code: 'EXCHANGE_ITEMS_REQUIRED' });
-  const quote = await quoteCart({ items: body.items });
+  const quote = await quoteCart({ items: body.items, automatic: false });
   const creditMinor = request.items.reduce((s, i) => s + i.valueMinor, 0);
   const totalMinor = toMinor(quote.itemsTotal);
   return { request, quote, creditMinor, totalMinor, differenceMinor: totalMinor - creditMinor };

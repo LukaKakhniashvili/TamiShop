@@ -2,11 +2,13 @@ const asyncHandler = require('express-async-handler');
 const Notification = require('../models/Notification');
 const NotificationDelivery = require('../models/NotificationDelivery');
 const NotificationTemplate = require('../models/NotificationTemplate');
-const { CUSTOMER_EVENTS, STAFF_EVENTS, PROTECTED_TEMPLATES, PLACEHOLDERS, CHANNELS } = require('../constants/notifications');
+const { CUSTOMER_EVENTS, STAFF_EVENTS, PROTECTED_TEMPLATES, PLACEHOLDERS, CHANNELS, eventLabel } = require('../constants/notifications');
 const { staffName } = require('../middleware/auth');
 const { noticeEmail } = require('../services/email/orderEmail');
 const { getSmsProvider } = require('../services/sms');
-const { MAX_ATTEMPTS, retryDelivery } = require('../services/notifications/outbox');
+const { listLegacy } = require('../services/notifications/legacy');
+const { storeConfig } = require('../services/storeSettings');
+const { MAX_MANUAL_RETRIES, retryDelivery } = require('../services/notifications/outbox');
 const { FIELDS, cleanTemplate, effectiveTemplate, localized, render, sampleValues } = require('../services/notifications/templates');
 const { clientUrl } = require('../services/links');
 const { auditDiff } = require('../utils/auditDiff');
@@ -19,9 +21,14 @@ const PUBLIC = 'event severity title titleEn body bodyEn link readAt createdAt';
 const mine = (req) => ({ audience: 'customer', user: req.user._id });
 const listMine = asyncHandler(async (req, res) => {
   const { limit, page } = paging(req.query);
+  // წინა ვერსიის შეტყობინებები: მხოლოდ წასაკითხად, ცალკე სიით
+  if (req.query.archive === 'true') {
+    const archive = await listLegacy(req.user._id, { page, limit });
+    return res.json({ ...archive, unread: await Notification.countDocuments({ ...mine(req), readAt: null }), page, pages: Math.max(1, Math.ceil(archive.total / limit)) });
+  }
   const filter = { ...mine(req), ...(req.query.unread === 'true' ? { readAt: null } : {}) };
-  const [items, total, unread] = await Promise.all([Notification.find(filter).select(PUBLIC).sort('-createdAt').skip((page - 1) * limit).limit(limit).lean(), Notification.countDocuments(filter), Notification.countDocuments({ ...mine(req), readAt: null })]);
-  res.json({ items, total, unread, page, pages: Math.max(1, Math.ceil(total / limit)) });
+  const [items, total, unread, legacy] = await Promise.all([Notification.find(filter).select(PUBLIC).sort('-createdAt').skip((page - 1) * limit).limit(limit).lean(), Notification.countDocuments(filter), Notification.countDocuments({ ...mine(req), readAt: null }), listLegacy(req.user._id, { limit: 1 })]);
+  return res.json({ items, total, unread, page, pages: Math.max(1, Math.ceil(total / limit)), archived: legacy.total });
 });
 const countMine = asyncHandler(async (req, res) => res.json({ unread: await Notification.countDocuments({ ...mine(req), readAt: null }) }));
 const readMine = asyncHandler(async (req, res) => {
@@ -122,10 +129,11 @@ const previewTemplate = asyncHandler(async (req, res) => {
 // ---------------------------------------------------------------- გაგზავნის ისტორია
 const listDeliveries = asyncHandler(async (req, res) => {
   const { limit, page } = paging(req.query);
-  const { status, channel, event, search } = req.query;
-  const filter = { ...(status ? { status: String(status) } : {}), ...(channel ? { channel: String(channel) } : {}), ...(event ? { event: String(event) } : {}), ...(search ? { $or: ['orderNumber', 'returnNumber'].map((f) => ({ [f]: { $regex: escapeRegex(text(search, 60)), $options: 'i' } })) } : {}) };
+  const { status, channel, event, search, category } = req.query;
+  const { maxAttempts } = (await storeConfig()).communications;
+  const filter = { ...(['transactional', 'marketing'].includes(category) ? { category: category === 'marketing' ? category : { $ne: 'marketing' } } : {}), ...(status ? { status: String(status) } : {}), ...(channel ? { channel: String(channel) } : {}), ...(event ? { event: String(event) } : {}), ...(search ? { $or: ['orderNumber', 'returnNumber'].map((f) => ({ [f]: { $regex: escapeRegex(text(search, 60)), $options: 'i' } })) } : {}) };
   const [items, total] = await Promise.all([NotificationDelivery.find(filter).select('-key -data -user -lockedUntil').sort('-createdAt').skip((page - 1) * limit).limit(limit).lean(), NotificationDelivery.countDocuments(filter)]);
-  res.json({ items: items.map((d) => ({ ...d, eventKa: CUSTOMER_EVENTS[d.event]?.ka, eventEn: CUSTOMER_EVENTS[d.event]?.en })), total, page, pages: Math.max(1, Math.ceil(total / limit)), maxAttempts: MAX_ATTEMPTS });
+  res.json({ items: items.map((d) => ({ ...d, eventKa: eventLabel(d.event).ka, eventEn: eventLabel(d.event).en, canRetry: d.status === 'failed' && (d.manualRetries || 0) < MAX_MANUAL_RETRIES })), total, page, pages: Math.max(1, Math.ceil(total / limit)), maxAttempts });
 });
 const retry = asyncHandler(async (req, res) => {
   const updated = isId(req.params.id) ? await retryDelivery(req.params.id) : null;

@@ -11,8 +11,8 @@ export const SORT_OPTIONS = [
   { value: 'price_asc', label: t('ფასი: ზრდადობით') },
   { value: 'price_desc', label: t('ფასი: კლებადობით') },
   { value: 'discount_desc', label: t('უდიდესი ფასდაკლება') },
-  { value: 'name_asc', label: t('სახელი: ა–ჰ') },
-  { value: 'name_desc', label: t('სახელი: ჰ–ა') },
+  { value: 'name_asc', label: t('სახელი: ა-ჰ') },
+  { value: 'name_desc', label: t('სახელი: ჰ-ა') },
 ];
 /** ძიებისას ნაგულისხმევი დალაგება რელევანტურობაა (სერვერი თვითონ ითვალისწინებს) */
 export const sortLabel = (option, params) => (option.value === DEFAULT_SORT && params.get('search') ? t('რელევანტურობით') : option.label);
@@ -53,7 +53,7 @@ export const activeFilters = (params, facets, categories) => {
   if (params.get('minPrice') || params.get('maxPrice')) {
     chips.push({
       id: 'price',
-      label: `${params.get('minPrice') || 0} – ${params.get('maxPrice') || '∞'} ₾`,
+      label: `${params.get('minPrice') || 0} - ${params.get('maxPrice') || '∞'} ₾`,
       remove: (p) => ['minPrice', 'maxPrice'].forEach((k) => p.delete(k)),
     });
   }

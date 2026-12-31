@@ -7,6 +7,7 @@
 | API-ს ცნობარი / API reference | პროგრამისტი / Developers | [MD](technical/Arigato_API_Reference_KA.md) | [MD](technical/Arigato_API_Reference_EN.md) |
 | OpenAPI | პროგრამისტი / Developers | [openapi.json](technical/openapi.json) | [openapi.json](technical/openapi.json) |
 | Commerce Core რელიზი / release | ვინც რელიზს ამოწმებს და ათავსებს / Release reviewers | [MD](technical/Arigato_Commerce_Core_Release_KA.md) · [PDF](technical/Arigato_Commerce_Core_Release_KA.pdf) | [MD](technical/Arigato_Commerce_Core_Release_EN.md) · [PDF](technical/Arigato_Commerce_Core_Release_EN.pdf) |
+| ბიზნესის მართვა: ანალიტიკა, CRM, მარკეტინგი / Business management release | პროგრამისტი, ვინც რელიზს ამოწმებს / Developers, release reviewers | [MD](technical/Arigato_Business_Release_KA.md) · [PDF](technical/Arigato_Business_Release_KA.pdf) | [MD](technical/Arigato_Business_Release_EN.md) · [PDF](technical/Arigato_Business_Release_EN.pdf) |
 | პანელის სახელმძღვანელო / Administration panel guide | თანამშრომელი / Staff | [MD](user/Arigato_Admin_User_Guide_KA.md) · [PDF](user/Arigato_Admin_User_Guide_KA.pdf) | [MD](user/Arigato_Admin_User_Guide_EN.md) · [PDF](user/Arigato_Admin_User_Guide_EN.pdf) |
 | მაღაზიის სახელმძღვანელო / Store guide | მყიდველი / Shoppers | [MD](user/Arigato_Customer_User_Guide_KA.md) · [PDF](user/Arigato_Customer_User_Guide_KA.pdf) | [MD](user/Arigato_Customer_User_Guide_EN.md) · [PDF](user/Arigato_Customer_User_Guide_EN.pdf) |
 

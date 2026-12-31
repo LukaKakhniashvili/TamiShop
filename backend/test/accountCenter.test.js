@@ -50,7 +50,13 @@ test('წინა ვერსიის შეტყობინებები
   const buyer = await h.makeBuyer();
   const [staffBefore, legacy] = [(await h.get('admin-notification-list', as())).data, await insertLegacyNotifications(buyer.user._id, 5)];
   const list = async (query = '') => (await h.get(`notification-list${query}`, buyer)).data;
-  assert.deepEqual([(await list()).total, (await h.get('notification-count', buyer)).data.unread], [0, 0]);
+  const first = await list();
+  assert.deepEqual([first.total, first.archived, (await h.get('notification-count', buyer)).data.unread], [0, 5, 0]);
+  // არქივი: მხოლოდ მიმღები ხედავს, დღევანდელ ფორმატში, შიდა ველების გარეშე
+  const archive = await list('?archive=true');
+  assert.deepEqual([archive.total, archive.items[0].title, archive.items[0].bodyEn, archive.items[0].event], [5, 'შეკვეთა', 'Order L-0', 'legacy']);
+  assert.deepEqual(Object.keys(archive.items[0]).sort(), ['_id', 'body', 'bodyEn', 'createdAt', 'event', 'link', 'readAt', 'severity', 'title', 'titleEn']);
+  assert.equal((await h.get('notification-list?archive=true', await h.makeBuyer())).data.total, 0);
 
   // ერთი მოვლენის პარალელური დამუშავება: ერთი შეტყობინება
   await outbox.emit('customer.registered', { key: 'reg-legacy', user: buyer.user._id });

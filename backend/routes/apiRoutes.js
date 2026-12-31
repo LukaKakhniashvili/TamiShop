@@ -28,6 +28,10 @@ const roles = require('../controllers/roleController');
 const audit = require('../controllers/auditController');
 const inventory = require('../controllers/inventoryController');
 const transfer = require('../controllers/productTransferController');
+const analytics = require('../controllers/analyticsController');
+const crm = require('../controllers/crmController');
+const marketing = require('../controllers/marketingController');
+const system = require('../controllers/systemController');
 const { requireFeature } = require('../services/features');
 const { limits, trustedOrigin } = require('../middleware/security');
 const { customerGate, adminGate, sharedGate } = require('../middleware/accessGate');
@@ -223,6 +227,78 @@ panel.get('/customer-list', ...staff('customers.view'), customers.listCustomers)
 panel.get('/customer-export', ...staff('customers.export'), limits.export, customers.exportCustomers); // CSV
 panel.get('/customer-details/:id', ...staff('customers.details.view'), customers.getCustomer);
 panel.put('/customer-status-update/:id', ...staff.any('customers.activate', 'customers.deactivate'), customers.updateCustomerStatus);
+
+// ---- ანალიტიკა: ?range=today|yesterday|7d|30d|month|prev_month|year|custom&from=&to=&unit=day|week|month|quarter|year
+panel.get('/analytics-overview', ...staff('analytics.view'), analytics.getOverview);
+panel.get('/analytics-sales', ...staff('analytics.sales.view'), analytics.getSales);
+panel.get('/analytics-orders', ...staff('analytics.sales.view'), analytics.getOrders);
+panel.get('/analytics-products', ...staff('analytics.products.view'), analytics.getProducts); // ?dimension=product|variant|category|brand, ?view=unsold
+panel.get('/analytics-customers', ...staff('analytics.customers.view'), analytics.getCustomers);
+panel.get('/analytics-payments', ...staff('analytics.payments.view'), analytics.getPayments);
+panel.get('/analytics-delivery', ...staff('analytics.delivery.view'), analytics.getDelivery);
+panel.get('/analytics-returns', ...staff('analytics.returns.view'), analytics.getReturns);
+panel.get('/analytics-export', ...staff('analytics.export'), limits.export, analytics.exportReport); // განყოფილების უფლებას controller ამოწმებს
+
+// ---- CRM
+panel.get('/crm-customer-details/:id', ...staff('crm.customers.details.view'), crm.getCustomer);
+panel.get('/crm-customer-search', ...staff('customers.view'), crm.searchCustomers);
+panel.get('/crm-tag-list', ...staff('crm.view'), crm.listTags);
+panel.post('/crm-tag-create', ...staff('crm.tags.manage'), crm.createTag);
+panel.put('/crm-tag-update/:id', ...staff('crm.tags.manage'), crm.updateTag);
+panel.delete('/crm-tag-delete/:id', ...staff('crm.tags.manage'), crm.deleteTag);
+panel.put('/crm-tag-assign/:id', ...staff('crm.tags.assign'), crm.assignTags);
+panel.post('/crm-tag-bulk-assign', ...staff('crm.tags.assign'), crm.bulkAssign);
+panel.get('/crm-segment-list', ...staff('crm.view'), crm.listSegments);
+panel.get('/crm-segment-details/:id', ...staff('crm.segments.manage'), crm.getSegment);
+panel.post('/crm-segment-preview', ...staff('crm.segments.manage'), crm.previewSegment);
+panel.post('/crm-segment-create', ...staff('crm.segments.manage'), crm.createSegment);
+panel.put('/crm-segment-update/:id', ...staff('crm.segments.manage'), crm.updateSegment);
+panel.delete('/crm-segment-delete/:id', ...staff('crm.segments.manage'), crm.deleteSegment);
+panel.post('/crm-segment-recalculate/:id', ...staff('crm.view'), crm.recalculateSegment);
+panel.get('/crm-segment-customer-list/:id', ...staff('crm.view', 'customers.view'), crm.segmentCustomers);
+panel.get('/crm-note-list/:id', ...staff('crm.notes.view'), crm.listNotes); // :id — კლიენტი
+panel.post('/crm-note-create/:id', ...staff('crm.notes.create'), crm.createNote); // :id — კლიენტი
+panel.put('/crm-note-update/:id', ...staff('crm.notes.update'), crm.updateNote);
+panel.delete('/crm-note-delete/:id', ...staff('crm.notes.delete'), crm.deleteNote);
+
+// ---- მარკეტინგი: კლიენტი
+site.get('/marketing-consent-details', authenticateCustomer, marketing.getConsent);
+site.put('/marketing-consent-update', authenticateCustomer, marketing.saveConsent);
+site.post('/marketing-unsubscribe', limits.token, marketing.unsubscribe); // წერილის ბმულით, შესვლის გარეშე
+site.get('/offer-list', authenticateCustomer, marketing.listOffers);
+site.get('/product-alert-list', authenticateCustomer, marketing.listAlerts);
+site.post('/product-alert-create', authenticateCustomer, limits.review, marketing.createAlert);
+site.delete('/product-alert-delete/:id', authenticateCustomer, marketing.deleteAlert);
+// ---- მარკეტინგი: პანელი. აქციების გვერდები (campaign-*) სხვა რესურსია
+panel.get('/marketing-overview', ...staff('marketing.view'), marketing.getOverview);
+panel.get('/marketing-offer-list', ...staff('marketing.view'), marketing.listOffersAdmin);
+panel.post('/marketing-offer-create', ...staff('marketing.offers.manage'), marketing.createOffer);
+panel.put('/marketing-offer-update/:id', ...staff('marketing.offers.manage'), marketing.updateOffer);
+panel.delete('/marketing-offer-delete/:id', ...staff('marketing.offers.manage'), marketing.deleteOffer);
+panel.get('/marketing-template-list', ...staff('marketing.view'), marketing.listTemplates);
+panel.post('/marketing-template-create', ...staff('marketing.templates.manage'), marketing.createTemplate);
+panel.put('/marketing-template-update/:id', ...staff('marketing.templates.manage'), marketing.updateTemplate);
+panel.delete('/marketing-template-delete/:id', ...staff('marketing.templates.manage'), marketing.deleteTemplate);
+panel.get('/marketing-campaign-list', ...staff('marketing.view'), marketing.listCampaigns);
+panel.get('/marketing-campaign-details/:id', ...staff('marketing.view'), marketing.getCampaign);
+panel.get('/marketing-campaign-recipient-list/:id', ...staff('marketing.view', 'customers.view'), marketing.listRecipients);
+panel.post('/marketing-campaign-create', ...staff('marketing.campaigns.create'), marketing.createCampaign);
+panel.put('/marketing-campaign-update/:id', ...staff('marketing.campaigns.update'), marketing.updateCampaign);
+panel.post('/marketing-campaign-preview/:id', ...staff('marketing.view'), marketing.previewCampaign);
+panel.post('/marketing-campaign-send/:id', ...staff('marketing.campaigns.send'), limits.staffAccess, marketing.sendCampaign);
+panel.post('/marketing-campaign-schedule/:id', ...staff('marketing.campaigns.schedule'), limits.staffAccess, marketing.scheduleCampaign);
+panel.post('/marketing-campaign-pause/:id', ...staff('marketing.campaigns.cancel'), marketing.pauseCampaign);
+panel.post('/marketing-campaign-resume/:id', ...staff('marketing.campaigns.cancel'), marketing.resumeCampaign);
+panel.post('/marketing-campaign-cancel/:id', ...staff('marketing.campaigns.cancel'), marketing.cancelCampaign);
+panel.post('/marketing-campaign-archive/:id', ...staff('marketing.campaigns.update'), marketing.archiveCampaign);
+panel.delete('/marketing-campaign-delete/:id', ...staff('marketing.campaigns.delete'), marketing.deleteCampaign);
+panel.get('/marketing-cart-list', ...staff('marketing.view'), marketing.listCarts);
+panel.get('/marketing-alert-list', ...staff('marketing.view'), marketing.listAlertsAdmin);
+panel.get('/marketing-report', ...staff('marketing.reports.view'), marketing.getReport);
+panel.get('/marketing-report-export', ...staff('marketing.reports.export'), limits.export, marketing.exportReport);
+
+// ---- სისტემის მდგომარეობა
+panel.get('/system-health', ...staff('system.view'), system.getHealth);
 
 // ---- თანამშრომლები (პანელი)
 panel.get('/admin-user-list', ...staff('staff.view'), staffUsers.listStaff);

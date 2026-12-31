@@ -45,6 +45,7 @@ const transactionSchema = new mongoose.Schema(
 );
 transactionSchema.index({ sessionId: 1 }, { unique: true, partialFilterExpression: { sessionId: { $type: 'string' } } });
 transactionSchema.index({ createdAt: -1 });
+transactionSchema.index({ paidAt: 1 }, { sparse: true });
 transactionSchema.index({ status: 1, createdAt: -1 });
 transactionSchema.index({ 'exception.at': 1 }, { sparse: true });
 

@@ -9,6 +9,7 @@ const { ORDER_STATUSES, ORDER_STATUS_LABELS, FULFILLMENT_LABELS, FULFILLMENT_TRA
 const { orderTotals } = require('../services/orderStats');
 const orderStatus = require('../services/orderStatus');
 const { orderPdf, sendPdf } = require('../services/orderDocuments');
+const { RECEIVED } = require('../services/ledger');
 const { resolveAccess } = require('../services/staffAccess');
 const { sendCsv, csvDate, csvPhone } = require('../utils/csv');
 const { assertPermission, hasPermission, recordAudit, staffName } = require('../middleware/auth');
@@ -44,6 +45,8 @@ const buildAdminOrderFilter = (q) => {
     and.push({ $or: ['firstName', 'lastName', 'email'].map((f) => ({ [`customerInfo.${f}`]: re })) });
   });
   if (q.status) filter.status = String(q.status);
+  // გადაუხდელი ონლაინ შეკვეთა, რომელსაც ავტომატური ვადა არ აქვს (ძველი) ან ვადა დიდი ხნის გასულია: წყვეტს თანამშრომელი
+  if (q.stale === 'true') and.push({ status: 'pending', 'payment.method': { $in: ['card', 'bank_transfer'] }, 'payment.status': { $nin: RECEIVED }, $or: [{ reservationExpiresAt: { $exists: false } }, { reservationExpiresAt: { $lt: new Date(Date.now() - 30 * 60 * 1000) } }] });
   if (q.paymentMethod) filter['payment.method'] = String(q.paymentMethod);
   if (q.paymentStatus) filter['payment.status'] = String(q.paymentStatus);
   if (q.minPrice || q.maxPrice) {

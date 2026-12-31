@@ -4,6 +4,7 @@ import api, { errorText, saveOrderToken } from '../api/axios';
 import PaymentModal from '../components/checkout/PaymentModal';
 import { BankOptions } from '../components/checkout/PaymentOptions';
 import Icon from '../components/Icon';
+import { Promotions } from '../components/OrderSummary';
 import Img from '../components/Img';
 import { Alert, EmptyState, Loader, formatPrice } from '../components/ui';
 import { addressLine } from '../components/checkout/AddressFields';
@@ -288,7 +289,7 @@ const Order = () => {
           </ul>
           {discounts.bundle > 0 && <div className="summary-row discount"><span>{t('კომპლექტი')}</span><strong>−{formatPrice(discounts.bundle)}</strong></div>}
           {discounts.exchange > 0 && <div className="summary-row discount"><span>{t('გაცვლის კრედიტი')}</span><strong>−{formatPrice(discounts.exchange)}</strong></div>}
-          {discounts.promo > 0 && <div className="summary-row discount"><span>{t('პრომოკოდი')} {discounts.promoCode}</span><strong>−{formatPrice(discounts.promo)}</strong></div>}
+          <Promotions items={discounts.promotions} total={discounts.promo} code={discounts.promoCode} />
           <div className="summary-row"><span>{pickup ? t('გატანა') : t('მიწოდება')}</span><strong>{(delivery.baseCost ?? delivery.cost) > 0 ? formatPrice(delivery.baseCost ?? delivery.cost) : t('უფასო')}</strong></div>
           {delivery.discount > 0 && <div className="summary-row discount"><span>{t('მიწოდების ფასდაკლება')}</span><strong>−{formatPrice(delivery.discount)}</strong></div>}
           <div className="summary-total"><span>{t('ჯამი')}</span><strong>{formatPrice(order.totalPrice)}</strong></div>

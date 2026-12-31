@@ -2,7 +2,7 @@
 
 | Document version | Last updated | Language |
 |---|---|---|
-| 1.0 | 2026-12-30 | English ([ქართული](Development_Setup_KA.md)) |
+| 1.1 | 2026-12-31 | English ([ქართული](Development_Setup_KA.md)) |
 
 These steps are for Windows and PowerShell. On macOS and Linux the `npm` and `git` commands are the same.
 
@@ -23,8 +23,8 @@ These steps are for Windows and PowerShell. On macOS and Linux the `npm` and `gi
 ## 2. Clone the arigato branch
 
 ```powershell
-git clone --branch arigato https://github.com/LukaKakhniashvili/TamiShop.git
-cd TamiShop
+git clone --branch arigato https://github.com/LukaKakhniashvili/Arigato.git
+cd Arigato
 git status
 ```
 
@@ -73,7 +73,7 @@ npm run dev
 
 The API opens at `http://localhost:5000`. Open `http://localhost:5000/api/health` to check it.
 
-The new delivery, payment and page collections are not in the shared database yet. Until the migration is approved and run, the backend uses the previous configuration, and the panel shows this on the affected pages.
+The shared database has the commerce configuration already, but not the business migration (analytics, CRM, marketing). The backend works without it; the migration is a separate approved step.
 
 ## 6. Start the store
 
@@ -126,6 +126,8 @@ Wait for the line that starts with `READY`. The first start takes longer because
 | `stock@arigato.test` | Warehouse |
 | `content@arigato.test` | Content |
 | `filters@arigato.test` | Attributes and filters |
+| `analyst@arigato.test`, `crm@arigato.test`, `marketing@arigato.test` | Analyst, CRM, Marketing |
+| `sample1@arigato.test` ... `sample20@arigato.test` | Customers with a year of invented orders |
 | `customer@arigato.test`, `nino@arigato.test`, `giorgi@arigato.test` | Customers |
 
 The password is printed in the terminal and on the mailbox page. It works only in this environment. At the first sign-in a staff account sets up two-factor authentication with any authenticator app.
@@ -136,7 +138,7 @@ Sample files for the import page are in [testing/samples](../../testing/samples)
 
 - No email is sent. Every message, including confirmation codes, appears at `http://127.0.0.1:5101`; the page refreshes itself.
 - No SMS is sent. The phone code is always `000000`.
-- Two buttons on the mailbox page simulate time: one expires trusted devices, the other expires unpaid card orders.
+- Three buttons on the mailbox page simulate time: they expire trusted devices, expire unpaid card orders, or run the marketing jobs (abandoned carts, product alerts, campaigns).
 
 ## 10. Sandbox payments
 
@@ -172,9 +174,10 @@ If the isolated environment is not running, the command starts it and stops it a
 | `admin-english` | No Georgian interface text is left in the English panel |
 | `admin-roles` | Limited roles see only their sections |
 | `store-flows` | Checkout, sandbox payment, return, account |
+| `business-flows` | Consent, product alerts, offers, analytics, customer card, segments, campaigns, new roles |
 | `admin-flows` | Orders, refunds, returns, exchange, content, media, settings |
 
-The scenarios change data. Before running `store-flows` or `admin-flows` again, restart the environment.
+The scenarios change data. Before running `store-flows`, `admin-flows` or `business-flows` again, restart the environment.
 
 ## 13. Production builds
 

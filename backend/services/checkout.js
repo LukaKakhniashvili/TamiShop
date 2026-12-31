@@ -7,7 +7,7 @@ const ledger = require('./ledger');
 const { thresholdOf, stockStatus } = require('./inventory');
 const { kick, notify } = require('./notifications/outbox');
 const { applyConfirmedOrderEffects, emitConfirmed, reservationDeadline, sweepExpired } = require('./orderPayments');
-const { reserveOrder, claimPromo } = require('./orderInventory');
+const { reserveOrder, claimPromos } = require('./orderInventory');
 const { acknowledgements } = require('./pages');
 const { checkMethod } = require('./paymentMethods');
 const { quoteCart, normalizeLines } = require('./pricing');
@@ -73,6 +73,9 @@ const itemOf = (l) => ({
   oldPrice: l.oldPrice,
   quantity: l.quantity,
   stockTracked: l.stockTracked,
+  category: l.category || undefined,
+  brand: l.brand || undefined,
+  ...(l.discount !== undefined ? { discount: l.discount } : {}),
 });
 const deliverySnapshot = (d, pickup) => ({
   method: d.id, type: d.type, label: d.label, labelEn: d.labelEn, cost: d.cost, baseCost: d.baseCost, discount: d.discount, freeReason: d.freeReason || undefined, estimate: d.estimate, estimateEn: d.estimateEn,
@@ -99,7 +102,7 @@ const insertOrder = async (draft, { after, onDuplicate = async () => null } = {}
       const order = await inTransaction(async (session) => {
         const created = new Order({ ...draft, orderNumber: documentNumber(ORDER_PREFIX, 5) });
         await reserveOrder(created, session);
-        await claimPromo(created.discounts.promoCode, session);
+        await claimPromos(created, session);
         await created.save({ session });
         await after?.(created, session);
         return created;
@@ -167,7 +170,7 @@ const createOrder = async (user, body, language) => {
     language,
     items: quote.lines.map(itemOf),
     itemsTotal: quote.itemsTotal,
-    discounts: { bundle: quote.bundleDiscount, promo: quote.promoDiscount, promoCode: quote.promo?.valid ? quote.promo.code : undefined },
+    discounts: { bundle: quote.bundleDiscount, promo: quote.promoDiscount, promoCode: quote.promo?.valid ? quote.promo.code : undefined, ...(quote.promotions.length ? { promotions: quote.promotions } : {}) },
     totalPrice: quote.total,
     customerInfo: {
       firstName: text(customerInfo.firstName, 100),

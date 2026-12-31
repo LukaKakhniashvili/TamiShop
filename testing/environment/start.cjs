@@ -74,20 +74,17 @@ const installed = () => {
   const seeded = await require('./seed.cjs')({ req, PASSWORD });
   staff.push(...seeded.emails.map((e) => [e]));
   console.log('sample import files:', JSON.stringify(seeded.sampleCheck));
-  // as in server.js: unpaid orders expire and notifications are sent
+  // as in server.js: scheduled work runs in this process
+  const jobs = req('./services/jobs');
   const expire = () =>
     req('./services/orderPayments')
       .expireUnpaidOrders()
       .catch((e) => console.error(e.message));
-  setInterval(expire, 60000).unref();
   await new Promise((ok) => app.listen(PORTS.api, HOST, ok));
   const commerce = await require('./seedCommerce.cjs')({ req, PASSWORD, api: URLS.api });
   staff.push(...commerce.staff.map((e) => [e]));
-  const outbox = () =>
-    req('./services/notifications/outbox')
-      .processOutbox()
-      .catch((e) => console.error(e.message));
-  setInterval(outbox, 10000).unref();
+  jobs.startJobs();
+  setInterval(() => jobs.runJob('notification-outbox', { force: true }).catch((e) => console.error(e.message)), 10000).unref(); // more often than in production
 
   http
     .createServer(async (q, r) => {
@@ -96,6 +93,13 @@ const installed = () => {
         if (q.url === '/expire-orders') {
           await M('Order').updateMany({ reservationExpiresAt: { $gt: new Date() } }, { reservationExpiresAt: new Date(Date.now() - 1000) });
           await expire();
+        }
+        if (q.url === '/jobs') {
+          // carts look old enough and the reminder interval has passed
+          const ago = new Date(Date.now() - 25 * 3600000);
+          await M('User').updateMany({ 'cart.0': { $exists: true }, cartUpdatedAt: { $gt: ago } }, { cartUpdatedAt: ago });
+          await M('CartRecovery').updateMany({ status: 'open', lastReminderAt: { $ne: null } }, { lastReminderAt: ago });
+          for (const job of ['cart-recovery', 'product-alerts', 'campaign-dispatch', 'notification-outbox']) await jobs.runJob(job, { force: true });
         }
         r.writeHead(303, { Location: '/' }).end();
         return;
@@ -112,7 +116,8 @@ const installed = () => {
         .map(esc)
         .join(', ')}, customer@arigato.test, ${commerce.customers.join(', ')}. Password: <code>${PASSWORD}</code></p>
 <form method="post" action="/expire"><button>Expire all trusted devices now (simulates day 30)</button></form>
-<form method="post" action="/expire-orders"><button>Expire all unpaid card orders now (simulates 60 minutes)</button></form><hr>
+<form method="post" action="/expire-orders"><button>Expire all unpaid card orders now (simulates 60 minutes)</button></form>
+<form method="post" action="/jobs"><button>Run marketing jobs now: abandoned carts (simulates a day), product alerts, campaigns</button></form><hr>
 ${mails.map((m) => `<h3>${esc(m.subject)}</h3><small>${esc(m.to)} · ${m.at.toLocaleTimeString()}</small><pre style="white-space:pre-wrap">${esc(m.text)}</pre><hr>`).join('') || '<p>No mail yet.</p>'}`);
     })
     .listen(PORTS.mail, HOST);

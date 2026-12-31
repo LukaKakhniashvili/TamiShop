@@ -1,19 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import api, { errorText } from '../api/axios';
+import { Tag, personName } from '../components/crm';
 import Icon from '../components/Icon';
 import LoadError from '../components/LoadError';
+import { DataTable, ExportButton, Filters, PageHead } from '../components/list';
 import Overlay from '../components/Overlay';
-import { Field, Loader, Pagination, formatPrice, getInitials } from '../components/ui';
+import { Loader, formatPrice } from '../components/ui';
 import { statusLabels, statusPill } from '../constants';
 import { useAuth } from '../context/AuthContext';
 import { useConfirmAction, useToast } from '../context/UIContext';
+import { useList } from '../hooks/useList';
+import { useOpen } from '../hooks/useOpen';
 import { useRequest } from '../hooks/useRequest';
 import { longDateTime, shortDate } from '../utils/date';
-import { downloadFile } from '../utils/download';
-import { tr } from '../utils/i18n';
+import { localized, tr } from '../utils/i18n';
+import CustomerCrm from './CustomerCrm';
 
-const PAGE_SIZE = 10;
-const emptyFilters = { search: '', status: '', from: '', to: '' };
 const AccountStatus = ({ active }) => <span className={`pill ${active ? 'pill-success' : 'pill-danger'}`}>{active ? tr('აქტიური', 'Active') : tr('გამორთული', 'Inactive')}</span>;
 
 const CustomerModal = ({ id, onClose, onChanged }) => {
@@ -74,133 +76,83 @@ const CustomerModal = ({ id, onClose, onChanged }) => {
             ))}
             {!c.orders.length && <li className="muted">{tr('შეკვეთები ჯერ არ არის', 'No orders yet')}</li>}
           </ul>}
+          {can('crm.customers.details.view') && <CustomerCrm id={id} />}
         </div>
       )}
     </Overlay>
   );
 };
 
-/** მაღაზიის კლიენტები. თანამშრომლები ცალკე კოლექციაშია — pages/Users.jsx */
+/** ჭდის მინიჭება რამდენიმე კლიენტზე: ჯერ გადახედვა, შემდეგ დადასტურება იმავე რაოდენობით */
+const BulkTags = ({ ids, tags, onClear, onDone }) => {
+  const toast = useToast();
+  const confirmAction = useConfirmAction();
+  const [tag, setTag] = useState('');
+  const run = async (remove) => {
+    const name = localized(tags.find((t) => t._id === tag), 'name');
+    const body = { tag, customers: ids, remove };
+    try {
+      const { data: preview } = await api.post('/crm-tag-bulk-assign', { ...body, preview: true });
+      if (!preview.affected) return toast({ type: 'info', title: tr('ცვლილება საჭირო არ არის', 'Nothing to change') });
+      const done = await confirmAction(() => api.post('/crm-tag-bulk-assign', { ...body, expected: preview.affected }), { danger: false, title: remove ? tr('ჭდის მოხსნა', 'Remove the tag') : tr('ჭდის მინიჭება', 'Assign the tag'), message: tr(`„${name}": შეიცვლება ${preview.affected} კლიენტი ${preview.selected}-დან.`, `"${name}": ${preview.affected} of ${preview.selected} customer(s) will change.`), confirmText: remove ? tr('მოხსნა', 'Remove') : tr('მინიჭება', 'Assign') });
+      if (done) { toast({ title: tr('შენახულია', 'Saved') }); onDone(); }
+    } catch (err) {
+      toast({ type: 'error', title: tr('ვერ შესრულდა', 'Action failed'), description: errorText(err) });
+    }
+    return undefined;
+  };
+  return (
+    <div className="card bulk-bar" role="region" aria-label={tr('მონიშნული კლიენტები', 'Selected customers')}>
+      <strong>{tr(`მონიშნულია ${ids.length}`, `${ids.length} selected`)}</strong>
+      <span>
+        <select className="select input-sm" value={tag} onChange={(e) => setTag(e.target.value)} aria-label={tr('ჭდე', 'Tag')}><option value="">{tr('ჭდე', 'Tag')}</option>{tags.map((t) => <option key={t._id} value={t._id}>{localized(t, 'name')}</option>)}</select>
+        <button type="button" className="btn btn-sm" disabled={!tag} onClick={() => run(false)}>{tr('მინიჭება', 'Assign')}</button>
+        <button type="button" className="btn btn-sm" disabled={!tag} onClick={() => run(true)}>{tr('მოხსნა', 'Remove')}</button>
+      </span>
+      <button type="button" className="btn btn-ghost btn-sm" onClick={onClear}><Icon name="x" size={16} /> {tr('მონიშვნის მოხსნა', 'Clear selection')}</button>
+    </div>
+  );
+};
+
+/** მაღაზიის კლიენტები. თანამშრომლები ცალკე კოლექციაშია - pages/Users.jsx */
 const Customers = () => {
   const { can } = useAuth();
-  const details = can('customers.details.view');
-  const toast = useToast();
-  const [filters, setFilters] = useState(emptyFilters);
-  const [page, setPage] = useState(1);
-  const [selected, setSelected] = useState(null);
-  const [exporting, setExporting] = useState(false);
-  const { data, error, reload, setData } = useRequest((signal) => api.get('/customer-list', { signal }).then((r) => r.data));
-
-  // იგივე ფილტრები მოქმედებს CSV ექსპორტზეც (GET /api/customer-export)
-  const customers = useMemo(() => {
-    const q = filters.search.trim().toLowerCase();
-    const [since, until] = [filters.from && new Date(`${filters.from}T00:00:00.000+04:00`), filters.to && new Date(`${filters.to}T23:59:59.999+04:00`)];
-    return (data || []).filter(
-      (u) =>
-        (!q || [u.firstName, u.lastName, u.email, u.phone].some((v) => v?.toLowerCase().includes(q))) &&
-        (!filters.status || (u.isActive !== false) === (filters.status === 'active')) &&
-        (!since || new Date(u.createdAt) >= since) &&
-        (!until || new Date(u.createdAt) <= until)
-    );
-  }, [data, filters]);
-  if (error) return <LoadError error={error} reload={reload} />;
-
-  const setFilter = (key) => (e) => {
-    setFilters({ ...filters, [key]: e.target.value });
-    setPage(1);
-  };
-  const exportCustomers = async () => {
-    setExporting(true);
-    try {
-      await downloadFile('/customer-export', Object.fromEntries(Object.entries(filters).filter(([, v]) => v.trim())));
-      toast({ title: tr('ექსპორტი დასრულდა', 'Export complete') });
-    } catch (err) {
-      const empty = err.response?.data?.code === 'EXPORT_EMPTY';
-      toast({ type: empty ? 'info' : 'error', title: empty ? tr('კლიენტები ვერ მოიძებნა', 'No customers found') : tr('ექსპორტი ვერ მოხერხდა', 'Export failed'), description: errorText(err) });
-    } finally {
-      setExporting(false);
-    }
-  };
-
+  const crm = can('crm.view');
+  const list = useList('/customer-list', { search: '', status: '', from: '', to: '', tag: '', segment: '', sort: 'newest' });
+  const [open, setOpen] = useOpen();
+  const [selected, setSelected] = useState([]);
+  const { data: groups } = useRequest((signal) => Promise.all([api.get('/crm-tag-list', { signal }), api.get('/crm-segment-list', { signal })]).then(([t, s]) => ({ tags: t.data.items, segments: s.data.items }), () => null), crm ? 'crm' : null);
+  const rows = list.data?.items || [];
+  const all = rows.length > 0 && rows.every((r) => selected.includes(r._id));
+  const toggle = (id) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const names = (items) => Object.fromEntries((items || []).map((i) => [i._id, localized(i, 'name')]));
+  const { search, status, from, to } = list.params;
   return (
     <div>
-      <div className="admin-head">
-        <div>
-          <h1>{tr('კლიენტები', 'Customers')}</h1>
-          <p>{tr('მაღაზიაში რეგისტრირებული მომხმარებლები', 'Registered store users')}{data ? ` - ${data.length}` : ''}</p>
-        </div>
-        {can('customers.export') && (
-          <button type="button" className="btn" onClick={exportCustomers} disabled={exporting}>
-            {exporting ? <span className="spinner" /> : <Icon name="download" size={18} />}{tr(' კლიენტების ექსპორტი (CSV)', ' Export customers (CSV)')}
-          </button>
-        )}
-      </div>
-      <div className="card filters">
-        <div className="filters-grid">
-          <Field label={tr('ძიება', 'Search')}>
-            <input className="input input-sm" type="search" placeholder={tr('სახელი, ელ. ფოსტა ან ტელეფონი...', 'Name, email or phone...')} value={filters.search} onChange={setFilter('search')} />
-          </Field>
-          <Field label={tr('ანგარიშის სტატუსი', 'Account status')}>
-            <select className="select input-sm" value={filters.status} onChange={setFilter('status')}>
-              <option value="">{tr('ყველა', 'All')}</option>
-              <option value="active">{tr('აქტიური', 'Active')}</option>
-              <option value="inactive">{tr('გამორთული', 'Inactive')}</option>
-            </select>
-          </Field>
-          <Field label={tr('რეგისტრაცია თარიღიდან', 'Registered from')}>
-            <input className="input input-sm" type="date" value={filters.from} onChange={setFilter('from')} />
-          </Field>
-          <Field label={tr('რეგისტრაცია თარიღამდე', 'Registered until')}>
-            <input className="input input-sm" type="date" value={filters.to} onChange={setFilter('to')} />
-          </Field>
-        </div>
-      </div>
-      {!data ? (
-        <Loader />
-      ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead>
-              <tr>
-                <th>{tr('კლიენტი', 'Customer')}</th>
-                <th>{tr('ტელეფონი', 'Phone')}</th>
-                <th>{tr('მისამართი', 'Address')}</th>
-                <th>{tr('სტატუსი', 'Status')}</th>
-                <th>{tr('რეგისტრაცია', 'Registered')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {customers.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE).map((u) => (
-                <tr key={u._id} className={details ? 'clickable' : ''} onClick={(e) => details && !e.target.closest('button') && setSelected(u._id)}>
-                  <td>
-                    <div className="person">
-                      <span className="avatar">{getInitials(u)}</span>
-                      <div>
-                        {details ? <button type="button" className="row-link" onClick={() => setSelected(u._id)} aria-haspopup="dialog">{u.firstName} {u.lastName}</button> : <strong>{u.firstName} {u.lastName}</strong>}
-                        <span className="sub">{u.email}</span>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="nowrap">
-                    {u.phone || '-'}
-                    {u.phone && u.phoneVerified && <span className="sub">{tr('დადასტურებული', 'Verified')}</span>}
-                  </td>
-                  <td>{u.address?.city && u.address?.street ? `${u.address.city}, ${u.address.street}` : '-'}</td>
-                  <td><AccountStatus active={u.isActive !== false} /></td>
-                  <td className="nowrap muted">{longDateTime(u.createdAt)}</td>
-                </tr>
-              ))}
-              {!customers.length && (
-                <tr>
-                  <td colSpan="5" className="empty">{tr('კლიენტები ვერ მოიძებნა', 'No customers found')}</td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <Pagination page={page} totalPages={Math.ceil(customers.length / PAGE_SIZE)} onChange={setPage} />
-      {selected && <CustomerModal id={selected} onClose={() => setSelected(null)} onChanged={(id, patch) => setData(data.map((u) => (u._id === id ? { ...u, ...patch } : u)))} />}
+      <PageHead title={tr('კლიენტები', 'Customers')} text={`${tr('მაღაზიაში რეგისტრირებული მომხმარებლები', 'Registered store users')}${list.data ? ` - ${list.data.total}` : ''}`}>
+        {can('customers.export') && <ExportButton url="/customer-export" params={{ search, status, from, to }}>{tr('კლიენტების ექსპორტი (CSV)', 'Export customers (CSV)')}</ExportButton>}
+      </PageHead>
+      <Filters list={list} fields={[
+        { name: 'search', label: tr('ძიება', 'Search'), placeholder: tr('სახელი, ელ. ფოსტა ან ტელეფონი...', 'Name, email or phone...') },
+        { name: 'status', label: tr('ანგარიშის სტატუსი', 'Account status'), type: 'select', options: { active: tr('აქტიური', 'Active'), inactive: tr('გამორთული', 'Inactive') } },
+        ...(groups ? [{ name: 'segment', label: tr('სეგმენტი', 'Segment'), type: 'select', options: names(groups.segments) }, { name: 'tag', label: tr('ჭდე', 'Tag'), type: 'select', options: names(groups.tags) }] : []),
+        { name: 'from', label: tr('რეგისტრაცია თარიღიდან', 'Registered from'), type: 'date' }, { name: 'to', label: tr('რეგისტრაცია თარიღამდე', 'Registered until'), type: 'date' },
+        { name: 'sort', label: tr('დალაგება', 'Sort by'), type: 'select', all: false, options: { newest: tr('ახალი პირველი', 'Newest first'), name: tr('სახელი', 'Name'), active: tr('ბოლო აქტივობა', 'Last activity') } },
+      ]} />
+      {can('crm.tags.assign') && groups && selected.length > 0 && <BulkTags ids={selected} tags={groups.tags.filter((t) => t.isActive)} onClear={() => setSelected([])} onDone={() => { setSelected([]); list.reload(); }} />}
+      <DataTable
+        list={list} onOpen={can('customers.details.view') ? (u) => setOpen(u._id) : undefined} empty={tr('კლიენტები ვერ მოიძებნა', 'No customers found')}
+        select={can('crm.tags.assign') && groups?.tags.length ? { all, toggleAll: () => setSelected((s) => (all ? s.filter((id) => !rows.some((r) => r._id === id)) : [...new Set([...s, ...rows.map((r) => r._id)])])), has: (r) => selected.includes(r._id), toggle: (r) => toggle(r._id), label: (r) => `${personName(r)} - ${tr('მონიშვნა', 'select')}` } : undefined}
+        columns={[
+          { label: tr('კლიენტი', 'Customer'), render: (u) => personName(u), sub: (u) => u.email },
+          { label: tr('ტელეფონი', 'Phone'), className: 'nowrap', render: (u) => u.phone || '-', sub: (u) => (u.phone && u.phoneVerified ? tr('დადასტურებული', 'Verified') : '') },
+          ...(can('orders.view') ? [{ label: tr('შესყიდვები', 'Purchases'), className: 'nowrap', render: (u) => u.orders, sub: (u) => (u.orders ? formatPrice(u.value) : '') }] : []),
+          ...(crm ? [{ label: tr('ჭდეები', 'Tags'), render: (u) => (u.tags?.length ? <div className="tags">{u.tags.map((t) => <Tag key={t._id} tag={t} />)}</div> : '-') }] : []),
+          { label: tr('სტატუსი', 'Status'), render: (u) => <AccountStatus active={u.isActive !== false} /> },
+          { label: tr('რეგისტრაცია', 'Registered'), className: 'nowrap muted', render: (u) => shortDate(u.createdAt) },
+        ]}
+      />
+      {open && <CustomerModal id={open} onClose={() => setOpen(null)} onChanged={list.reload} />}
     </div>
   );
 };

@@ -70,12 +70,20 @@ const userSchema = new mongoose.Schema(
 
     addresses: { type: [savedAddressSchema], default: [] },
     cart: { type: [cartLineSchema], default: [] },
+    cartUpdatedAt: { type: Date }, // მიტოვებული კალათისთვის; ამ ველის გარეშე კალათის დრო უცნობია
+    lastActiveAt: { type: Date },
     recentlyViewed: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "Product" }], default: [] },
     notificationPreferences: {
       orderUpdates: { type: Boolean, default: true },
       promotions: { type: Boolean, default: false },
       sms: { type: Boolean, default: false }, // შეკვეთის SMS; მუშაობს მხოლოდ გამართული SMS სერვისით
     },
+
+    // მარკეტინგული თანხმობა: არხიც და თემაც მხოლოდ კლიენტის აშკარა არჩევანით. ცარიელი — თანხმობა არ არის.
+    // ისტორია: consent_records (services/marketing/consent.js)
+    marketingConsent: { type: Object, default: undefined },
+    // შიდა მონაცემი: კლიენტის API-ში არასდროს ხვდება (select: false)
+    crm: { type: new mongoose.Schema({ tags: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: "CustomerTag" }], default: [] } }, { _id: false }), select: false },
 
     // Tokens issued before this moment are rejected (middleware/auth.js)
     passwordChangedAt: { type: Date },
@@ -98,6 +106,10 @@ userSchema.methods.matchPassword = async function (enteredPassword) {
   return await bcrypt.compare(enteredPassword, this.password);
 };
 
+userSchema.index({ createdAt: -1 });
+userSchema.index({ "crm.tags": 1 }, { sparse: true });
+userSchema.index({ cartUpdatedAt: 1 }, { sparse: true });
+
 // კლიენტის ანგარიშების ფილტრი — ყოველი ძებნა კლიენტის დომენში ამას იყენებს
 userSchema.statics.CUSTOMERS = Object.freeze({ role: { $in: ["customer", null] } });
 
@@ -107,6 +119,7 @@ userSchema.set("toJSON", {
     delete ret.password;
     delete ret.resetTokenHash;
     delete ret.resetTokenExpiresAt;
+    delete ret.crm;
     return ret;
   },
 });

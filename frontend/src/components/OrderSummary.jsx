@@ -48,6 +48,12 @@ const Row = ({ label, value, className = '' }) => (
   </div>
 );
 
+/** თითო ფასდაკლება ცალკე ხაზზე; ძველ შეკვეთას სია არ აქვს, მხოლოდ კოდი და ჯამი */
+export const Promotions = ({ items, total, code = '' }) => {
+  if (!items?.length) return total > 0 ? <Row className="discount" label={`${t('პრომოკოდი')} ${code}`} value={`−${formatPrice(total)}`} /> : null;
+  return items.filter((p) => p.amount > 0).map((p) => <Row key={p.code} className="discount" label={p.title || `${t('პრომოკოდი')} ${p.code}`} value={`−${formatPrice(p.amount)}`} />);
+};
+
 /** თანხების ჩაშლა სერვერის გათვლიდან (cart-quote) */
 export const Totals = ({ quote, children }) => (
   <div aria-live="polite">
@@ -56,7 +62,7 @@ export const Totals = ({ quote, children }) => (
     {quote.bundles.map((b) => (
       <Row key={b.bundleId} className="discount" label={`${t('კომპლექტი')}: ${b.title}`} value={`−${formatPrice(b.amount)}`} />
     ))}
-    {quote.promoDiscount > 0 && <Row className="discount" label={t('პრომოკოდი')} value={`−${formatPrice(quote.promoDiscount)}`} />}
+    <Promotions items={quote.promotions} total={quote.promoDiscount} />
     <Row label={quote.delivery?.type === 'pickup' ? t('გატანა') : t('მიწოდება')} value={!quote.delivery ? '-' : quote.delivery.baseCost > 0 ? formatPrice(quote.delivery.baseCost) : t('უფასო')} />
     {quote.delivery?.discount > 0 && <Row className="discount" label={t('მიწოდების ფასდაკლება')} value={`−${formatPrice(quote.delivery.discount)}`} />}
     {children}

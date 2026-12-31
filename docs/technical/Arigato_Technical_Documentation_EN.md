@@ -2,9 +2,9 @@
 
 | Document version | Last updated | Language |
 |---|---|---|
-| 1.0 | 2026-12-30 | English ([ქართული](Arigato_Technical_Documentation_KA.md)) |
+| 1.1 | 2026-12-31 | English ([ქართული](Arigato_Technical_Documentation_KA.md)) |
 
-This document describes the whole platform: the store, the administration panel, the shared API and the database. It is for developers and system administrators. The details of every endpoint are in separate files: the [API reference](Arigato_API_Reference_EN.md) and [openapi.json](openapi.json). User guides: [documentation index](../README.md).
+This document describes the whole platform: the store, the administration panel, the shared API and the database. It is for developers and system administrators. The details of every endpoint are in separate files: the [API reference](Arigato_API_Reference_EN.md) and [openapi.json](openapi.json). User guides: [documentation index](../README.md). Analytics, CRM, marketing and background jobs are described in more detail in [Business management release](Arigato_Business_Release_EN.md).
 
 ## Contents
 
@@ -73,7 +73,7 @@ A React single page application. State lives in React contexts (`frontend/src/co
 A separate React application on its own address with its own staff accounts. The menu and routes are described in one file: `admin-frontend/src/modules.jsx`.
 
 ### 2.3 Backend
-An Express application in one process. Besides HTTP requests it runs two periodic jobs: expired unpaid orders (every 5 minutes) and the notification queue (every 30 seconds). The state of both is in the database, so a restart loses nothing.
+An Express application in one process. Besides HTTP requests it runs periodic jobs from one place, `services/jobs.js`: expired unpaid orders, the message queue, campaigns, abandoned carts, product alerts, segment counts and retention. Their schedule, lock and last result are in the database, so a restart loses nothing and two processes do not do the same work.
 
 ### 2.4 MongoDB
 A replica set is required because orders, stock, payments and returns are written in transactions. Images are stored in the database too.
@@ -170,9 +170,13 @@ testing/                   isolated test environment and browser tests
 | `transfer/` | Import, export, import rollback |
 | `pages.js`, `homepage.js`, `storeSettings.js`, `mediaUsage.js` | Content and settings |
 | `confirmation.js`, `staffMfa.js`, `trustedDevices.js`, `accessGate.js` | Confirmation, 2FA, devices, access gate |
+| `analytics/` | Figures, periods, exports |
+| `crm/` | Segment rules, customer card |
+| `marketing/` | Consent, campaigns, carts, product alerts |
+| `jobs.js` | Background jobs |
 
 ### 4.2 Controllers
-A controller reads the request, calls a service and returns the answer. They are grouped by module: authentication (`auth`, `staffAuth`, `staffMfa`, `phone`, `accessGate`), catalogue (`product`, `category`, `inventory`, `productTransfer`, `review`, `storefront`), sales (`order`, `orderAdmin`, `payment`, `commerceAdmin`, `return`), content (`content`, `config`, `media`, `image`), people (`account`, `customer`, `staff`, `role`, `audit`, `notification`, `dashboard`).
+A controller reads the request, calls a service and returns the answer. They are grouped by module: authentication (`auth`, `staffAuth`, `staffMfa`, `phone`, `accessGate`), catalogue (`product`, `category`, `inventory`, `productTransfer`, `review`, `storefront`), sales (`order`, `orderAdmin`, `payment`, `commerceAdmin`, `return`), content (`content`, `config`, `media`, `image`), people (`account`, `customer`, `staff`, `role`, `audit`, `notification`, `dashboard`), business (`analytics`, `crm`, `marketing`, `system`).
 
 ### 4.3 Middleware
 | File | What it does |
@@ -212,7 +216,8 @@ Real values are kept only in the server environment or in a local `.env` file th
 | `CLIENT_URL`, `ADMIN_URL` | yes | Store and panel addresses: CORS and links in emails | `https://store.example.com` |
 | `PUBLIC_API_URL` | in production | Public API address: bank callback, images | `https://api.example.com` |
 | `SERVE_FRONTEND` | no | The backend serves `frontend/dist` and SEO data | `false` |
-| `TRUST_PROXY` | behind a proxy | Number of proxies; needed by rate limits | `1` |
+| `TRUST_PROXY` | behind a proxy | Exact number of trusted proxies, or their addresses. `true` is refused. The right number is shown in System health | `1` |
+| `MARKETING_DELIVERY` | no | `enabled` allows marketing email and SMS; the settings must allow it too | `enabled` |
 | `EMAIL_PROVIDER` | no | `smtp` or `resend` | `resend` |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `RESEND_FROM_NAME` | for Resend | Key and sender | `<api key>` |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS` | for SMTP | SMTP server | `smtp.example.com`, `587` |
@@ -469,6 +474,8 @@ The permission list is in code (`backend/constants/permissions.js`), roles are i
 | Store settings | `settings.returns.update` | Return rules: Period, exclusions and exchanges | normal |
 | Store settings | `settings.features.manage` | Manage features: Wishlist, reviews, promotions and others | normal |
 | Store settings | `settings.maintenance.manage` | Maintenance mode: Close the store temporarily; the panel keeps working | normal |
+| Store settings | `settings.communications.manage` | Message delivery: Retry limits, rate and retention period | normal |
+| Store settings | `settings.marketing.manage` | CRM and marketing: Channels, automations, frequency and external delivery | normal |
 | Staff | `staff.view` | View: Staff list, role and status | normal |
 | Staff | `staff.details.view` | View details: Sessions and trusted devices; activity needs the audit permission | sensitive |
 | Staff | `staff.create` | Create: A new account comes with a role, so only an Administrator can create it | administrator only |
@@ -490,6 +497,35 @@ The permission list is in code (`backend/constants/permissions.js`), roles are i
 | Audit log | `audit.view` | View: Who did what and when | sensitive |
 | Audit log | `audit.details.view` | View details: IP address, previous and new values | sensitive |
 | Audit log | `audit.export` | Export (CSV): All filtered records with details | sensitive |
+| Analytics | `analytics.view` | Overview: Key sales, customer and stock indicators | normal |
+| Analytics | `analytics.sales.view` | Sales and orders: Revenue, discounts and order trends | normal |
+| Analytics | `analytics.products.view` | Products, categories, brands: Sales by product | normal |
+| Analytics | `analytics.customers.view` | Customers: Names and emails appear only with the customers permission | normal |
+| Analytics | `analytics.payments.view` | Payments: Methods, success rate and refunds | normal |
+| Analytics | `analytics.delivery.view` | Delivery: Methods, regions and times | normal |
+| Analytics | `analytics.returns.view` | Returns: Reasons, products and amounts | normal |
+| Analytics | `analytics.export` | Export: CSV and XLSX. The permission of the section is needed too | sensitive |
+| CRM | `crm.view` | View: Tags and segments | normal |
+| CRM | `crm.customers.details.view` | Full customer profile: Purchase summary, consent and segments. Orders, returns and refunds need their own permission too | sensitive |
+| CRM | `crm.tags.manage` | Manage tags: Create, edit, disable and delete | normal |
+| CRM | `crm.tags.assign` | Assign tags: To one or several customers | normal |
+| CRM | `crm.segments.manage` | Manage segments: Rules, manual lists and preview | normal |
+| CRM | `crm.notes.view` | View notes: Internal customer notes | normal |
+| CRM | `crm.notes.create` | Add notes: Customers never see notes | normal |
+| CRM | `crm.notes.update` | Edit notes: Own notes only | normal |
+| CRM | `crm.notes.delete` | Delete notes: Of any author; the record stays in the archive | normal |
+| Marketing | `marketing.view` | View: Campaigns, offers, templates and abandoned carts | normal |
+| Marketing | `marketing.campaigns.create` | Create campaigns: A draft; nothing is sent | normal |
+| Marketing | `marketing.campaigns.update` | Edit campaigns: Drafts only, and the archive | normal |
+| Marketing | `marketing.campaigns.schedule` | Schedule campaigns: Sending at a set time | sensitive |
+| Marketing | `marketing.campaigns.send` | Send campaigns: Immediately, to customers who agreed | sensitive |
+| Marketing | `marketing.campaigns.cancel` | Pause and cancel: Pause, resume and cancel | normal |
+| Marketing | `marketing.campaigns.delete` | Delete campaigns: Drafts only | normal |
+| Marketing | `marketing.offers.manage` | Personalised offers: For a customer or a segment | normal |
+| Marketing | `marketing.templates.manage` | Manage templates: Text templates for campaigns | normal |
+| Marketing | `marketing.reports.view` | View results: Campaign results and redemption | normal |
+| Marketing | `marketing.reports.export` | Export results: CSV and XLSX | sensitive |
+| System | `system.view` | View health: Database, background jobs, queue, payment integration and version | sensitive |
 
 ### 6.8 Confirmation policy
 The only source is `backend/services/confirmation.js`. The level is decided on the server. The password travels with the same request and does not cover later ones. A dialog is a warning in the panel, not a protection.
@@ -519,7 +555,7 @@ The only source is `backend/services/confirmation.js`. The level is decided on t
 | `order-status-update` | Dialog when cancelling |
 | `return-status-update` | Dialog when rejecting or cancelling |
 | `payment-method-update` | Dialog when turning off |
-| `store-settings-section-update` | Dialog for features and maintenance |
+| `store-settings-section-update` | Dialog for features, maintenance and marketing |
 | `customer-status-update` | Dialog when deactivating |
 | `admin-user-password-expire` | Confirmation dialog |
 | `admin-auth-device-revoke` | Confirmation dialog |
@@ -553,8 +589,19 @@ The only source is `backend/services/confirmation.js`. The level is decided on t
 | `homepage-publish` | Confirmation dialog |
 | `homepage-restore` | Confirmation dialog |
 | `media-delete` | Confirmation dialog |
+| `crm-tag-delete` | Confirmation dialog |
+| `crm-segment-delete` | Confirmation dialog |
+| `crm-note-delete` | Confirmation dialog |
+| `marketing-offer-delete` | Confirmation dialog |
+| `marketing-template-delete` | Confirmation dialog |
+| `marketing-campaign-delete` | Confirmation dialog |
+| `crm-tag-bulk-assign` | Confirmation dialog |
+| `marketing-campaign-send` | Confirmation dialog |
+| `marketing-campaign-schedule` | Confirmation dialog |
+| `marketing-campaign-resume` | Confirmation dialog |
+| `marketing-campaign-cancel` | Confirmation dialog |
 
-No confirmation: `admin-auth-logout`, `product-create`, `product-update`, `category-create`, `category-update`, `brand-create`, `brand-update`, `banner-create`, `banner-update`, `campaign-create`, `campaign-update`, `promo-code-create`, `promo-code-update`, `bundle-create`, `bundle-update`, `shipping-method-create`, `shipping-method-update`, `shipping-location-create`, `shipping-location-update`, `pickup-location-create`, `pickup-location-update`, `return-reason-create`, `return-reason-update`, `faq-create`, `faq-update`, `product-sku-generate`, `inventory-threshold-update`, `inventory-settings-update`, `product-import-validate`, `category-reorder`, `image-upload`, `review-moderate`, `order-shipping-update`, `order-assign`, `order-note-create`, `order-bulk-assign`, `transaction-sync`, `return-note-create`, `return-exchange-quote`, `admin-notification-read`, `notification-template-update`, `notification-template-preview`, `notification-delivery-retry`, `page-create`, `page-update`, `homepage-update`, `media-upload`, `media-update`, `media-status-update`, `store-settings-update`.
+No confirmation: `admin-auth-logout`, `product-create`, `product-update`, `category-create`, `category-update`, `brand-create`, `brand-update`, `banner-create`, `banner-update`, `campaign-create`, `campaign-update`, `promo-code-create`, `promo-code-update`, `bundle-create`, `bundle-update`, `shipping-method-create`, `shipping-method-update`, `shipping-location-create`, `shipping-location-update`, `pickup-location-create`, `pickup-location-update`, `return-reason-create`, `return-reason-update`, `faq-create`, `faq-update`, `product-sku-generate`, `inventory-threshold-update`, `inventory-settings-update`, `product-import-validate`, `category-reorder`, `image-upload`, `review-moderate`, `order-shipping-update`, `order-assign`, `order-note-create`, `order-bulk-assign`, `transaction-sync`, `return-note-create`, `return-exchange-quote`, `admin-notification-read`, `notification-template-update`, `notification-template-preview`, `notification-delivery-retry`, `page-create`, `page-update`, `homepage-update`, `media-upload`, `media-update`, `media-status-update`, `store-settings-update`, `crm-tag-create`, `crm-tag-update`, `crm-segment-create`, `crm-segment-update`, `crm-note-create`, `crm-note-update`, `marketing-offer-create`, `marketing-offer-update`, `marketing-template-create`, `marketing-template-update`, `marketing-campaign-create`, `marketing-campaign-update`, `crm-tag-assign`, `crm-segment-preview`, `crm-segment-recalculate`, `marketing-campaign-preview`, `marketing-campaign-pause`, `marketing-campaign-archive`.
 
 A role is sensitive when it has at least one sensitive or security permission; it is privileged when it is the administrator or manages staff accounts.
 
@@ -644,7 +691,7 @@ TTL means the record is removed automatically after its period. ↓ is descendin
 | `bundles` | `Bundle` | Bundle | `products` |
 | `notification_events` | `NotificationEvent` | Queued event (outbox) | `key` unique; `status + nextAttemptAt`; `updatedAt` TTL |
 | `notification_deliveries` | `NotificationDelivery` | Email and SMS delivery | `key` unique; `status + nextAttemptAt`; `createdAt ↓`; `order` |
-| `notifications` | `Notification` | In-app notification | `key` unique; `createdAt` TTL; `user + createdAt ↓`; `user + readAt`; `audience + permission + createdAt ↓` |
+| `notifications` | `Notification` | In-app notification | `key` unique; `audience + createdAt`; `user + createdAt ↓`; `user + readAt`; `audience + permission + createdAt ↓` |
 | `notification_templates` | `NotificationTemplate` | Edited template | `event + channel` unique |
 | `storesettings` | `StoreSettings` | Store settings (one record) | `key` unique |
 | `pages` | `Page` | Page: draft and published | `slug` unique |
@@ -654,6 +701,17 @@ TTL means the record is removed automatically after its period. ↓ is descendin
 | `banners` | `Banner` | Banner | - |
 | `images` | `Image` | WebP copies of an image | `hash` unique; `visibility + status + createdAt ↓`; `expiresAt` TTL |
 | `image_originals` | `ImageOriginal` | Uploaded original | - |
+| `customer_tags` | `CustomerTag` | Tag | `name` unique |
+| `customer_segments` | `CustomerSegment` | Segment and its rules | `name` unique; `key` unique |
+| `customer_notes` | `CustomerNote` | Internal note | `user + archivedAt + createdAt ↓` |
+| `consent_records` | `ConsentRecord` | Consent history | `user + at ↓` |
+| `cart_recoveries` | `CartRecovery` | Abandoned cart | `user + cartUpdatedAt` unique; `status + createdAt ↓` |
+| `product_alerts` | `ProductAlert` | Product alert | `user + product + variantId + kind` unique while active; `status + kind + product` |
+| `marketing_campaigns` | `MarketingCampaign` | Campaign | `status + scheduledAt`; `archivedAt + createdAt ↓` |
+| `campaign_recipients` | `CampaignRecipient` | Campaign recipient | `campaign + user` unique; `user + createdAt ↓` |
+| `marketing_templates` | `MarketingTemplate` | Campaign template | `name` unique |
+| `promo_claims` | `PromoClaim` | Lock of a code limited per customer | - |
+| `job_states` | `JobState` | State of a background job | - |
 
 ### 7.2 Important fields
 
@@ -672,7 +730,8 @@ TTL means the record is removed automatically after its period. ↓ is descendin
 |---|---|
 | Orders, transactions, refunds, requests, audit, stock history | No limit |
 | Codes, sign-in steps, sessions | Until they expire (TTL) |
-| In-app notifications | 365 days |
+| In-app notifications | 365 days, changed in the settings; a daily job deletes older ones. Notifications of the previous version are never deleted |
+| Consent history, internal notes, campaign results | No limit |
 | Processed events | 180 days |
 | Traces of bank callbacks | 90 days |
 | Import rollback data | 30 days after the import |
@@ -840,7 +899,7 @@ No real provider is connected. `SMS_PROVIDER=test` keeps messages in memory only
 ### 10.5 Delivery history, idempotency, retries
 - Every event and delivery has a unique key: the same message is not created twice.
 - Only one worker takes a record at a time (2 minutes).
-- At most 5 attempts. An invalid address or a provider that is not configured is not retried.
+- At most 5 attempts by default (1-10 in the settings) with a growing pause. An invalid address or a provider that is not configured is not retried. A manual retry needs its own permission and is limited.
 - The recipient is masked in the history and the text is not stored.
 
 ## 11. Content management
@@ -852,7 +911,7 @@ A page has a draft and a published version. Publishing creates a permanent recor
 Sections are edited as a draft and published together. Types: banners, categories, products, campaigns, brands, image, benefits, information. Until the first publication the site shows the previous layout.
 
 ### 11.3 System settings
-Sections: contact, store, ordering, returns, features, maintenance. Each has its own permission. A change applies at once in the running process and within 15 seconds in another one.
+Sections: contact, store, ordering, returns, features, maintenance, message delivery, CRM, marketing. Each has its own permission. A change applies at once in the running process and within 15 seconds in another one.
 
 ### 11.4 Media library
 - The format is detected from the content: JPG, PNG, WebP, GIF, AVIF; up to 12 MB, sides of 16-12,000 pixels. SVG is not accepted.
@@ -1210,12 +1269,96 @@ All current addresses are listed below. The parameters, sample request and respo
 | `PUT /faq-update/:id` | Updates an FAQ entry | panel | staff | `faq.update` or `faq.activate` or `faq.deactivate` |
 | `DELETE /faq-delete/:id` | Deletes an FAQ entry | panel | staff | `faq.delete` |
 
+**Analytics**
+
+| Method and address | Purpose | Application | Session | Permission |
+| --- | --- | --- | --- | --- |
+| `GET /analytics-overview` | Main figures of the period with a comparison | panel | staff | `analytics.view` |
+| `GET /analytics-sales` | Sales, discounts, refunds, delivery income and average order | panel | staff | `analytics.sales.view` |
+| `GET /analytics-orders` | Orders by time, hour, status and reason of cancellation | panel | staff | `analytics.sales.view` |
+| `GET /analytics-products` | Sales of products, variants, categories or brands; view=unsold lists products without sales | panel | staff | `analytics.products.view` |
+| `GET /analytics-customers` | Buyers of the period. Names and emails only with customers.view | panel | staff | `analytics.customers.view` |
+| `GET /analytics-payments` | Payment attempts, success rate, methods and refunds | panel | staff | `analytics.payments.view` |
+| `GET /analytics-delivery` | Delivery methods, locations and times | panel | staff | `analytics.delivery.view` |
+| `GET /analytics-returns` | Return requests, reasons and products | panel | staff | `analytics.returns.view` |
+| `GET /analytics-export` | Report file, CSV or XLSX, at most 20,000 rows. The permission of the report section is also required | panel | staff | `analytics.export` |
+
+**CRM**
+
+| Method and address | Purpose | Application | Session | Permission |
+| --- | --- | --- | --- | --- |
+| `GET /crm-customer-details/:id` | Customer card: purchases, tags, segments, consent, returns, messages. Parts appear by permission | panel | staff | `crm.customers.details.view` |
+| `GET /crm-customer-search` | Finds customers for a picker, at most 10 | panel | staff | `customers.view` |
+| `GET /crm-tag-list` | Tags with the number of customers | panel | staff | `crm.view` |
+| `POST /crm-tag-create` | Creates a tag | panel | staff | `crm.tags.manage` |
+| `PUT /crm-tag-update/:id` | Changes a tag | panel | staff | `crm.tags.manage` |
+| `DELETE /crm-tag-delete/:id` | Deletes an unused tag | panel | staff | `crm.tags.manage` |
+| `PUT /crm-tag-assign/:id` | Adds and removes tags of one customer (:id is the customer) | panel | staff | `crm.tags.assign` |
+| `POST /crm-tag-bulk-assign` | Adds or removes a tag for several customers. First with preview, then with the expected number | panel | staff | `crm.tags.assign` |
+| `GET /crm-segment-list` | Segments; options=true adds the available rules | panel | staff | `crm.view` |
+| `GET /crm-segment-details/:id` | One segment with its members | panel | staff | `crm.segments.manage` |
+| `POST /crm-segment-preview` | Counts matching customers without saving | panel | staff | `crm.segments.manage` |
+| `POST /crm-segment-create` | Creates a dynamic or manual segment | panel | staff | `crm.segments.manage` |
+| `PUT /crm-segment-update/:id` | Changes a segment. revision protects from parallel editing | panel | staff | `crm.segments.manage` |
+| `DELETE /crm-segment-delete/:id` | Deletes a segment that no offer or active campaign uses | panel | staff | `crm.segments.manage` |
+| `POST /crm-segment-recalculate/:id` | Counts the segment again | panel | staff | `crm.view` |
+| `GET /crm-segment-customer-list/:id` | Customers of a segment | panel | staff | `crm.view`, `customers.view` |
+| `GET /crm-note-list/:id` | Internal notes of a customer (:id is the customer) | panel | staff | `crm.notes.view` |
+| `POST /crm-note-create/:id` | Adds an internal note (:id is the customer) | panel | staff | `crm.notes.create` |
+| `PUT /crm-note-update/:id` | Changes an own note; the previous text stays in its history | panel | staff | `crm.notes.update` |
+| `DELETE /crm-note-delete/:id` | Moves a note to the archive | panel | staff | `crm.notes.delete` |
+
+**Marketing**
+
+| Method and address | Purpose | Application | Session | Permission |
+| --- | --- | --- | --- | --- |
+| `GET /marketing-consent-details` | Marketing consent of the signed-in customer | store | customer | - |
+| `PUT /marketing-consent-update` | Changes consent. Keys: inApp, email, sms, promotional, availability, priceDrop | store | customer | - |
+| `POST /marketing-unsubscribe` | Turns one channel off by the signed link of a message, without signing in | store | - | - |
+| `GET /offer-list` | Personal offers of the signed-in customer | store | customer | - |
+| `GET /product-alert-list` | Active product alerts of the customer | store | customer | - |
+| `POST /product-alert-create` | Asks for a back-in-stock or price-drop alert. consent holds the channels the customer has just ticked | store | customer | - |
+| `DELETE /product-alert-delete/:id` | Cancels an own alert | store | customer | - |
+| `GET /marketing-overview` | Consent numbers, active campaigns, carts, alerts and channel states | panel | staff | `marketing.view` |
+| `GET /marketing-offer-list` | Personal offers with their use | panel | staff | `marketing.view` |
+| `POST /marketing-offer-create` | Creates a personal offer for customers or segments | panel | staff | `marketing.offers.manage` |
+| `PUT /marketing-offer-update/:id` | Changes an offer | panel | staff | `marketing.offers.manage` |
+| `DELETE /marketing-offer-delete/:id` | Deletes an offer that was never used | panel | staff | `marketing.offers.manage` |
+| `GET /marketing-template-list` | Message templates | panel | staff | `marketing.view` |
+| `POST /marketing-template-create` | Creates a template | panel | staff | `marketing.templates.manage` |
+| `PUT /marketing-template-update/:id` | Changes a template; existing campaigns keep their own text | panel | staff | `marketing.templates.manage` |
+| `DELETE /marketing-template-delete/:id` | Deletes a template | panel | staff | `marketing.templates.manage` |
+| `GET /marketing-campaign-list` | Campaigns | panel | staff | `marketing.view` |
+| `GET /marketing-campaign-details/:id` | One campaign with its results | panel | staff | `marketing.view` |
+| `GET /marketing-campaign-recipient-list/:id` | Recipients and delivery states of a campaign | panel | staff | `customers.view`, `marketing.view` |
+| `POST /marketing-campaign-create` | Creates a draft | panel | staff | `marketing.campaigns.create` |
+| `PUT /marketing-campaign-update/:id` | Changes a draft | panel | staff | `marketing.campaigns.update` |
+| `POST /marketing-campaign-preview/:id` | Counts recipients who agreed and says why a channel is closed | panel | staff | `marketing.view` |
+| `POST /marketing-campaign-send/:id` | Starts sending. expected must equal the previewed number | panel | staff | `marketing.campaigns.send` |
+| `POST /marketing-campaign-schedule/:id` | Schedules sending | panel | staff | `marketing.campaigns.schedule` |
+| `POST /marketing-campaign-pause/:id` | Pauses a scheduled or running campaign | panel | staff | `marketing.campaigns.cancel` |
+| `POST /marketing-campaign-resume/:id` | Continues a paused campaign | panel | staff | `marketing.campaigns.cancel` |
+| `POST /marketing-campaign-cancel/:id` | Cancels a campaign; queued messages are not sent | panel | staff | `marketing.campaigns.cancel` |
+| `POST /marketing-campaign-archive/:id` | Moves a finished campaign to the archive | panel | staff | `marketing.campaigns.update` |
+| `DELETE /marketing-campaign-delete/:id` | Deletes a draft | panel | staff | `marketing.campaigns.delete` |
+| `GET /marketing-cart-list` | Abandoned carts and a summary | panel | staff | `marketing.view` |
+| `GET /marketing-alert-list` | Product alerts, grouped by product | panel | staff | `marketing.view` |
+| `GET /marketing-report` | Results of the campaigns started in the period | panel | staff | `marketing.reports.view` |
+| `GET /marketing-report-export` | The same results as a file | panel | staff | `marketing.reports.export` |
+
+**System health**
+
+| Method and address | Purpose | Application | Session | Permission |
+| --- | --- | --- | --- | --- |
+| `GET /system-health` | Database, background jobs, messages, payments, proxy and version. Never returns secret values | panel | staff | `system.view` |
+
 ## 13. Business rules
 
 ### 13.1 Pricing and discounts
 - A discount is written into the product price: `price` is current and `oldPrice` is the previous one. A campaign does not change prices.
 - A bundle discount applies when all its products are in the cart; one unit counts in one bundle and the higher percentage goes first.
-- Promo code: percentage, amount or free delivery; minimum total, maximum discount, overall and per-customer limits, period. One code per order.
+- Promo code: percentage, amount or free delivery; minimum total, maximum discount, overall and per-customer limits, period.
+- A promotion can be limited to products, categories, brands, a minimum quantity, the first order, customers or segments, and can apply without a code. One code per order; several rules act together only when all of them allow it, by priority. A personal offer is a promotion bound to an account.
 - If "Promo codes, campaigns and bundles" is off in the settings, none of them applies.
 
 ### 13.2 Delivery
@@ -1470,6 +1613,7 @@ By default every command only prints a report (dry run), except `npm run migrate
 | Command | What it does | Rollback |
 |---|---|---|
 | `npm run migrate:commerce` | Locations, delivery and payment methods, pages, questions, return reasons - only into empty collections | Clear the new collections |
+| `npm run migrate:business` | Indexes and settings of analytics, CRM and marketing; replaces the automatic deletion of notifications | `--rollback`; see [Business management release](Arigato_Business_Release_EN.md#13-migration) |
 | `npm run migrate:roles` | Initial roles and `roleId` | A backup |
 | `npm run migrate:catalog` | SKU registry, search fields | A backup |
 | `npm run migrate:legacy` | Fields of the old schema | `--rollback` |
@@ -1562,7 +1706,8 @@ Deploy the previous commit of all three services. The database does not have to 
 | `503 MFA_UNAVAILABLE` | `STAFF_MFA_ENCRYPTION_KEY` is missing or wrong | Set the variable and restart |
 | The 2FA code is refused | The phone clock is wrong or the code was already used | Automatic clock, next code |
 | CORS error in the browser | `CLIENT_URL` or `ADMIN_URL` does not match the address exactly | Correct the variable |
-| `429 RATE_LIMITED` for everyone | `TRUST_PROXY` is not set | `TRUST_PROXY=1` |
+| `429 RATE_LIMITED` for everyone, or private addresses in the audit log | `TRUST_PROXY` is not set or too small | The exact number is shown in System health |
+| A campaign cannot be sent by email | `MARKETING_DELIVERY` or the setting is off | Both must be on; without them only in-app campaigns work |
 | `Transaction numbers are only allowed on a replica set` | MongoDB is not a replica set | `rs.initiate()` or Atlas |
 | No database connection | Wrong `MONGO_URI` or the IP is not allowed in Atlas | Check the address and Network Access |
 | Card payment is not offered | `CARD_PAYMENTS_ENABLED`, bank credentials or the method is off | The reason is shown on the Payment methods page |
@@ -1578,7 +1723,7 @@ Deploy the previous commit of all three services. The database does not have to 
 - No SMS provider is connected: in production a new number cannot be verified and a new customer cannot order.
 - The live bank adapters have not been checked in a bank environment; automatic refunds exist only in sandbox mode.
 - Some column names of export files and some details of audit entries are only in Georgian.
-- The customer list is loaded in one answer, without pages.
+- Product cost is not stored, so the panel shows no margin or profit.
 - Images are stored in the database and increase its size.
 - The notification queue and deadline check run inside the backend process: when a free server sleeps, the work continues after it wakes up.
 - Rate limits are in the memory of one process.
@@ -1592,7 +1737,7 @@ Deploy the previous commit of all three services. The database does not have to 
 |---|---|
 | Two or more backend processes | A shared store for limits and cache (for example Redis); the queue and deadlines are already safe through database locks |
 | Many images | Object storage and a CDN through `mediaStorage.js` |
-| Thousands of customers | Server-side pages for the customer list |
+| Hundreds of thousands of orders | Daily totals saved in advance for analytics |
 | Tens of thousands of products | A separate search service or Atlas Search |
 | More email | A separate sending process on the same collections |
 
@@ -1620,3 +1765,7 @@ Deploy the previous commit of all three services. The database does not have to 
 | 14 | The method does not change silently with the address | The shopper must see a price change | The unavailable method stays visible and a new one is chosen |
 | 15 | The migration is idempotent and runs in one transaction | A half-applied configuration is dangerous | Running it again creates no duplicates |
 | 16 | Image addresses in formatted text are relative | The API address can change | The application builds the full address when showing it |
+| 17 | Analytics is calculated from orders and transactions on request | A second store of figures would disagree with the ledger | Long periods are slower; the period is limited |
+| 18 | A personal offer is a kind of promo code | One place calculates every discount | The offer appears automatically and has no code to share |
+| 19 | Marketing delivery is locked in the environment and in the settings | One wrong click must not send thousands of emails | Both must be turned on |
+| 20 | New permissions are given to nobody but the administrator | Roles in use must not widen silently | An administrator grants them by hand |

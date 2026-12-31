@@ -35,6 +35,7 @@ const Login = page(() => import('./pages/Login'));
 const Register = page(() => import('./pages/Register'));
 const ForgotPassword = page(() => import('./pages/Password'), 'ForgotPassword');
 const ResetPassword = page(() => import('./pages/Password'), 'ResetPassword');
+const Unsubscribe = page(() => import('./pages/Unsubscribe'));
 const Profile = page(() => import('./pages/Profile'));
 const InfoPage = page(() => import('./pages/Info'), 'InfoPage');
 const Faq = page(() => import('./pages/Info'), 'Faq');
@@ -134,6 +135,7 @@ const Shell = () => {
             <Route path="/register" element={<Register />} />
             <Route path="/forgot-password" element={<ForgotPassword />} />
             <Route path="/reset-password" element={<ResetPassword />} />
+            <Route path="/unsubscribe" element={<Unsubscribe />} />
             <Route path="/profile" element={privatePage(<Profile />)} />
             <Route path={INFO_PAGES.payment.path} element={<InfoPage page="payment" />} />
             <Route path="/faq" element={<Faq />} />
